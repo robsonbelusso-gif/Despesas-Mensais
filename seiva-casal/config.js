@@ -32,5 +32,5 @@ window.SEIVA_CONFIG = {
   SUPABASE_URL: "https://oirzrkyyvmjkvpcrdzfn.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_8P8-i4BnT_lbBR5vc3XVdg_n_C1AidV",
   AUTH_ENABLED: true,
-  CASAL_WORKSPACE_ID: "",
+  CASAL_WORKSPACE_ID: "2f0f2e2b-7f88-4aec-b95c-075f5db66568",
 };
