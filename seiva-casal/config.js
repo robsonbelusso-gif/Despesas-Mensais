@@ -1,4 +1,4 @@
-/* Nosso Bolso — configuração (Supabase, plano grátis)
+/* Sodotarp Finance — configuração (Supabase, plano grátis)
  *
  * COMO ATIVAR (passo a passo em SUPABASE_SETUP.md):
  *   1. Crie um projeto NOVO e separado no Supabase (nunca o do Seiva original).

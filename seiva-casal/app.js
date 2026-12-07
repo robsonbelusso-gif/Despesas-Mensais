@@ -1,4 +1,4 @@
-/* Nosso Bolso — Robson & Yanca (versão com páginas separadas + sincronização + login + espaços)
+/* Sodotarp Finance — Robson & Yanca (versão com páginas separadas + sincronização + login + espaços)
  *
  * Regras de finanças ADAPTADAS do Seiva Finance Agent (branch develop,
  * robsonbelusso-gif/seiva-finance-agent), lidas via GitHub, sem copiar
@@ -977,7 +977,7 @@ function pixCopiaECola() {
   let p = emv("00", "01") + emv("26", gui) + emv("52", "0000") + emv("53", "986")
     + emv("54", c.preco.toFixed(2)) + emv("58", "BR")
     + emv("59", c.pixNome.slice(0, 25)) + emv("60", (c.pixCidade || "BRASIL").slice(0, 15))
-    + emv("62", emv("05", "NOSSO-BOLSO")) + "6304";
+    + emv("62", emv("05", "SODOTARP")) + "6304";
   return p + crc16(p);
 }
 function mostrarLinkAdmin() {
@@ -1010,7 +1010,7 @@ function mostrarPaywall() {
   overlay.id = "paywall";
   overlay.innerHTML = `
     <div class="paywall-card">
-      <h2>💰 Nosso Bolso</h2>
+      <h2>💰 Sodotarp Finance</h2>
       <p>Seu teste grátis de ${c.trialDias} dias acabou.</p>
       <p>Para continuar usando, assine por <b>${brl(c.preco)}/mês</b> no Pix.</p>
       ${pix
