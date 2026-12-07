@@ -929,6 +929,187 @@ function initSpaceSwitch() {
   updateSpaceUI();
 }
 
+/* ---------- Assinaturas: teste grátis + Pix mensal ---------- */
+let assinatura = null; // {status, trial_fim, acesso_ate, pagamento_pendente}
+function cfgAssinatura() {
+  const cfg = (typeof window !== "undefined" && window.SEIVA_CONFIG) || {};
+  return {
+    owners: cfg.OWNER_USER_IDS || [],
+    preco: Number(cfg.PRECO_MENSAL || 19.99),
+    trialDias: Number(cfg.TRIAL_DIAS || 30),
+    pixChave: cfg.PIX_CHAVE || "",
+    pixNome: cfg.PIX_NOME || "",
+    pixCidade: cfg.PIX_CIDADE || "",
+  };
+}
+function isOwner() {
+  const uid = (typeof Auth !== "undefined" && Auth.getUserId && Auth.getUserId()) || null;
+  return !!uid && cfgAssinatura().owners.includes(uid);
+}
+function acessoLiberado() {
+  if (isOwner()) return true;
+  if (!assinatura) return true; // sem assinatura carregada, não trava
+  const agora = new Date();
+  if (assinatura.status === "bloqueada") return false;
+  if (assinatura.status === "ativa") return new Date(assinatura.acesso_ate) > agora;
+  if (assinatura.status === "trial") return new Date(assinatura.trial_fim) > agora;
+  return new Date(assinatura.acesso_ate) > agora;
+}
+function diasRestantes(fimISO) {
+  if (!fimISO) return 0;
+  return Math.max(0, Math.ceil((new Date(fimISO) - new Date()) / 86400000));
+}
+// Gera o código Pix copia e cola (BR Code / EMV) a partir da chave em config.js.
+function emv(id, val) { return id + String(val.length).padStart(2, "0") + val; }
+function crc16(str) {
+  let crc = 0xffff;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= str.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+    crc &= 0xffff;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, "0");
+}
+function pixCopiaECola() {
+  const c = cfgAssinatura();
+  if (!c.pixChave) return "";
+  const gui = emv("00", "br.gov.bcb.pix") + emv("01", c.pixChave);
+  let p = emv("00", "01") + emv("26", gui) + emv("52", "0000") + emv("53", "986")
+    + emv("54", c.preco.toFixed(2)) + emv("58", "BR")
+    + emv("59", c.pixNome.slice(0, 25)) + emv("60", (c.pixCidade || "BRASIL").slice(0, 15))
+    + emv("62", emv("05", "NOSSO-BOLSO")) + "6304";
+  return p + crc16(p);
+}
+function mostrarLinkAdmin() {
+  if (!isOwner()) return;
+  const nav = document.querySelector(".page-nav");
+  if (!nav || nav.querySelector('[data-nav="admin"]')) return;
+  const a = document.createElement("a");
+  a.className = "nav-btn";
+  a.href = "admin.html";
+  a.dataset.nav = "admin";
+  a.innerHTML = '<span class="nav-ico">🛠️</span><span>Admin</span>';
+  nav.appendChild(a);
+}
+function mostrarAvisoTrial() {
+  if (!assinatura || assinatura.status !== "trial") return;
+  const main = document.querySelector("main");
+  if (!main || document.getElementById("trial-banner")) return;
+  const dias = diasRestantes(assinatura.trial_fim);
+  const div = document.createElement("p");
+  div.id = "trial-banner";
+  div.className = "trial-banner";
+  div.textContent = `Teste grátis: faltam ${dias} dia(s) (até ${formatISODate(String(assinatura.trial_fim).slice(0, 10))}). Depois, ${brl(cfgAssinatura().preco)}/mês no Pix.`;
+  main.prepend(div);
+}
+function mostrarPaywall() {
+  if (document.getElementById("paywall")) return;
+  const c = cfgAssinatura();
+  const pix = pixCopiaECola();
+  const overlay = document.createElement("div");
+  overlay.id = "paywall";
+  overlay.innerHTML = `
+    <div class="paywall-card">
+      <h2>💰 Nosso Bolso</h2>
+      <p>Seu teste grátis de ${c.trialDias} dias acabou.</p>
+      <p>Para continuar usando, assine por <b>${brl(c.preco)}/mês</b> no Pix.</p>
+      ${pix
+        ? `<p class="muted">Copie o código Pix abaixo e pague no app do seu banco:</p>
+           <textarea id="pix-code" readonly rows="4">${pix}</textarea>
+           <div class="actions"><button class="btn" id="btn-copiar-pix" type="button">Copiar código Pix</button></div>
+           <p id="pix-msg" role="status"></p>`
+        : `<p class="muted">O pagamento via Pix será liberado em breve.</p>`}
+      <div class="actions"><button class="btn" id="btn-ja-paguei" type="button">Já paguei</button></div>
+      <p id="paywall-msg" role="status"></p>
+      <p class="muted">Depois que o pagamento for confirmado, seu acesso libera por mais 30 dias.</p>
+    </div>`;
+  document.body.appendChild(overlay);
+  document.body.classList.add("paywall-on");
+  const copiar = document.getElementById("btn-copiar-pix");
+  if (copiar) copiar.addEventListener("click", async () => {
+    const code = document.getElementById("pix-code");
+    try { await navigator.clipboard.writeText(code.value); } catch { code.select(); document.execCommand("copy"); }
+    setText("pix-msg", "Código copiado!");
+  });
+  document.getElementById("btn-ja-paguei").addEventListener("click", async () => {
+    try {
+      const client = await Auth.client();
+      const { error } = await client.rpc("registrar_pagamento");
+      if (error) throw error;
+      setText("paywall-msg", "Pagamento registrado! Assim que for confirmado, seu acesso libera por 30 dias.");
+    } catch (e) {
+      setText("paywall-msg", "Não foi possível registrar. Tente de novo.");
+    }
+  });
+}
+async function checkAssinatura() {
+  if (!HAS_AUTH || !Auth.isEnabled()) return true;
+  if (isOwner()) { mostrarLinkAdmin(); return true; }
+  try {
+    const client = await Auth.client();
+    const { data, error } = await client.rpc("minha_assinatura");
+    if (error) { console.warn("Assinatura indisponível:", error); return true; }
+    assinatura = Array.isArray(data) ? data[0] : data;
+    if (!assinatura) return true;
+    if (acessoLiberado()) { mostrarAvisoTrial(); return true; }
+    mostrarPaywall();
+    return false;
+  } catch (e) {
+    console.warn("Falha ao verificar assinatura, seguindo sem travar:", e);
+    return true;
+  }
+}
+/* ---------- Admin (só o dono; sem nenhum dado financeiro) ---------- */
+function renderAdmin() {
+  const host = el("admin-list");
+  if (!host) return;
+  if (!isOwner()) {
+    host.innerHTML = '<p class="muted">Você não tem acesso a esta página.</p>';
+    setText("admin-resumo", "");
+    return;
+  }
+  (async () => {
+    try {
+      const client = await Auth.client();
+      const { data, error } = await client.rpc("admin_listar_assinaturas");
+      if (error) throw error;
+      const rows = data || [];
+      const pendentes = rows.filter((r) => r.pagamento_pendente).length;
+      const ativos = rows.filter((r) => r.status === "ativa" || (r.status === "trial" && new Date(r.trial_fim) > new Date())).length;
+      setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado · ${pendentes} pagamento(s) aguardando confirmação`);
+      host.innerHTML = rows.map((r) => {
+        const pendente = r.pagamento_pendente ? ' <span class="badge badge-pendente">pagamento a confirmar</span>' : "";
+        const dono = cfgAssinatura().owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
+        return `<div class="admin-row">
+          <div><b>${r.email || "(sem e-mail)"}</b>${dono}${pendente}<br>
+          <span class="muted">Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}</span></div>
+          <div class="admin-actions">
+            ${r.pagamento_pendente ? `<button class="btn" data-confirm="${r.user_id}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
+            ${r.status === "bloqueada"
+              ? `<button class="btn" data-unblock="${r.user_id}" type="button">Liberar</button>`
+              : `<button class="btn btn-danger" data-block="${r.user_id}" type="button">Bloquear</button>`}
+          </div>
+        </div>`;
+      }).join("") || '<p class="muted">Nenhum usuário ainda.</p>';
+      host.querySelectorAll("[data-confirm]").forEach((b) => b.addEventListener("click", async () => {
+        await client.rpc("admin_confirmar_pagamento", { p_user_id: b.dataset.confirm });
+        renderAdmin();
+      }));
+      host.querySelectorAll("[data-block]").forEach((b) => b.addEventListener("click", async () => {
+        if (!confirm("Bloquear este usuário? Ele perde o acesso ao app.")) return;
+        await client.rpc("admin_bloquear", { p_user_id: b.dataset.block, p_bloquear: true });
+        renderAdmin();
+      }));
+      host.querySelectorAll("[data-unblock]").forEach((b) => b.addEventListener("click", async () => {
+        await client.rpc("admin_bloquear", { p_user_id: b.dataset.unblock, p_bloquear: false });
+        renderAdmin();
+      }));
+    } catch (e) {
+      host.innerHTML = '<p class="muted">Não foi possível carregar os usuários. Atualize a página.</p>';
+    }
+  })();
+}
+
 /* ---------- Render geral ---------- */
 function render() {
   const all = expenseTx(allTx());
@@ -1163,6 +1344,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     try { await processarFixasRecorrentes(); } catch (e) { console.warn("Falha ao processar fixas recorrentes:", e); }
   }
 
+  // 3c. Assinatura: teste grátis de 30 dias + Pix mensal (R$ 19,99).
+  // Quem está com o acesso vencido vê a tela de pagamento e o app não
+  // renderiza. O dono nunca é travado.
+  let acessoOk = true;
+  try { acessoOk = await checkAssinatura(); } catch (e) { console.warn("Falha ao verificar assinatura:", e); }
+  if (!acessoOk) return;
+
   // 4. Inicializa cada parte com proteção individual e renderiza sempre.
   safe(initNav);
   safe(initInfo);
@@ -1174,6 +1362,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initFixas);
   safe(initReport);
   safe(initCasalSetup);
+  safe(renderAdmin);
   try {
     render();
   } catch (e) {
