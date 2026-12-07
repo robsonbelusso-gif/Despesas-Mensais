@@ -1,5 +1,6 @@
 // Sodotarp Finance — Bot do Telegram (v1, teste)
-// Recebe a foto da notinha, lê com OCR, pede a categoria e lança no Pessoal.
+// Recebe a foto da notinha, lê com OCR, pede a categoria e o espaço
+// (Pessoal ou Casal) e lança no app.
 // Secrets (Edge Function → Settings): TELEGRAM_BOT_TOKEN, SUPABASE_URL,
 // SUPABASE_SERVICE_ROLE_KEY, OCR_API_KEY (opcional; padrão "helloworld" p/ teste),
 // TELEGRAM_SECRET (opcional; mesmo valor do secret_token do setWebhook).
@@ -169,6 +170,44 @@ async function nomeUsuario(userId: string): Promise<string> {
   return base ? base.charAt(0).toUpperCase() + base.slice(1) : "Você";
 }
 
+async function casalWorkspaceId(userId: string): Promise<string | null> {
+  const m = await sb(`workspace_members?user_id=eq.${userId}&select=workspace_id&limit=1`);
+  return (m.data?.[0]?.workspace_id as string | undefined) || null;
+}
+
+async function salvarLancamento(userId: string, workspaceId: string, d: { valor: number; data: string; loja: string; pagamento?: string }, categoria: string) {
+  const nome = await nomeUsuario(userId);
+  return await sb("lancamentos", "POST", [{
+    id: crypto.randomUUID(), workspace_id: workspaceId, user_id: userId,
+    data: d.data, hora: "", pessoa: nome, origem: "Telegram",
+    pagamento: d.pagamento || "Cartão", local: d.loja, valor: d.valor,
+    cartao: "Não identificado", categoria, kind: "expense",
+  }]);
+}
+
+// Depois da categoria: pergunta Pessoal ou Casal; sem Casal, salva direto no Pessoal.
+async function concluirLancamento(opts: { chatId: number; messageId?: number; pendId: string; userId: string; dados: { valor: number; data: string; loja: string; pagamento?: string }; categoria: string }) {
+  const casal = await casalWorkspaceId(opts.userId);
+  if (!casal) {
+    const ins = await salvarLancamento(opts.userId, opts.userId, opts.dados, opts.categoria);
+    await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "DELETE");
+    console.log("[tg] lancamento: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
+    const valorFmt = Number(opts.dados.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const texto = ins.ok ? `✅ Lançado no seu Pessoal: <b>${opts.dados.loja}</b> — ${valorFmt} (${opts.categoria}).` : "Não consegui salvar. Tente de novo ou lance pelo app.";
+    if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML" });
+    else await send(opts.chatId, texto);
+    return;
+  }
+  const valorFmt = Number(opts.dados.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const teclado = { inline_keyboard: [
+    [{ text: "👤 Pessoal", callback_data: `esp:${opts.pendId}:pessoal` }, { text: "👥 Casal", callback_data: `esp:${opts.pendId}:casal` }],
+    [{ text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }],
+  ]};
+  const texto = `Onde lançar?\n<b>${opts.dados.loja}</b> — ${valorFmt} (${opts.categoria})`;
+  if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
+  else await send(opts.chatId, texto, teclado);
+}
+
 serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
   if (TG_SECRET) {
@@ -187,7 +226,7 @@ serve(async (req) => {
       const chatId = msg.chat.id;
       console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
-        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nVocê confirma a categoria antes de eu lançar no seu Pessoal.");
+        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nVocê confirma a categoria e o espaço (Pessoal ou Casal) antes de eu lançar.");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
         console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
@@ -196,13 +235,13 @@ serve(async (req) => {
           await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
         } else {
           await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
-          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você confirma a categoria e eu lanço no seu espaço Pessoal. Se o valor da foto estiver errado, responda só com o valor certo que eu corrijo.");
+          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você confirma a categoria e o espaço (Pessoal ou Casal) e eu lanço.");
         }
       }
       return new Response("ok");
     }
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria e eu lanço no seu Sodotarp Finance.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.");
       return new Response("ok");
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
@@ -232,18 +271,10 @@ serve(async (req) => {
         return new Response("ok");
       }
       if (p.categoria) {
-        const nome = await nomeUsuario(userId);
-        const ins = await sb("lancamentos", "POST", [{
-          id: crypto.randomUUID(), workspace_id: userId, user_id: userId,
-          data: p.data, hora: "", pessoa: nome, origem: "Telegram",
-          pagamento: "Cartão", local: p.loja, valor: p.valor,
-          cartao: "Não identificado", categoria: p.categoria, kind: "expense",
-        }]);
-        const valorFmt = p.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-        console.log("[tg] lancamento digitado: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
-        await send(chatId, ins.ok
-          ? `✅ Lançado no seu Pessoal: <b>${p.loja}</b> — ${valorFmt} (${p.categoria}).`
-          : "Não consegui salvar. Tente de novo ou lance pelo app.");
+        const dados = { valor: p.valor, data: p.data, loja: p.loja, pagamento: "Cartão", categoria: p.categoria };
+        const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados }]);
+        const pendId = pend.data?.[0]?.id;
+        await concluirLancamento({ chatId, pendId, userId, dados, categoria: p.categoria });
         return new Response("ok");
       }
       const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados: { valor: p.valor, data: p.data, loja: p.loja } }]);
@@ -282,10 +313,10 @@ serve(async (req) => {
       await responderCategoria(chatId, dados, pendId);
       return new Response("ok");
     }
-    // ---- Botão de categoria / cancelar ----
+    // ---- Botões: categoria / espaço / cancelar ----
     const cb = update.callback_query;
     if (cb?.data) {
-      const [acao, pendId, categoria] = cb.data.split(":");
+      const [acao, pendId, terceiro] = cb.data.split(":");
       const pend = await sb(`telegram_pendentes?id=eq.${pendId}&select=*`);
       const row = pend.data?.[0];
       if (!row) { await tg("answerCallbackQuery", { callback_query_id: cb.id, text: "Expirou. Envie a foto de novo." }); return new Response("ok"); }
@@ -295,33 +326,32 @@ serve(async (req) => {
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
-      const d = row.dados;
-      const nome = await nomeUsuario(row.user_id);
-      const ins = await sb("lancamentos", "POST", [{
-        id: crypto.randomUUID(),
-        workspace_id: row.user_id,
-        user_id: row.user_id,
-        data: d.data,
-        hora: "",
-        pessoa: nome,
-        origem: "Telegram",
-        pagamento: d.pagamento || "Cartão",
-        local: d.loja,
-        valor: d.valor,
-        cartao: "Não identificado",
-        categoria,
-        kind: "expense",
-      }]);
-      await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-      console.log("[tg] lancamento botao: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
-      if (!ins.ok) {
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui salvar. Tente de novo ou lance pelo app.", parse_mode: "HTML" });
-      } else {
-        const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado no seu Pessoal: <b>${d.loja}</b> — ${valorFmt} (${categoria}). Você pode mudar a categoria ou o pagamento no app.`, parse_mode: "HTML" });
+      if (acao === "cat") {
+        const categoria = terceiro;
+        const d = { ...row.dados, categoria };
+        await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
+        await concluirLancamento({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria });
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
       }
-      await tg("answerCallbackQuery", { callback_query_id: cb.id });
-      return new Response("ok");
+      if (acao === "esp") {
+        const espaco = terceiro; // "pessoal" ou "casal"
+        const d = row.dados;
+        const casal = await casalWorkspaceId(row.user_id);
+        const ws = espaco === "casal" && casal ? casal : row.user_id;
+        const ins = await salvarLancamento(row.user_id, ws, d, d.categoria);
+        await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+        console.log("[tg] lancamento espaco: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
+        if (!ins.ok) {
+          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui salvar. Tente de novo ou lance pelo app.", parse_mode: "HTML" });
+        } else {
+          const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+          const onde = espaco === "casal" ? "no espaço Casal" : "no seu Pessoal";
+          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${d.loja}</b> — ${valorFmt} (${d.categoria}). Você pode mudar a categoria ou o pagamento no app.`, parse_mode: "HTML" });
+        }
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
     }
   } catch (e) {
     console.error(e);
