@@ -36,9 +36,19 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 .nav-logout { border: 1.5px solid #c9d2c9; background: #fff; color: var(--ink); font: inherit; font-weight: 700; min-height: 44px; padding: 8px 14px; border-radius: 12px; cursor: pointer; }
 .nav-logout:hover { border-color: var(--danger); color: var(--danger); }
 @media (max-width: 640px) {
-  .page-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  /* No celular o menu vira coluna: troca de espaço em cima, abas embaixo
+     ocupando a largura toda (antes as abas ficavam espremidas num filete
+     ao lado do Pessoal/Casal e ninguém achava). */
+  .topnav { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; }
+  .space-switch { width: 100%; }
+  .space-switch button { flex: 1; }
+  .page-nav { flex: none; width: 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%); mask-image: linear-gradient(to right, #000 88%, transparent 100%); }
+  .page-nav::-webkit-scrollbar { display: none; }
   .nav-btn { white-space: nowrap; flex: 0 0 auto; }
-  .topnav { padding: 10px; }
+  .topnav-status { display: flex; gap: 8px; align-items: center; }
+}
+@media (min-width: 641px) {
+  .topnav-status { display: contents; }
 }
 
 /* Menu lateral esquerdo em telas largas: os botões ficam numa coluna
