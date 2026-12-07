@@ -94,6 +94,8 @@ function parseTexto(texto: string) {
   const loja = (cat ? resto.replace(new RegExp(cat.replace("/", "\\/"), "i"), "") : resto).replace(/\s+/g, " ").trim() || "Gasto manual";
   return { valor, loja: loja.slice(0, 60), categoria: cat || null, data: new Date().toISOString().slice(0, 10) };
 }
+
+async function nomeUsuario(userId: string): Promise<string> {
   const r = await fetch(`${SB_URL}/auth/v1/admin/users/${userId}`, {
     headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
   });
