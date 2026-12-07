@@ -20,7 +20,7 @@
  *    categoria, data de transação e de competência).
  *
  * Páginas (cada uma chama só o que precisa, pelo data-page do <body>):
- *   index.html       → Dashboard (indicadores + visuais + metas + fixas)
+ *   index.html       → Dashboard (indicadores + visuais); metas.html e despesas-fixas.html têm as próprias páginas
  *   lancamentos.html → Lista detalhada com filtros + exportação CSV
  *   lancar.html      → Formulário rápido de lançamento
  *   relatorio.html   → Relatório mensal simples
