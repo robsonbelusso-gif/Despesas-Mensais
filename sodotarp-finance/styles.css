@@ -35,10 +35,11 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 .sync-badge.erro, .sync-badge.offline { background: #fdecea; color: #8c1d18; }
 .nav-logout { border: 1.5px solid #c9d2c9; background: #fff; color: var(--ink); font: inherit; font-weight: 700; min-height: 44px; padding: 8px 14px; border-radius: 12px; cursor: pointer; }
 .nav-logout:hover { border-color: var(--danger); color: var(--danger); }
-@media (max-width: 640px) {
-  /* No celular o menu vira coluna: troca de espaço em cima, abas embaixo
-     ocupando a largura toda (antes as abas ficavam espremidas num filete
-     ao lado do Pessoal/Casal e ninguém achava). */
+@media (max-width: 899px) {
+  /* Telas compactas (celular em pé e deitado): o menu vira coluna —
+     troca de espaço em cima, abas embaixo ocupando a largura toda
+     (antes, no deitado, as abas ficavam espremidas e enroladas num
+     bloco no meio da tela e ninguém achava). */
   .topnav { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; }
   .space-switch { width: 100%; }
   .space-switch button { flex: 1; }
@@ -47,14 +48,16 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
   .nav-btn { white-space: nowrap; flex: 0 0 auto; }
   .topnav-status { display: flex; gap: 8px; align-items: center; }
 }
-@media (min-width: 641px) {
+@media (min-width: 900px) {
   .topnav-status { display: contents; }
 }
 
-/* Menu lateral esquerdo em telas largas: os botões ficam numa coluna
-   fixa à esquerda e o conteúdo ocupa o resto da tela. No celular
-   continua o menu do topo com rolagem horizontal. */
-@media (min-width: 900px) {
+/* Menu lateral esquerdo em telas largas e altas: os botões ficam numa coluna
+   fixa à esquerda e o conteúdo ocupa o resto da tela. Em telas estreitas
+   (celular em pé ou deitado) continua o menu do topo com rolagem horizontal
+   + barra inferior; no celular deitado a altura é curta demais para a
+   coluna lateral, por isso ela só aparece com altura mínima. */
+@media (min-width: 900px) and (min-height: 600px) {
   body { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "header header" "nav main" "footer footer"; }
   header { grid-area: header; }
   nav.topnav { grid-area: nav; position: sticky; top: 0; align-self: start; flex-direction: column; align-items: stretch; border-bottom: 0; border-right: 1px solid var(--line); min-height: 100vh; padding: 14px 12px; }
@@ -235,10 +238,11 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 #casal-setup .btn { margin-right: 8px; }
 #casal-setup-codigo { font-weight: 700; color: var(--green-dark); }
 
-/* Barra inferior no celular: as 5 ações principais sempre ao alcance do
-   polegar. Só aparece em telas pequenas; no computador fica só o menu. */
+/* Barra inferior no celular (em pé ou deitado): as 5 ações principais
+   sempre ao alcance do polegar. Só aparece em telas compactas; no
+   computador fica só o menu. */
 .bottomnav { display: none; }
-@media (max-width: 640px) {
+@media (max-width: 899px) {
   body { padding-bottom: 76px; }
   .bottomnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -2px 12px rgba(0,0,0,.08); padding-bottom: env(safe-area-inset-bottom); }
   .bottomnav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; color: var(--muted); text-decoration: none; font-size: .68rem; font-weight: 700; }
