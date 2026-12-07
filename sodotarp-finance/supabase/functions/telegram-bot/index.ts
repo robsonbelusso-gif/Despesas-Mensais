@@ -1,6 +1,7 @@
 // Sodotarp Finance — Bot do Telegram (v1, teste)
-// Recebe a foto da notinha, lê com OCR, pede a categoria e o espaço
-// (Pessoal ou Casal) e lança no app.
+// Recebe a foto da notinha, lê com OCR, pede a categoria, o pagamento
+// (só se a nota não disser) e o cartão/conta (se foi no cartão), pergunta
+// o espaço (Pessoal ou Casal) e lança no app.
 // Secrets (Edge Function → Settings): TELEGRAM_BOT_TOKEN, SUPABASE_URL,
 // SUPABASE_SERVICE_ROLE_KEY, OCR_API_KEY (opcional; padrão "helloworld" p/ teste),
 // TELEGRAM_SECRET (opcional; mesmo valor do secret_token do setWebhook).
@@ -80,14 +81,17 @@ function extrair(texto: string) {
   // Prefere débito/crédito/dinheiro/Pix; "cartão" sozinho vira Cartão.
   const pagRegiao = (texto.match(/forma\s*de\s*pagamento[\s\S]{0,120}/i)?.[0] || texto);
   const pagEsp = pagRegiao.match(/d[eé]bito|cr[eé]dito|dinheiro|pix/i);
+  // Só é "certo" quando a nota diz débito/crédito/dinheiro/Pix. "Cartão"
+  // sozinho (ou nada) é chute — aí o bot pergunta antes de lançar.
+  const pagamentoCerto = !!pagEsp;
   const pagamento = pagEsp
     ? ({ "débito": "Débito", "debito": "Débito", "crédito": "Crédito", "credito": "Crédito", "dinheiro": "Dinheiro", "pix": "Pix" } as Record<string, string>)[pagEsp[0].toLowerCase()]
-    : (/cart[aã]o/i.test(pagRegiao) ? "Cartão" : "Cartão");
+    : "Cartão";
   // Loja: prefere linha com LTDA/ME/EIRELI ou nome de mercado; senão a primeira linha com letras.
   const loja = linhas.find((l) => /ltda|eireli|\bme\b|s\.a\.|supermercado|mercado|atacado|loja/i.test(l))
     || linhas.find((l) => /[A-Za-zÀ-ú]{3,}/.test(l) && !/cnpj|cpf|inscri|endere|telefone|documento|auxiliar|nota fiscal/i.test(l))
     || "Compra";
-  return { valor, data, loja: loja.slice(0, 60), pagamento };
+  return { valor, data, loja: loja.slice(0, 60), pagamento, pagamentoCerto };
 }
 
 async function ocrFoto(bytes: Uint8Array): Promise<string> {
@@ -104,7 +108,7 @@ async function ocrFoto(bytes: Uint8Array): Promise<string> {
   return texto;
 }
 
-async function responderCategoria(chatId: number, dados: { valor: number; data: string; loja: string }, pendId: string) {
+async function responderCategoria(chatId: number, dados: { valor: number; data: string; loja: string; pagamento?: string; pagamentoCerto?: boolean }, pendId: string) {
   const teclado = {
     inline_keyboard: [
       ...[0, 1, 2, 3, 4].map((i) => [{ text: CATEGORIAS[i], callback_data: `cat:${pendId}:${CATEGORIAS[i]}` }]).reduce((acc: unknown[][], row: unknown[], i: number) => {
@@ -116,7 +120,8 @@ async function responderCategoria(chatId: number, dados: { valor: number; data: 
   };
   const valorFmt = dados.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const dataFmt = dados.data.split("-").reverse().join("/");
-  await send(chatId, `Achei isto:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}\n\nEscolha a categoria para lançar:\n<i>Valor errado? Responda só com o valor certo (ex.: 85,41) que eu corrijo.</i>`, teclado);
+  const pagLinha = dados.pagamentoCerto && dados.pagamento ? `\nPagamento: ${dados.pagamento}` : "";
+  await send(chatId, `Achei isto:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}${pagLinha}\n\nEscolha a categoria para lançar:\n<i>Valor errado? Responda só com o valor certo (ex.: 85,41) que eu corrijo.</i>`, teclado);
 }
 
 // "45,90 Bono Mercado" ou "gastei 30 reais no futebol" → { valor, loja, categoria? }
@@ -182,14 +187,48 @@ async function casalWorkspaceId(userId: string): Promise<string | null> {
   return (m.data?.[0]?.workspace_id as string | undefined) || null;
 }
 
-async function salvarLancamento(userId: string, workspaceId: string, d: { valor: number; data: string; loja: string; pagamento?: string }, categoria: string) {
+async function salvarLancamento(userId: string, workspaceId: string, d: { valor: number; data: string; loja: string; pagamento?: string; cartao?: string }, categoria: string) {
   const nome = await nomeUsuario(userId);
   return await sb("lancamentos", "POST", [{
     id: crypto.randomUUID(), workspace_id: workspaceId, user_id: userId,
     data: d.data, hora: "", pessoa: nome, origem: "Telegram",
     pagamento: d.pagamento || "Cartão", local: d.loja, valor: d.valor,
-    cartao: "Não identificado", categoria, kind: "expense",
+    cartao: d.cartao || (d.pagamento === "Dinheiro" || d.pagamento === "Pix" ? "Não se aplica" : "Não identificado"), categoria, kind: "expense",
   }]);
+}
+
+// Cartões/contas que o bot oferece quando o pagamento foi no cartão
+// (mesma lista do app; a nota nunca diz qual cartão foi usado).
+const CARTOES_BOT = ["Sicoob Robson", "Sicoob Conjunta", "Merc. Pago Robson", "Merc. Pago Yanca", "Sicredi Yanca", "Nubank Yanca", "Cartão C6 Standard Mastercard", "C6 Yanca"];
+
+// Depois da categoria: se o pagamento não foi lido com certeza da nota,
+// pergunta como foi pago; se foi no cartão, pergunta qual cartão/conta;
+// só então pergunta o espaço (concluirLancamento).
+async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: string; userId: string; dados: { valor: number; data: string; loja: string; pagamento?: string; pagamentoCerto?: boolean; cartao?: string }; categoria: string }) {
+  const d = opts.dados;
+  const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  if (!d.pagamentoCerto) {
+    const teclado = { inline_keyboard: [
+      [{ text: "💳 Débito", callback_data: `pag:${opts.pendId}:Débito` }, { text: "💳 Crédito", callback_data: `pag:${opts.pendId}:Crédito` }],
+      [{ text: "💵 Dinheiro", callback_data: `pag:${opts.pendId}:Dinheiro` }, { text: "📱 Pix", callback_data: `pag:${opts.pendId}:Pix` }],
+      [{ text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }],
+    ]};
+    const texto = `Como foi o pagamento?\n<b>${d.loja}</b> — ${valorFmt} (${opts.categoria})`;
+    if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
+    else await send(opts.chatId, texto, teclado);
+    return;
+  }
+  if ((d.pagamento === "Débito" || d.pagamento === "Crédito") && !d.cartao) {
+    const botoes = CARTOES_BOT.map((c, i) => ({ text: c, callback_data: `car:${opts.pendId}:${i}` }));
+    const linhas: unknown[][] = [];
+    for (let i = 0; i < botoes.length; i += 2) linhas.push(botoes.slice(i, i + 2));
+    linhas.push([{ text: "Não sei", callback_data: `car:${opts.pendId}:nao` }, { text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }]);
+    const texto = `Qual cartão/conta?\n<b>${d.loja}</b> — ${valorFmt} (${opts.categoria}, ${d.pagamento})`;
+    if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: { inline_keyboard: linhas } });
+    else await send(opts.chatId, texto, { inline_keyboard: linhas });
+    return;
+  }
+  await concluirLancamento(opts);
 }
 
 // Depois da categoria: pergunta Pessoal ou Casal; sem Casal, salva direto no Pessoal.
@@ -233,7 +272,7 @@ serve(async (req) => {
       const chatId = msg.chat.id;
       console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
-        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nVocê confirma a categoria e o espaço (Pessoal ou Casal) antes de eu lançar.");
+        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar.");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
         console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
@@ -242,13 +281,13 @@ serve(async (req) => {
           await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
         } else {
           await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
-          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você confirma a categoria e o espaço (Pessoal ou Casal) e eu lanço.");
+          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço.");
         }
       }
       return new Response("ok");
     }
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.");
       return new Response("ok");
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
@@ -278,10 +317,10 @@ serve(async (req) => {
         return new Response("ok");
       }
       if (p.categoria) {
-        const dados = { valor: p.valor, data: p.data, loja: p.loja, pagamento: "Cartão", categoria: p.categoria };
+        const dados = { valor: p.valor, data: p.data, loja: p.loja, pagamento: "Cartão", pagamentoCerto: false, categoria: p.categoria };
         const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados }]);
         const pendId = pend.data?.[0]?.id;
-        await concluirLancamento({ chatId, pendId, userId, dados, categoria: p.categoria });
+        await proximoPasso({ chatId, pendId, userId, dados, categoria: p.categoria });
         return new Response("ok");
       }
       const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados: { valor: p.valor, data: p.data, loja: p.loja } }]);
@@ -338,7 +377,23 @@ serve(async (req) => {
         const categoria = terceiro;
         const d = { ...row.dados, categoria };
         await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
-        await concluirLancamento({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria });
+        await proximoPasso({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria });
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
+      if (acao === "pag") {
+        const pagamento = terceiro;
+        const d = { ...row.dados, pagamento, pagamentoCerto: true, ...(pagamento === "Dinheiro" || pagamento === "Pix" ? { cartao: "Não se aplica" } : {}) };
+        await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
+        await proximoPasso({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria: d.categoria });
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
+      if (acao === "car") {
+        const cartao = terceiro === "nao" ? "Não identificado" : CARTOES_BOT[Number(terceiro)];
+        const d = { ...row.dados, cartao };
+        await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
+        await proximoPasso({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria: d.categoria });
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
