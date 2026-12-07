@@ -1,4 +1,4 @@
-/* Seiva Casal — Robson & Yanca (versão com páginas separadas + sincronização + login + espaços)
+/* Nosso Bolso — Robson & Yanca (versão com páginas separadas + sincronização + login + espaços)
  *
  * Regras de finanças ADAPTADAS do Seiva Finance Agent (branch develop,
  * robsonbelusso-gif/seiva-finance-agent), lidas via GitHub, sem copiar
@@ -806,6 +806,40 @@ function updateSpaceUI() {
   document.querySelectorAll("[data-espaco]").forEach((b) => {
     b.classList.toggle("active", b.dataset.espaco === spaceTipo);
   });
+  updateHeaderNames();
+}
+
+// Cabeçalho dinâmico: no Pessoal mostra o nome da pessoa logada; no Casal,
+// os nomes dos membros do espaço. Tocar no subtítulo permite corrigir o nome.
+async function updateHeaderNames() {
+  const sub = document.getElementById("app-subtitle");
+  if (!sub) return;
+  if (typeof Auth === "undefined" || !Auth.isEnabled || !Auth.isEnabled()) return;
+  try {
+    const session = await Auth.getSession();
+    if (!session || !session.user) return;
+    const meuNome = Auth.displayName();
+    if (spaceTipo === "pessoal") {
+      sub.textContent = `${meuNome} — espaço Pessoal`;
+    } else {
+      const wsId = (typeof Store !== "undefined" && Store.space && Store.space.workspaceId) || null;
+      const nomes = wsId ? await Auth.casalMemberNames(wsId) : [];
+      const lista = nomes.length ? nomes : [meuNome];
+      sub.textContent = `${lista.join(" & ")} — workspace Casal`;
+    }
+    if (!sub.dataset.wired) {
+      sub.dataset.wired = "1";
+      sub.style.cursor = "pointer";
+      sub.title = "Toque para corrigir seu nome";
+      sub.addEventListener("click", async () => {
+        const novo = prompt("Seu nome:", Auth.displayName());
+        if (novo && novo.trim()) {
+          await Auth.saveDisplayName(novo.trim());
+          updateHeaderNames();
+        }
+      });
+    }
+  } catch (e) { console.warn("Não foi possível atualizar o cabeçalho:", e); }
 }
 
 function syncStoreData(data) {
