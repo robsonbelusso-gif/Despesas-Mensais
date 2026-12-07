@@ -389,6 +389,20 @@ function renderKpis(list) {
   setText("kpi-ticket-sub", "ticket médio por lançamento");
   setText("kpi-novos", String(novos.length));
   setText("kpi-novos-sub", novos.length ? `${brl(novos.reduce((s, t) => s + t.valor, 0))} lançados neste app` : "nenhum lançamento novo ainda");
+  // Fixos x Variáveis no período filtrado
+  const fv = fixoVariavel(all);
+  const fixoPrevisto = fixas.reduce((s, f) => s + f.valor, 0);
+  setText("fx-fixo", brl(fv.fixo));
+  setText("fx-fixo-pct", fv.total ? `${((fv.fixo / fv.total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
+  setText("fx-variavel", brl(fv.variavel));
+  setText("fx-variavel-pct", fv.total ? `${((fv.variavel / fv.total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
+  const barFixo = el("fx-bar-fixo");
+  const barVar = el("fx-bar-var");
+  if (barFixo) barFixo.style.width = fv.total ? `${(fv.fixo / fv.total) * 100}%` : "0%";
+  if (barVar) barVar.style.width = fv.total ? `${(fv.variavel / fv.total) * 100}%` : "0%";
+  setText("fx-previsto", fixas.length
+    ? `Fixos cadastrados: ${fixas.length} · ${brl(fixoPrevisto)}/mês · já lançados neste período: ${brl(fv.fixo)}`
+    : "Nenhuma despesa fixa cadastrada neste espaço — cadastre aluguel, internet, banho dos cachorros etc. em Despesas fixas.");
   const espacoNome = spaceTipo === "pessoal" ? "Pessoal" : "Casal";
   const baseTxt = baseVisible()
     ? "Base histórica: 259 lançamentos · R$ 34.591,34 (12/09 a 06/12/2026)"
@@ -459,7 +473,7 @@ function renderList() {
   body.innerHTML = list.map((t) => `
     <tr>
       <td>${formatISODate(t.data)}${t.hora ? `<br><span class="muted">${t.hora}</span>` : ""}</td>
-      <td>${t.local}${t.base ? "" : ' <span class="badge">novo</span>'}</td>
+      <td>${t.local}${isFixo(t) ? ' <span class="badge badge-fixo">fixo</span>' : ""}${t.base ? "" : ' <span class="badge">novo</span>'}</td>
       <td>${t.pessoa}</td>
       <td>${t.categoria}</td>
       <td>${t.pagamento}</td>
@@ -580,6 +594,23 @@ function fixaSimilarNoMes(fixa, mes) {
   );
 }
 function fixaTipo(f) { return f.tipo === "recorrente" ? "recorrente" : "fixa"; }
+// Um lançamento é fixo quando foi lançado a partir de uma despesa fixa
+// (fixo: true) ou quando casa com uma fixa cadastrada (mesma descrição,
+// categoria e valor) — isso reconhece também os fixos já lançados antes,
+// como o aluguel que já estava na base.
+function isFixo(tx) {
+  if (!tx || tx.kind !== "expense") return false;
+  if (tx.fixo === true) return true;
+  return fixas.some((f) =>
+    normDesc(tx.local) === normDesc(f.descricao) &&
+    tx.categoria === f.categoria &&
+    Math.abs(tx.valor - f.valor) < 0.01);
+}
+function fixoVariavel(list) {
+  const fixo = list.filter(isFixo).reduce((s, t) => s + t.valor, 0);
+  const total = list.reduce((s, t) => s + t.valor, 0);
+  return { fixo, variavel: total - fixo, total };
+}
 function criarGastoFixa(fixa, mes) {
   const dia = Math.min(fixa.dia, daysInMonth(mes));
   const ultimo = loadUltimoUso();
@@ -595,6 +626,7 @@ function criarGastoFixa(fixa, mes) {
     categoria: fixa.categoria,
     kind: "expense",
     base: false,
+    fixo: true,
   };
 }
 // Recorrentes: lança sozinha no vencimento, quando o app abre, e só se
@@ -731,6 +763,19 @@ function renderReport() {
   );
   renderBars("rel-pessoa", sumBy(mesTx, (t) => t.pessoa), total);
   renderBars("rel-cat", sumBy(mesTx, (t) => t.categoria).slice(0, 8), total);
+  const fv = fixoVariavel(mesTx);
+  const fixoPrevisto = fixas.reduce((s, f) => s + f.valor, 0);
+  setText("rel-fixo", brl(fv.fixo));
+  setText("rel-fixo-pct", total ? `${((fv.fixo / total) * 100).toFixed(1).replace(".", ",")}% do mês` : "—");
+  setText("rel-variavel", brl(fv.variavel));
+  setText("rel-variavel-pct", total ? `${((fv.variavel / total) * 100).toFixed(1).replace(".", ",")}% do mês` : "—");
+  const relBarFixo = el("rel-bar-fixo");
+  const relBarVar = el("rel-bar-var");
+  if (relBarFixo) relBarFixo.style.width = total ? `${(fv.fixo / total) * 100}%` : "0%";
+  if (relBarVar) relBarVar.style.width = total ? `${(fv.variavel / total) * 100}%` : "0%";
+  setText("rel-previsto", fixas.length
+    ? `Fixos cadastrados: ${brl(fixoPrevisto)}/mês · já lançados neste mês: ${brl(fv.fixo)}`
+    : "Nenhuma despesa fixa cadastrada neste espaço.");
   const top = mesTx.slice().sort((a, b) => b.valor - a.valor).slice(0, 5);
   const body = el("rel-top-body");
   if (body) {
