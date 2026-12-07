@@ -1163,7 +1163,7 @@ function initTour() {
       const { data, error } = await client.rpc("gerar_codigo_telegram");
       if (error) throw error;
       const bot = (typeof window !== "undefined" && window.SEIVA_CONFIG && window.SEIVA_CONFIG.TELEGRAM_BOT) || "";
-      if (msg) msg.textContent = `Seu código é ${data} (vale 15 minutos). Toque no botão para abrir o bot — o código já vai junto.`;
+      if (msg) msg.textContent = `Seu código é ${data} (vale 60 minutos). Toque no botão para abrir o bot — o código já vai junto.`;
       if (abrir && bot) { abrir.href = `https://t.me/${bot}?start=${data}`; abrir.hidden = false; }
     } catch (e) {
       if (msg) msg.textContent = "Não foi possível gerar o código. Tente de novo.";
