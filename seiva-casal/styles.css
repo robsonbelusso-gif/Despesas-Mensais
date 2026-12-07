@@ -82,7 +82,9 @@ label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4
 input, select { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; background: #fff; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
-.info-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 4px; border: 1px solid var(--green); border-radius: 50%; background: #fff; color: var(--green-dark); font-size: .8rem; font-weight: 700; font-style: italic; line-height: 1; cursor: pointer; vertical-align: middle; padding: 0; }
+.info-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 4px; border: 1px solid var(--green); border-radius: 50%; background: #fff; color: var(--green-dark); font-size: .8rem; font-weight: 700; font-style: italic; line-height: 1; cursor: pointer; vertical-align: middle; padding: 0; }
+.info-tip { display: none; position: absolute; bottom: 130%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 260px; background: var(--ink); color: #fff; font-size: .85rem; font-weight: 400; font-style: normal; line-height: 1.4; text-align: left; padding: 8px 10px; border-radius: 8px; z-index: 60; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.info-btn:hover .info-tip, .info-btn:focus-visible .info-tip { display: block; }
 .info-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
 .info-modal[hidden] { display: none; }
 .info-modal-card { background: var(--card); border-radius: 12px; padding: 20px; max-width: 420px; width: 100%; box-shadow: 0 8px 32px rgba(0,0,0,.25); }
