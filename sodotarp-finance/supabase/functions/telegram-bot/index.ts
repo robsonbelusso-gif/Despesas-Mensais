@@ -68,7 +68,32 @@ async function ocrFoto(bytes: Uint8Array): Promise<string> {
   return j?.ParsedResults?.[0]?.ParsedText || "";
 }
 
-async function nomeUsuario(userId: string): Promise<string> {
+async function responderCategoria(chatId: number, dados: { valor: number; data: string; loja: string }, pendId: string) {
+  const teclado = {
+    inline_keyboard: [
+      ...[0, 1, 2, 3, 4].map((i) => [{ text: CATEGORIAS[i], callback_data: `cat:${pendId}:${CATEGORIAS[i]}` }]).reduce((acc: unknown[][], row: unknown[], i: number) => {
+        if (i % 2 === 0) acc.push(row); else acc[acc.length - 1].push(row[0]);
+        return acc;
+      }, []),
+      [{ text: "❌ Cancelar", callback_data: `cancel:${pendId}` }],
+    ],
+  };
+  const valorFmt = dados.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const dataFmt = dados.data.split("-").reverse().join("/");
+  await send(chatId, `Achei isto:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}\n\nEscolha a categoria para lançar:`, teclado);
+}
+
+// "45,90 Bono Mercado" → { valor, loja, categoria? }
+function parseTexto(texto: string) {
+  const m = texto.match(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d+\.\d{2}|\d+)/);
+  if (!m) return null;
+  const valor = brToNum(m[1]);
+  const resto = texto.replace(m[0], " ").replace(/\s+/g, " ").trim();
+  const TODAS = ["Casa", "Mercado", "Farmácia", "Lazer", "Animais", "Saúde/Bem-estar", "Combustível", "Manutenção Veicular", "Restaurante/Delivery", "Padaria", "Pessoal", "Presente", "Vestuário", "Outros"];
+  const cat = TODAS.find((c) => new RegExp(c.replace("/", "\\/"), "i").test(resto));
+  const loja = (cat ? resto.replace(new RegExp(cat.replace("/", "\\/"), "i"), "") : resto).replace(/\s+/g, " ").trim() || "Gasto manual";
+  return { valor, loja: loja.slice(0, 60), categoria: cat || null, data: new Date().toISOString().slice(0, 10) };
+}
   const r = await fetch(`${SB_URL}/auth/v1/admin/users/${userId}`, {
     headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
   });
@@ -104,7 +129,40 @@ serve(async (req) => {
       return new Response("ok");
     }
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id, "Envie a foto da notinha fiscal e eu leio o valor, a loja e a data. Você escolhe a categoria e eu lanço no seu Sodotarp Finance. 🧾");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> mande o valor e onde foi, ex.: <code>45,90 Bono Mercado</code>\n\nDepois você escolhe a categoria e eu lanço no seu Sodotarp Finance.");
+      return new Response("ok");
+    }
+    // ---- Gasto digitado: "45,90 Bono Mercado" ----
+    if (msg?.text && !msg.text.startsWith("/")) {
+      const chatId = msg.chat.id;
+      const link = await sb(`telegram_links?chat_id=eq.${chatId}&select=user_id`);
+      const userId = link.data?.[0]?.user_id;
+      if (!userId) {
+        await send(chatId, "Sua conta ainda não está vinculada. Gere o código no app (Ajuda → Telegram) e abra o link que o app mostrar.");
+        return new Response("ok");
+      }
+      const p = parseTexto(msg.text);
+      if (!p || !p.valor) {
+        await send(chatId, "Não achei um valor aí. Mande assim: <code>45,90 Bono Mercado</code> — valor, onde foi e a categoria (se quiser). Ou envie a foto da notinha.");
+        return new Response("ok");
+      }
+      if (p.categoria) {
+        const nome = await nomeUsuario(userId);
+        const ins = await sb("lancamentos", "POST", [{
+          id: crypto.randomUUID(), workspace_id: userId, user_id: userId,
+          data: p.data, hora: "", pessoa: nome, origem: "Telegram",
+          pagamento: "Cartão", local: p.loja, valor: p.valor,
+          cartao: "Não identificado", categoria: p.categoria, kind: "expense",
+        }]);
+        const valorFmt = p.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        await send(chatId, ins.ok
+          ? `✅ Lançado no seu Pessoal: <b>${p.loja}</b> — ${valorFmt} (${p.categoria}).`
+          : "Não consegui salvar. Tente de novo ou lance pelo app.");
+        return new Response("ok");
+      }
+      const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados: { valor: p.valor, data: p.data, loja: p.loja } }]);
+      const pendId = pend.data?.[0]?.id;
+      await responderCategoria(chatId, { valor: p.valor, data: p.data, loja: p.loja }, pendId);
       return new Response("ok");
     }
     // ---- Foto da notinha ----
@@ -135,18 +193,7 @@ serve(async (req) => {
       }
       const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados }]);
       const pendId = pend.data?.[0]?.id;
-      const teclado = {
-        inline_keyboard: [
-          ...[0, 1, 2, 3, 4].map((i) => [{ text: CATEGORIAS[i], callback_data: `cat:${pendId}:${CATEGORIAS[i]}` }]).reduce((acc: unknown[][], row: unknown[], i: number) => {
-            if (i % 2 === 0) acc.push(row); else acc[acc.length - 1].push(row[0]);
-            return acc;
-          }, []),
-          [{ text: "❌ Cancelar", callback_data: `cancel:${pendId}` }],
-        ],
-      };
-      const valorFmt = dados.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-      const dataFmt = dados.data.split("-").reverse().join("/");
-      await send(chatId, `Achei isto na nota:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}\n\nEscolha a categoria para lançar:`, teclado);
+      await responderCategoria(chatId, dados, pendId);
       return new Response("ok");
     }
     // ---- Botão de categoria / cancelar ----
