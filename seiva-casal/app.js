@@ -1047,6 +1047,12 @@ function initInfo() {
     modal.addEventListener("click", (e) => { if (e.target === modal || e.target.id === "info-modal-fechar") modal.hidden = true; });
   }
   document.querySelectorAll("[data-info]").forEach((b) => {
+    if (!b.querySelector(".info-tip")) {
+      const tip = document.createElement("span");
+      tip.className = "info-tip";
+      tip.textContent = b.dataset.info || "";
+      b.appendChild(tip);
+    }
     b.addEventListener("click", (e) => {
       e.stopPropagation();
       setText("info-modal-text", b.dataset.info || "");
