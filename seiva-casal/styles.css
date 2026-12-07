@@ -81,6 +81,7 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
 input, select { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; background: #fff; }
 button { cursor: pointer; }
+[hidden] { display: none !important; }
 .info-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 4px; border: 1px solid var(--green); border-radius: 50%; background: #fff; color: var(--green-dark); font-size: .8rem; font-weight: 700; font-style: italic; line-height: 1; cursor: pointer; vertical-align: middle; padding: 0; }
 .info-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
 .info-modal[hidden] { display: none; }
