@@ -46,15 +46,31 @@ function extrair(texto: string) {
   // Data: primeira DD/MM/AAAA encontrada.
   const dataM = texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
   const data = dataM ? `${dataM[3]}-${dataM[2]}-${dataM[1]}` : new Date().toISOString().slice(0, 10);
-  // Valor: o número após TOTAL, senão o maior valor R$ do texto.
-  const valores = [...texto.matchAll(/(\d{1,3}(?:\.\d{3})*,\d{2})/g)].map((m) => brToNum(m[1]));
+  const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2})/g;
+  // Valor: prefere a linha do VALOR TOTAL (não confundir com VALOR PAGO ou TROCO).
   let valor = 0;
-  const totalM = texto.match(/TOTAL[^0-9]{0,20}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
-  if (totalM) valor = brToNum(totalM[1]);
-  else if (valores.length) valor = Math.max(...valores);
-  // Loja: primeira linha com letras que não seja CNPJ/endereço.
-  const loja = linhas.find((l) => /[A-Za-zÀ-ú]{3,}/.test(l) && !/cnpj|cpf|inscri|endere|telefone/i.test(l)) || "Compra";
-  return { valor, data, loja: loja.slice(0, 60) };
+  const totalLinha = linhas.find((l) => /valor\s*total/i.test(l) && !/pago/i.test(l));
+  const totalM = totalLinha ? [...totalLinha.matchAll(numRe)] : [];
+  if (totalM.length) valor = brToNum(totalM[totalM.length - 1][1]);
+  if (!valor) {
+    const totalM2 = texto.match(/TOTAL\s*(?:A\s*PAGAR|R\$)?[^0-9]{0,25}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+    if (totalM2) valor = brToNum(totalM2[1]);
+  }
+  if (!valor) {
+    // Maior valor, ignorando as linhas de VALOR PAGO e TROCO.
+    const candidatos = linhas
+      .filter((l) => !/valor\s*pago|troco/i.test(l))
+      .flatMap((l) => [...l.matchAll(numRe)].map((m) => brToNum(m[1])));
+    if (candidatos.length) valor = Math.max(...candidatos);
+  }
+  // Pagamento: lê a forma de pagamento da nota, quando legível.
+  const pagM = texto.match(/forma\s*de\s*pagamento[\s\S]{0,80}?(dinheiro|cr[eé]dito|d[eé]bito|pix|cart[aã]o)/i);
+  const pagamento = pagM ? ({ dinheiro: "Dinheiro", "crédito": "Crédito", "credito": "Crédito", "débito": "Débito", "debito": "Débito", pix: "Pix", "cartão": "Cartão", "cartao": "Cartão" } as Record<string, string>)[pagM[1].toLowerCase()] || "Cartão" : "Cartão";
+  // Loja: prefere linha com LTDA/ME/EIRELI ou nome de mercado; senão a primeira linha com letras.
+  const loja = linhas.find((l) => /ltda|eireli|\bme\b|s\.a\.|supermercado|mercado|atacado|loja/i.test(l))
+    || linhas.find((l) => /[A-Za-zÀ-ú]{3,}/.test(l) && !/cnpj|cpf|inscri|endere|telefone|documento|auxiliar|nota fiscal/i.test(l))
+    || "Compra";
+  return { valor, data, loja: loja.slice(0, 60), pagamento };
 }
 
 async function ocrFoto(bytes: Uint8Array): Promise<string> {
@@ -62,6 +78,7 @@ async function ocrFoto(bytes: Uint8Array): Promise<string> {
   form.append("apikey", OCR_KEY);
   form.append("language", "por");
   form.append("scale", "true");
+  form.append("OCREngine", "2");
   form.append("file", new Blob([bytes], { type: "image/jpeg" }), "nota.jpg");
   const r = await fetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
   const j = await r.json().catch(() => ({}));
@@ -80,7 +97,7 @@ async function responderCategoria(chatId: number, dados: { valor: number; data: 
   };
   const valorFmt = dados.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const dataFmt = dados.data.split("-").reverse().join("/");
-  await send(chatId, `Achei isto:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}\n\nEscolha a categoria para lançar:`, teclado);
+  await send(chatId, `Achei isto:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}\n\nEscolha a categoria para lançar:\n<i>Valor errado? Responda só com o valor certo (ex.: 85,41) que eu corrijo.</i>`, teclado);
 }
 
 // "45,90 Bono Mercado" → { valor, loja, categoria? }
@@ -147,6 +164,18 @@ serve(async (req) => {
       if (!userId) {
         await send(chatId, "Sua conta ainda não está vinculada. Gere o código no app (Ajuda → Telegram) e abra o link que o app mostrar.");
         return new Response("ok");
+      }
+      // Correção de valor de uma leitura pendente: só o número, ex.: "85,41".
+      const mNum = msg.text.trim().match(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d+\.\d{2})$/);
+      if (mNum) {
+        const pend = await sb(`telegram_pendentes?chat_id=eq.${chatId}&order=created_at.desc&limit=1&select=*`);
+        const prow = pend.data?.[0];
+        if (prow && new Date(prow.expira) > new Date()) {
+          const d = { ...prow.dados, valor: brToNum(mNum[1]) };
+          await sb(`telegram_pendentes?id=eq.${prow.id}`, "PATCH", { dados: d });
+          await responderCategoria(chatId, d, prow.id);
+          return new Response("ok");
+        }
       }
       const p = parseTexto(msg.text);
       if (!p || !p.valor) {
@@ -226,7 +255,7 @@ serve(async (req) => {
         hora: "",
         pessoa: nome,
         origem: "Telegram",
-        pagamento: "Cartão",
+        pagamento: d.pagamento || "Cartão",
         local: d.loja,
         valor: d.valor,
         cartao: "Não identificado",
