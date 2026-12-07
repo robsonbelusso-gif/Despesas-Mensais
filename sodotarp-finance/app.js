@@ -385,6 +385,34 @@ function renderKpis(list) {
   setText("kpi-robson-sub", total ? `${((robson / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
   setText("kpi-yanca", brl(yanca));
   setText("kpi-yanca-sub", total ? `${((yanca / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
+  // No Pessoal, mostra só a pessoa logada — nunca os dois.
+  const cardR = el("kpi-card-robson"), cardY = el("kpi-card-yanca");
+  if (spaceTipo === "pessoal") {
+    const eu = (typeof Auth !== "undefined" && Auth.isEnabled && Auth.isEnabled() && Auth.displayName) ? String(Auth.displayName() || "").trim() : "";
+    const pessoas = byPerson.map(([p]) => p);
+    const nome = pessoas.includes(eu) ? eu : (pessoas[0] || eu || "");
+    if (nome && nome !== "Robson" && nome !== "Yanca") {
+      // Usuário novo: reaproveita o primeiro cartão com o nome dele.
+      const valor = byPerson.find(([p]) => p === nome)?.[1] || 0;
+      setText("kpi-robson-label", nome);
+      setText("kpi-robson", brl(valor));
+      setText("kpi-robson-sub", total ? `${((valor / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
+      if (cardR) cardR.hidden = false;
+      if (cardY) cardY.hidden = true;
+    } else if (nome === "Robson") {
+      if (cardR) cardR.hidden = false;
+      if (cardY) cardY.hidden = true;
+    } else if (nome === "Yanca") {
+      if (cardR) cardR.hidden = true;
+      if (cardY) cardY.hidden = false;
+    }
+    // Sem nome conhecido, mantém os dois (não esconde nada sem saber quem é).
+  } else {
+    if (cardR) cardR.hidden = false;
+    if (cardY) cardY.hidden = false;
+    setText("kpi-robson-label", "Robson");
+    setText("kpi-yanca-label", "Yanca");
+  }
   setText("kpi-ticket", brl(all.length ? total / all.length : 0));
   setText("kpi-ticket-sub", "ticket médio por lançamento");
   setText("kpi-novos", String(novos.length));
@@ -919,6 +947,7 @@ function initSpaceSwitch() {
         spaceTipo = tipo;
         state.mes = "todos";
         updateSpaceUI();
+        safe(fillPessoaOptions);
         render();
       } catch (e) {
         console.error("Falha ao trocar de espaço:", e);
@@ -1003,11 +1032,16 @@ function mostrarAvisoTrial() {
   const main = document.querySelector("main");
   if (!main || document.getElementById("trial-banner")) return;
   const dias = diasRestantes(assinatura.trial_fim);
-  const div = document.createElement("p");
+  const c = cfgAssinatura();
+  const urgente = dias <= 3;
+  const div = document.createElement("div");
   div.id = "trial-banner";
-  div.className = "trial-banner";
-  div.textContent = `Teste grátis: faltam ${dias} dia(s) (até ${formatISODate(String(assinatura.trial_fim).slice(0, 10))}). Depois, ${brl(cfgAssinatura().preco)}/mês no Pix.`;
+  div.className = "trial-banner" + (urgente ? " trial-banner-urgente" : "");
+  div.innerHTML = urgente
+    ? `<b>⚠️ Seu teste grátis acaba em ${dias} dia(s) (até ${formatISODate(String(assinatura.trial_fim).slice(0, 10))}).</b> Se não pagar, o app bloqueia e você perde o acesso até confirmar o pagamento. <button class="btn btn-small" id="trial-pagar" type="button">Pagar agora</button>`
+    : `Teste grátis: faltam ${dias} dia(s) (até ${formatISODate(String(assinatura.trial_fim).slice(0, 10))}). Depois, ${brl(c.preco)}/mês no Pix (Individual) ou ${brl(c.precoCasal)}/mês (Casal).`;
   main.prepend(div);
+  document.getElementById("trial-pagar")?.addEventListener("click", mostrarPaywall);
 }
 function mostrarPaywall() {
   if (document.getElementById("paywall")) return;
@@ -1238,10 +1272,11 @@ function initForm() {
   fillSelect("f-cartao", CARTOES);
   el("f-data").value = todayISO();
   el("f-data").max = todayISO();
-
+  // "Quem gastou": no Pessoal, só a pessoa logada; no Casal, os membros do espaço.
+  fillPessoaOptions();
   // Memória do último uso: pré-preenche quem gastou, pagamento, cartão e categoria.
   const ultimo = loadUltimoUso();
-  if (ultimo.pessoa && ["Robson", "Yanca"].includes(ultimo.pessoa)) el("f-pessoa").value = ultimo.pessoa;
+  if (ultimo.pessoa) { const sel = el("f-pessoa"); if (sel && [...sel.options].some((o) => o.value === ultimo.pessoa)) sel.value = ultimo.pessoa; }
   if (ultimo.pagamento && PAGAMENTOS.includes(ultimo.pagamento)) el("f-pagamento").value = ultimo.pagamento;
   if (ultimo.cartao && CARTOES.includes(ultimo.cartao)) el("f-cartao").value = ultimo.cartao;
   if (ultimo.categoria && CATEGORIAS.includes(ultimo.categoria)) el("f-categoria").value = ultimo.categoria;
@@ -1297,6 +1332,21 @@ function initForm() {
     if (u.cartao) el("f-cartao").value = u.cartao;
     if (u.categoria) el("f-categoria").value = u.categoria;
   });
+}
+
+async function fillPessoaOptions() {
+  const sel = el("f-pessoa");
+  if (!sel) return;
+  const eu = (typeof Auth !== "undefined" && Auth.isEnabled && Auth.isEnabled() && Auth.displayName) ? String(Auth.displayName() || "").trim() : "";
+  if (spaceTipo === "pessoal") {
+    if (eu) fillSelect("f-pessoa", [eu]);
+    return;
+  }
+  try {
+    const wsId = (typeof Store !== "undefined" && Store.space && Store.space.workspaceId) || null;
+    const nomes = wsId ? await Auth.casalMemberNames(wsId) : [];
+    if (nomes && nomes.length) fillSelect("f-pessoa", nomes);
+  } catch { /* mantém Robson/Yanca do HTML */ }
 }
 
 /* ---------- Exportação CSV ---------- */

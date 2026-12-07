@@ -112,6 +112,9 @@ button { cursor: pointer; }
 .fx-dot-var { background: #c9d4c9; }
 .badge-fixo { background: #e6f2e6; color: var(--green-dark); border: 1px solid var(--green); }
 .trial-banner { background: #fff8e1; border: 1px solid #f0c040; border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: .95rem; }
+.trial-banner-urgente { background: #fdecea; border-color: #e0a49e; color: #7a1f18; }
+.trial-banner-urgente .btn { margin-left: 8px; }
+.btn-small { padding: 6px 12px; min-height: 36px; font-size: .9rem; }
 #paywall { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
 .paywall-card { background: #fff; border-radius: 16px; padding: 24px; max-width: 420px; width: 100%; box-shadow: 0 8px 32px rgba(0,0,0,.3); }
 .paywall-card h2 { margin-top: 0; }
