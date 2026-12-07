@@ -191,6 +191,7 @@ serve(async (req) => {
           cartao: "Não identificado", categoria: p.categoria, kind: "expense",
         }]);
         const valorFmt = p.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        console.log("[tg] lancamento digitado: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
         await send(chatId, ins.ok
           ? `✅ Lançado no seu Pessoal: <b>${p.loja}</b> — ${valorFmt} (${p.categoria}).`
           : "Não consegui salvar. Tente de novo ou lance pelo app.");
@@ -263,6 +264,7 @@ serve(async (req) => {
         kind: "expense",
       }]);
       await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+      console.log("[tg] lancamento botao: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
       if (!ins.ok) {
         await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui salvar. Tente de novo ou lance pelo app." });
       } else {
