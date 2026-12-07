@@ -973,11 +973,15 @@ function crc16(str) {
 function pixCopiaECola() {
   const c = cfgAssinatura();
   if (!c.pixChave) return "";
+  // Identificador único por usuário (8 primeiros caracteres do id): ele
+  // aparece no extrato do banco, então dá para saber exatamente quem pagou.
+  const uid = (typeof Auth !== "undefined" && Auth.getUserId && Auth.getUserId()) || "";
+  const txid = ("SODOTARP" + uid.replace(/-/g, "").slice(0, 8)).toUpperCase().slice(0, 25);
   const gui = emv("00", "br.gov.bcb.pix") + emv("01", c.pixChave);
   let p = emv("00", "01") + emv("26", gui) + emv("52", "0000") + emv("53", "986")
     + emv("54", c.preco.toFixed(2)) + emv("58", "BR")
     + emv("59", c.pixNome.slice(0, 25)) + emv("60", (c.pixCidade || "BRASIL").slice(0, 15))
-    + emv("62", emv("05", "SODOTARP")) + "6304";
+    + emv("62", emv("05", txid)) + "6304";
   return p + crc16(p);
 }
 function mostrarLinkAdmin() {
@@ -1102,7 +1106,7 @@ function renderAdmin() {
         const dono = cfgAssinatura().owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
         return `<div class="admin-row">
           <div><b>${r.email || "(sem e-mail)"}</b>${dono}${pendente}<br>
-          <span class="muted">Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}</span></div>
+          <span class="muted">Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}<br>Identificador Pix: <b>${("SODOTARP" + String(r.user_id).replace(/-/g, "").slice(0, 8)).toUpperCase()}</b> — confira este código no extrato do banco</span></div>
           <div class="admin-actions">
             ${r.pagamento_pendente ? `<button class="btn" data-confirm="${r.user_id}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
             ${r.status === "bloqueada"
