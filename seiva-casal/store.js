@@ -1,4 +1,4 @@
-/* Seiva Casal — camada de dados (store.js)
+/* Sodotarp Finance — camada de dados (store.js)
  *
  * Uma única interface para os lançamentos novos, metas e despesas fixas,
  * com dois modos:

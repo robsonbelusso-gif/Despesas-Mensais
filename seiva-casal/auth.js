@@ -1,4 +1,4 @@
-/* Nosso Bolso — autenticação e espaços (auth.js)
+/* Sodotarp Finance — autenticação e espaços (auth.js)
  *
  * Login com Supabase Auth (e-mail/senha), com cadastro feito pela
  * própria pessoa na página login.html ("Criar acesso"). Nenhum usuário
