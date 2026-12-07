@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seiva Casal — Relatório mensal</title>
+<link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body data-page="relatorio">
+<header>
+  <h1>🌱 Seiva Casal</h1>
+  <p>Robson &amp; Yanca — workspace Casal · versão simples (sem login)</p>
+</header>
+<nav class="topnav">
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
+    <button type="button" data-espaco="casal" class="active">💑 Casal</button>
+  </div>
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+  </div>
+  <span class="sync-badge local" id="sync-badge">Só neste aparelho</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button>
+</nav>
+<main>
+  <p class="error-banner" id="error-banner" role="alert" hidden></p>
+  <section class="card">
+    <h2 id="rel-mes-titulo">Relatório</h2>
+    <div class="filters">
+      <select id="f-mes-rel"></select>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="label">Total do mês</div><div class="value" id="rel-total">—</div><div class="sub" id="rel-total-sub"></div></div>
+      <div class="kpi"><div class="label">Mês anterior</div><div class="value" id="rel-ant">—</div><div class="sub" id="rel-ant-sub"></div></div>
+    </div>
+  </section>
+  <div class="grid2">
+    <section class="card"><h2>Por pessoa</h2><div id="rel-pessoa"></div></section>
+    <section class="card"><h2>Por categoria</h2><div id="rel-cat"></div></section>
+  </div>
+  <section class="card">
+    <h2>Maiores gastos do mês</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Data</th><th>Local</th><th>Quem</th><th>Categoria</th><th class="num">Valor</th></tr></thead>
+        <tbody id="rel-top-body"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
+<script src="config.js?v=3"></script>
+<script src="data.js?v=3"></script>
+<script src="store.js?v=3"></script>
+<script src="auth.js?v=3"></script>
+<script src="app.js?v=3"></script>
+</body>
+</html>
