@@ -33,4 +33,16 @@ window.SEIVA_CONFIG = {
   SUPABASE_ANON_KEY: "sb_publishable_8P8-i4BnT_lbBR5vc3XVdg_n_C1AidV",
   AUTH_ENABLED: true,
   CASAL_WORKSPACE_ID: "2f0f2e2b-7f88-4aec-b95c-075f5db66568",
+  // Assinaturas: R$ 19,99/mês por usuário, no Pix, com 30 dias grátis.
+  // OWNER_USER_IDS: Robson e Yanca — acesso vitalício, sem cobrança, e
+  // só o Robson vê a aba Admin. A Admin mostra SÓ e-mail, status e datas
+  // de pagamento — nenhum gasto ou dado financeiro dos usuários aparece lá.
+  OWNER_USER_IDS: ["ab051e38-9541-4f3e-9db4-fa05ed403e84", "c58e8427-1bf7-4bc8-b84b-89f82ed5304a"],
+  PRECO_MENSAL: 19.99,
+  TRIAL_DIAS: 30,
+  // Chave Pix do Robson, para gerar o QR/copia e cola na tela de pagamento.
+  // Preencher com a chave (CPF, e-mail, telefone ou aleatória) e a cidade.
+  PIX_CHAVE: "",
+  PIX_NOME: "Robson Belusso",
+  PIX_CIDADE: "Maravilha",
 };
