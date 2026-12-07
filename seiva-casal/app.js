@@ -531,8 +531,17 @@ function renderMetas() {
       <span class="meta-vals">${brl(gasto)}${teto ? ` de ${brl(teto)} · ${status}` : ` · ${status}`}</span>
       <div class="meta-track"><div class="meta-fill ${cls}" style="width:${teto ? Math.min(100, pct) : 0}%"></div></div>
       <label class="meta-edit">Teto R$ <input type="number" min="0" step="0.01" inputmode="decimal" class="meta-input" data-cat="${cat}" value="${teto || ""}" placeholder="ex.: 1500"></label>
+      ${teto ? `<button class="btn-link" data-del-meta="${cat}" type="button">excluir</button>` : ""}
     </div>`;
   }).join("");
+  host.querySelectorAll("[data-del-meta]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (confirm(`Excluir a meta de ${btn.dataset.delMeta}?`)) {
+        await persistMeta(btn.dataset.delMeta, 0);
+        render();
+      }
+    });
+  });
 }
 
 function initMetas() {
