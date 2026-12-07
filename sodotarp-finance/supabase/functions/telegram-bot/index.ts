@@ -164,7 +164,7 @@ serve(async (req) => {
       const chatId = msg.chat.id;
       console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
-        await send(chatId, "Olá! Para vincular sua conta, gere o código no app: <b>Ajuda → Telegram → Gerar código</b> e abra o link que o app mostrar. Depois me envie a foto da notinha que eu lanço o gasto pra você. 🧾");
+        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nVocê confirma a categoria antes de eu lançar no seu Pessoal.");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
         console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
@@ -173,7 +173,7 @@ serve(async (req) => {
           await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
         } else {
           await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
-          await send(chatId, "✅ Conta vinculada! Agora é só me enviar a foto da notinha fiscal que eu leio e lanço o gasto no seu espaço Pessoal. Você confirma a categoria antes de salvar.");
+          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você confirma a categoria e eu lanço no seu espaço Pessoal. Se o valor da foto estiver errado, responda só com o valor certo que eu corrijo.");
         }
       }
       return new Response("ok");
@@ -188,7 +188,7 @@ serve(async (req) => {
       const link = await sb(`telegram_links?chat_id=eq.${chatId}&select=user_id`);
       const userId = link.data?.[0]?.user_id;
       if (!userId) {
-        await send(chatId, "Sua conta ainda não está vinculada. Gere o código no app (Ajuda → Telegram) e abra o link que o app mostrar.");
+        await send(chatId, "Sua conta ainda não está vinculada. Para vincular: no app, vá em <b>Ajuda → Telegram</b>, toque em <b>Gerar código</b> e depois em <b>Abrir o bot no Telegram</b>. Depois é só enviar a foto da notinha ou digitar o gasto.");
         return new Response("ok");
       }
       // Correção de valor de uma leitura pendente: só o número, ex.: "85,41".
@@ -205,7 +205,7 @@ serve(async (req) => {
       }
       const p = parseTexto(msg.text);
       if (!p || !p.valor) {
-        await send(chatId, "Não achei um valor aí. Mande assim: <code>45,90 Bono Mercado</code> — valor, onde foi e a categoria (se quiser). Ou envie a foto da notinha.");
+        await send(chatId, "Não achei um valor aí. Tente assim:\n⌨️ <code>45,90 Bono Mercado</code>\n⌨️ <code>gastei 30 reais no futebol</code>\n📸 Ou envie a foto da notinha.");
         return new Response("ok");
       }
       if (p.categoria) {
@@ -234,7 +234,7 @@ serve(async (req) => {
       const link = await sb(`telegram_links?chat_id=eq.${chatId}&select=user_id`);
       const userId = link.data?.[0]?.user_id;
       if (!userId) {
-        await send(chatId, "Sua conta ainda não está vinculada. Gere o código no app (Ajuda → Telegram) e abra o link que o app mostrar.");
+        await send(chatId, "Sua conta ainda não está vinculada. Para vincular: no app, vá em <b>Ajuda → Telegram</b>, toque em <b>Gerar código</b> e depois em <b>Abrir o bot no Telegram</b>. Depois é só enviar a foto da notinha ou digitar o gasto.");
         return new Response("ok");
       }
       const maior = msg.photo[msg.photo.length - 1];

@@ -1109,7 +1109,7 @@ const TOUR_STEPS = [
   { titulo: "Bem-vindo ao Sodotarp Finance! 💰", texto: "Aqui você controla as despesas da casa, sozinho ou em casal. Este tour rápido mostra onde fica cada coisa. Leva menos de 1 minuto.", seletor: null },
   { titulo: "Espaços: Pessoal e Casal", texto: "No Pessoal, só os seus gastos, só você vê. No Casal, os gastos dos dois juntos, no mesmo lugar. Troque aqui em cima quando quiser.", seletor: ".space-switch" },
   { titulo: "Lançar gasto", texto: "É por aqui que você registra um gasto: valor, local, forma de pagamento, cartão e categoria. A data já vem preenchida com hoje e o app lembra suas últimas escolhas.", seletor: '[data-nav="lancar"]' },
-  { titulo: "Lançar pelo Telegram 🤖", texto: "Novidade: dá para lançar gasto pelo Telegram também! Envie a foto da notinha ou digite o valor (ex.: 45,90 Bono Mercado) no bot. Ele lê, você escolhe a categoria e o gasto aparece no seu Pessoal. Toque no botão Telegram do menu para abrir a conversa.", seletor: '[data-nav="telegram"]' },
+  { titulo: "Lançar pelo Telegram 🤖", texto: "Novidade: dá para lançar gasto pelo Telegram também! Gere o código em Ajuda → Telegram, abra o bot e envie a foto da notinha ou digite como você fala (ex.: 45,90 Bono Mercado ou gastei 30 reais no futebol). Ele lê, você escolhe a categoria e o gasto aparece no seu Pessoal.", seletor: '[data-nav="telegram"]' },
   { titulo: "Filtro de período e Fixos x Variáveis", texto: "Escolha ver o mês atual, o anterior, o ano ou um período personalizado. Logo abaixo, o cartão Fixos x Variáveis mostra quanto é gasto fixo (aluguel, internet...) e quanto é variável (mercado, lazer...).", seletor: "#periodo-card" },
   { titulo: "Metas, Despesas fixas e Relatório", texto: "Em Metas você define um teto por categoria. Em Despesas fixas cadastra aluguel, internet, banho dos cachorros... e em Relatório vê o resumo do mês, por pessoa e por categoria.", seletor: '[data-nav="metas"]' },
   { titulo: "Teste grátis e assinatura", texto: "Você tem 30 dias grátis para testar tudo. Depois, a assinatura é de R$ 19,99/mês (Individual) ou R$ 29,90/mês (Casal, vale para os dois), no Pix. Sem cartão cadastrado e sem cobrança automática. Para rever este tour, vá em Ajuda. Bom uso! 🎉", seletor: null },
@@ -1153,7 +1153,7 @@ function tourMostrar(i) {
 function tourIniciar() { tourMostrar(0); }
 function initTour() {
   document.getElementById("btn-ver-tour")?.addEventListener("click", tourIniciar);
-  // Vincular Telegram: gera o código de 6 dígitos (vale 15 min) e mostra o
+  // Vincular Telegram: gera o código de 6 dígitos (vale 60 minutos) e mostra o
   // botão que abre a conversa com o bot já com o código.
   document.getElementById("btn-gerar-codigo-tg")?.addEventListener("click", async () => {
     const msg = document.getElementById("tg-msg");
