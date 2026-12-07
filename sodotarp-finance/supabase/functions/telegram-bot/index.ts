@@ -139,11 +139,23 @@ function parseTexto(texto: string) {
 }
 
 async function nomeUsuario(userId: string): Promise<string> {
+  // 1) nome salvo como membro do espaço (ex.: "Yanca") — fonte mais confiável.
+  const m = await sb(`workspace_members?user_id=eq.${userId}&select=nome&limit=1`);
+  const nomeMembro = m.data?.[0]?.nome as string | undefined;
+  if (nomeMembro) return nomeMembro;
+  // 2) nome informado no cadastro.
   const r = await fetch(`${SB_URL}/auth/v1/admin/users/${userId}`, {
     headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
   });
   const j = await r.json().catch(() => ({}));
-  return j?.user_metadata?.nome || j?.email?.split("@")[0] || "Você";
+  const meta = j?.user_metadata?.nome as string | undefined;
+  if (meta) return meta;
+  // 3) prefixo do e-mail: mapeia os donos e, para outros usuários, usa o nome capitalizado.
+  const prefixo = ((j?.email?.split("@")[0] || "") as string).toLowerCase();
+  if (prefixo.startsWith("yanca")) return "Yanca";
+  if (prefixo.startsWith("robson")) return "Robson";
+  const base = prefixo.replace(/[._-]+/g, " ").trim();
+  return base ? base.charAt(0).toUpperCase() + base.slice(1) : "Você";
 }
 
 serve(async (req) => {
