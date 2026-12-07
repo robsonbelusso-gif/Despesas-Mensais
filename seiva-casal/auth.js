@@ -249,7 +249,7 @@ const Auth = {
     const { error: memErr } = await client.from("workspace_members").insert({
       workspace_id: ws.id,
       user_id: uid,
-      papel: "criador",
+      papel: "admin",
     });
     if (memErr) throw memErr;
     return ws;
