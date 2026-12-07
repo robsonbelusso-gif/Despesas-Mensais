@@ -124,7 +124,7 @@ serve(async (req) => {
         await send(chatId, "Olá! Para vincular sua conta, gere o código no app: <b>Ajuda → Telegram → Gerar código</b> e abra o link que o app mostrar. Depois me envie a foto da notinha que eu lanço o gasto pra você. 🧾");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
-        console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null);
+        console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
         const row = q.data?.[0];
         if (!row || new Date(row.codigo_expira) < new Date()) {
           await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
