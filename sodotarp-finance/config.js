@@ -10,18 +10,15 @@
  *      app novamente.
  *
  * Enquanto os campos estiverem vazios (ou AUTH_ENABLED: false), o app
- * funciona normalmente SEM login: os lançamentos novos ficam só neste
- * navegador (localStorage) e o espaço Casal mostra a base histórica de
- * 259 lançamentos. O login só passa a valer quando o Supabase estiver
- * configurado E AUTH_ENABLED for true.
+ * funciona normalmente SEM login: os lançamentos ficam só neste
+ * navegador (localStorage). O login só passa a valer quando o Supabase
+ * estiver configurado E AUTH_ENABLED for true.
  *
  * CASAL_WORKSPACE_ID: id (uuid) do espaço Casal de Robson+Yanca, criado
  * dentro do app depois do login (o app mostra o id do espaço na página
- * do Dashboard quando o espaço Casal está selecionado). A base histórica
- * de 259 lançamentos (R$ 34.591,34) só aparece no espaço Casal quando o
- * id do espaço for igual a este — assim ela nunca vaza para o espaço
- * Pessoal nem para outros usuários/casais. Enquanto estiver vazio, a
- * base NÃO aparece para nenhum usuário logado (padrão seguro).
+ * do Dashboard quando o espaço Casal está selecionado). O histórico de
+ * 259 lançamentos vive na tabela `lancamentos` com esse workspace_id
+ * (historico=true) e só os membros do espaço o veem, via RLS.
  *
  * NUNCA cole aqui a `service_role` key nem nenhuma senha: a chave `anon`
  * é a chave pública do projeto e é a única que o navegador pode usar.

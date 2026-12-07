@@ -6,7 +6,7 @@
  *
  * O login SÓ vale quando o Supabase estiver configurado E AUTH_ENABLED
  * for true em config.js. Sem isso, o app funciona exatamente como antes,
- * sem login (modo local, espaço Casal com a base histórica).
+ * sem login (modo local, só com os lançamentos deste aparelho).
  *
  * Espaços (modelo Individual / Casal / Família do Seiva original):
  *   - Pessoal: só a pessoa logada vê. workspace_id = uid do usuário.
@@ -14,9 +14,9 @@
  *     O vínculo é a tabela workspace_members: os dois entram no mesmo
  *     workspace_id — um cria o espaço e passa o código de convite, o
  *     outro entra com o código na página do Dashboard.
- * A base histórica de 259 lançamentos só aparece no espaço Casal quando
- * o id do espaço for igual a CASAL_WORKSPACE_ID em config.js (ver
- * config.js e README.md). Sem isso, ela não vaza para ninguém.
+ * O histórico de 259 lançamentos vive na tabela `lancamentos` com
+ * historico=true e só aparece para os membros do espaço Casal de
+ * Robson+Yanca (via RLS). Sem isso, ele não vaza para ninguém.
  */
 
 const SUPABASE_CDN_AUTH =

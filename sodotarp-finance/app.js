@@ -26,15 +26,19 @@
  *   relatorio.html   → Relatório mensal simples
  *   login.html       → Entrar / Criar acesso (Supabase Auth)
  *
- * Persistência: os lançamentos novos passam pela camada Store (store.js).
+ * Persistência: os lançamentos passam pela camada Store (store.js).
  * Sem Supabase configurado (config.js vazio), ficam no localStorage
  * deste navegador. Com Supabase configurado, ficam na tabela
  * `lancamentos` do projeto e sincronizam entre os dois celulares.
- * A base histórica (259 lançamentos) é imutável e vem de data.js.
+ * A base histórica (259 lançamentos, 12/09 a 06/12/2026) também vive
+ * na tabela `lancamentos` (historico=true) — data.js ficou vazio e
+ * não contém mais os dados do casal.
  *
  * Espaços: Pessoal (só a pessoa logada) e Casal (Robson + Yanca no mesmo
- * workspace). A base histórica pertence ao espaço Casal deles e só
- * aparece nele, quando o id do espaço for CASAL_WORKSPACE_ID (config.js).
+ * workspace). O histórico pertence ao espaço Casal deles e só aparece
+ * nele, protegido por RLS — outros usuários/casais não o veem.
+ * Linhas históricas nunca mostram o botão "excluir" nem entram no
+ * contador "No app" (que conta só os lançamentos feitos no app).
  *
  * Robustez (correção de 07/12/2026): a v2 chegou ao GitHub Pages com o
  * HTML novo e o app.js antigo em cache — e o app.js antigo quebrava
@@ -120,40 +124,22 @@ function daysInMonth(ym) {
 
 /* ---------- Dados ---------- */
 
-// Se data.js veio desatualizado do cache (ou falhou), BASE_TRANSACTIONS não
-// existe: em vez de o app.js inteiro morrer aqui (e o dashboard ficar em
-// branco sem explicação), a base fica vazia e um aviso visível é mostrado.
-const BASE_OK =
-  typeof BASE_TRANSACTIONS !== "undefined" && Array.isArray(BASE_TRANSACTIONS) && BASE_TRANSACTIONS.length > 0;
-const BASE = (BASE_OK ? BASE_TRANSACTIONS : []).map((t) => ({
-  data: t.data, hora: t.hora || "", pessoa: t.pessoa, origem: t.origem || "Manual",
-  pagamento: t.pagamento, local: t.local, valor: Number(t.valor),
-  cartao: t.cartao || "Não identificado", categoria: t.categoria || "Sem categoria",
-  kind: "expense", base: true,
-}));
+// Histórico: os 259 lançamentos antigos (12/09 a 06/12/2026, R$ 34.591,34)
+// agora vivem na tabela `lancamentos` do Supabase, com historico=true, no
+// espaço Casal de Robson+Yanca — e SÓ eles veem, via RLS. data.js ficou
+// vazio (o arquivo continua existindo só para não quebrar o carregamento).
+// `novos` (Store) traz TODOS os lançamentos do espaço atual: o histórico
+// migrado + os lançamentos feitos no app. Linhas históricas nunca mostram
+// "excluir" nem entram no contador "No app".
+function allTx() { return [...novos]; }
+function historicoTx(list) { return list.filter((t) => t.historico); }
+function appTx(list) { return list.filter((t) => !t.historico); }
 
-let novos = [];
+let novos = []; // todos os lançamentos do espaço atual (histórico + feitos no app)
 let metas = {}; // { Categoria: teto mensal } do espaço atual
 let fixas = []; // [{id, descricao, valor, categoria, dia}] do espaço atual
 let cartoes = []; // [{id, nome, banco, pessoa}] do espaço atual
 let spaceTipo = "casal"; // 'casal' | 'pessoal' — espelhado de Store.space
-
-// A base histórica (259 lançamentos, R$ 34.591,34) pertence ao espaço
-// Casal de Robson+Yanca: aparece SÓ no espaço Casal — e, com login ligado,
-// só quando o id do espaço for CASAL_WORKSPACE_ID em config.js. Sem login
-// (modo atual), aparece no Casal como antes. Nunca aparece no Pessoal.
-function baseVisible() {
-  if (spaceTipo !== "casal") return false;
-  if (!BASE_OK) return false;
-  if (!HAS_AUTH || !Auth.isEnabled()) return true;
-  const cfg = (typeof window !== "undefined" && window.SEIVA_CONFIG) || {};
-  const casalId = cfg.CASAL_WORKSPACE_ID || "";
-  if (!casalId) return false; // padrão seguro: sem id configurado, não vaza
-  const ws = HAS_STORE && Store.space ? Store.space.workspaceId : null;
-  return ws === casalId;
-}
-
-function allTx() { return [...(baseVisible() ? BASE : []), ...novos]; }
 function expenseTx(list) { return list.filter((t) => affectsExpenseTotal(t.kind)); }
 
 /* ---------- Formatação ---------- */
@@ -456,8 +442,10 @@ function renderKpis(list) {
   }
   setText("kpi-ticket", brl(all.length ? total / all.length : 0));
   setText("kpi-ticket-sub", "ticket médio por lançamento");
-  setText("kpi-novos", String(novos.length));
-  setText("kpi-novos-sub", novos.length ? `${brl(novos.reduce((s, t) => s + t.valor, 0))} lançados neste app` : "nenhum lançamento novo ainda");
+  // "No app": SÓ os lançamentos feitos no app — o histórico migrado não entra.
+  const soApp = appTx(novos);
+  setText("kpi-novos", String(soApp.length));
+  setText("kpi-novos-sub", soApp.length ? `${brl(soApp.reduce((s, t) => s + t.valor, 0))} lançados neste app` : "nenhum lançamento novo ainda");
   // Fixos x Variáveis no período filtrado
   const fv = fixoVariavel(all);
   const fixoPrevisto = fixas.reduce((s, f) => s + f.valor, 0);
@@ -473,12 +461,16 @@ function renderKpis(list) {
     ? `Fixos cadastrados: ${fixas.length} · ${brl(fixoPrevisto)}/mês · já lançados neste período: ${brl(fv.fixo)}`
     : "Nenhuma despesa fixa cadastrada neste espaço — cadastre aluguel, internet, banho dos cachorros etc. em Despesas fixas.");
   const espacoNome = spaceTipo === "pessoal" ? "Pessoal" : "Casal";
-  const baseTxt = baseVisible()
-    ? "Base histórica: 259 lançamentos · R$ 34.591,34 (12/09 a 06/12/2026)"
+  // Nota do histórico: calculada dos dados carregados (nunca fixa no texto),
+  // para continuar certa mesmo se o histórico crescer.
+  const hist = historicoTx(novos);
+  const histDatas = hist.map((t) => t.data).sort();
+  const baseTxt = hist.length
+    ? `Histórico do casal: ${hist.length} lançamentos · ${brl(hist.reduce((s, t) => s + t.valor, 0))} (${formatISODate(histDatas[0])} a ${formatISODate(histDatas[histDatas.length - 1])})`
     : spaceTipo === "pessoal"
-      ? "Espaço Pessoal · só os seus lançamentos (a base do casal não aparece aqui)"
-      : "Espaço Casal · base histórica oculta neste espaço/usuário";
-  setText("base-note", `Espaço ${espacoNome} · ${baseTxt}${novos.length ? ` + ${novos.length} novo(s) neste app` : ""}.`);
+      ? "Espaço Pessoal · só os seus lançamentos (o histórico do casal não aparece aqui)"
+      : "Espaço Casal · sem histórico importado";
+  setText("base-note", `Espaço ${espacoNome} · ${baseTxt}${soApp.length ? ` + ${soApp.length} novo(s) neste app` : ""}.`);
 }
 
 function renderMonthly(all) {
@@ -542,13 +534,13 @@ function renderList() {
   body.innerHTML = list.map((t) => `
     <tr>
       <td>${formatISODate(t.data)}${t.hora ? `<br><span class="muted">${t.hora}</span>` : ""}</td>
-      <td>${t.local}${isFixo(t) ? ' <span class="badge badge-fixo">fixo</span>' : ""}${t.base ? "" : ' <span class="badge">novo</span>'}</td>
+      <td>${t.local}${isFixo(t) ? ' <span class="badge badge-fixo">fixo</span>' : ""}${t.historico ? "" : ' <span class="badge">novo</span>'}</td>
       <td>${t.pessoa}</td>
       <td>${t.categoria}</td>
       <td>${t.pagamento}</td>
       <td>${t.cartao}</td>
       <td class="num">${brl(t.valor)}</td>
-      <td>${t.base ? "" : `<button class="btn-link" data-del="${t.id}" title="Excluir este lançamento novo">excluir</button>`}</td>
+      <td>${t.historico ? "" : `<button class="btn-link" data-del="${t.id}" title="Excluir este lançamento novo">excluir</button>`}</td>
     </tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum lançamento com esses filtros.</td></tr>`;
   document.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -563,7 +555,7 @@ function renderList() {
 function renderRecentNovos() {
   const host = el("recent-list");
   if (!host) return;
-  const recent = [...novos].slice().sort((a, b) => (b.data + (b.hora || "")).localeCompare(a.data + (a.hora || ""))).slice(0, 5);
+  const recent = [...novos].filter((t) => !t.historico).sort((a, b) => (b.data + (b.hora || "")).localeCompare(a.data + (a.hora || ""))).slice(0, 5);
   host.innerHTML = recent.length ? recent.map((t) => `
     <div class="recent-row">
       <span>${formatISODate(t.data)} · ${t.local} · ${t.pessoa} · ${brl(t.valor)}</span>
@@ -1215,20 +1207,6 @@ function mostrarPaywall() {
       const { error } = await client.rpc("registrar_pagamento", { p_plano: b.dataset.paguei });
       if (error) throw error;
       setText("paywall-msg", "Pagamento registrado! Assim que for confirmado, seu acesso libera por 30 dias.");
-      // Avisa o dono no Telegram (fire-and-forget: nunca atrasa nem
-      // impede a mensagem de sucesso acima).
-      try {
-        const sess = await Auth.getSession();
-        const token = sess && sess.access_token;
-        const url = (typeof window !== "undefined" && window.SEIVA_CONFIG && window.SEIVA_CONFIG.SUPABASE_URL) || "";
-        if (token && url) {
-          fetch(`${url}/functions/v1/telegram-bot`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ action: "notify-payment", access_token: token }),
-          }).catch(() => {});
-        }
-      } catch { /* segue sem avisar */ }
     } catch (e) {
       setText("paywall-msg", "Não foi possível registrar. Tente de novo.");
     }
@@ -1585,7 +1563,7 @@ function downloadCSV(rows, filename) {
 /* ---------- Filtros (página Lançamentos) ---------- */
 function initFilters() {
   if (!el("f-mes")) return;
-  const months = [...new Set(BASE.map((t) => monthOfDate(t.data)))].sort();
+  const months = [...new Set(allTx().map((t) => monthOfDate(t.data)))].sort();
   el("f-mes").innerHTML = `<option value="todos">Todos os meses</option>` + months.map((m) => `<option value="${m}">${monthName(m)}</option>`).join("");
   fillSelect("f-categoria-f", ["todos", ...CATEGORIAS]);
   el("f-categoria-f").querySelector("option").textContent = "Todas as categorias";
@@ -1598,15 +1576,17 @@ function initFilters() {
   bind("f-pagamento-f", "pagamento"); bind("f-cartao-f", "cartao");
   el("f-busca").addEventListener("input", () => { state.busca = el("f-busca").value; render(); });
   el("btn-export-novos").addEventListener("click", () => {
-    if (!novos.length) { alert("Ainda não há lançamentos novos neste app para exportar."); return; }
-    downloadCSV(novos.filter((t) => t.kind === "expense"), "gastos_novos.csv");
+    const soApp = appTx(novos).filter((t) => t.kind === "expense");
+    if (!soApp.length) { alert("Ainda não há lançamentos novos neste app para exportar."); return; }
+    downloadCSV(soApp, "gastos_novos.csv");
   });
   el("btn-export-todos").addEventListener("click", () => {
     downloadCSV(expenseTx(allTx()), "gastos_completo.csv");
   });
   el("btn-limpar-novos").addEventListener("click", async () => {
-    if (!novos.length) return;
-    if (confirm(`Apagar os ${novos.length} lançamento(s) novo(s)? A base histórica de 259 não é afetada.`)) {
+    const soApp = appTx(novos);
+    if (!soApp.length) return;
+    if (confirm(`Apagar os ${soApp.length} lançamento(s) novo(s)? O histórico do casal não é afetado.`)) {
       novos = await storeClear();
       render();
     }
@@ -1658,16 +1638,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     console.warn("Guarda de login indisponível, seguindo sem login:", e);
   }
 
-  // 2. Aviso visível se a base histórica não carregou (ex.: data.js em cache).
-  if (!BASE_OK) {
-    showError(
-      "Os dados dos gastos não carregaram (arquivo de dados desatualizado ou em cache). Atualize a página — se continuar, limpe o cache do navegador.",
-    );
-  }
+  // 2. Histórico e lançamentos vêm do Store (tabela `lancamentos` do
+  // Supabase, quando configurado) — não há mais base embutida em data.js.
+  // Se o Store falhar, o dashboard ainda renderiza (vazio), sem travar.
 
-  // 3. Carrega lançamentos novos, metas e fixas do espaço atual. Qualquer
-  // falha aqui NÃO pode impedir o dashboard de renderizar (a base já
-  // está embutida em data.js).
+  // 3. Carrega lançamentos, metas, fixas e cartões do espaço atual. Qualquer
+  // falha aqui NÃO pode impedir o dashboard de renderizar.
   if (HAS_STORE) {
     try {
       novos = await Store.init();
@@ -1689,7 +1665,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     }
   } else {
-    console.warn("store.js não carregou — app em modo degradado (só base histórica).");
+    console.warn("store.js não carregou — app em modo degradado (sem lançamentos).");
     showError("O arquivo de dados do app não carregou por completo — os lançamentos novos não vão aparecer. Atualize a página.");
   }
 
