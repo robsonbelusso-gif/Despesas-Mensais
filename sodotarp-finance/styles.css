@@ -70,6 +70,16 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 .kpi .label { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .kpi .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
 .kpi .sub { font-size: .85rem; color: var(--muted); margin-top: 2px; }
+/* Celular: 2 colunas de indicadores (em 1 coluna virava uma pilha longa),
+   valores do gráfico de barras escondidos (com 24+ dias eles se sobrepõem)
+   e o balãozinho "i" de hover desligado — no toque, o "i" abre o texto. */
+@media (max-width: 720px) {
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpi .value { font-size: 1.2rem; }
+  .kpi { padding: 12px; }
+  .vbar-value { display: none; }
+  .info-btn:hover .info-tip, .info-btn:focus-visible .info-tip { display: none; }
+}
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
 
