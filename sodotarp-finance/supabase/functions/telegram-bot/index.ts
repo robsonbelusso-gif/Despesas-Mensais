@@ -113,16 +113,21 @@ serve(async (req) => {
   try {
     // ---- /start CODIGO: vincular conta ----
     const msg = update.message;
-    if (msg?.text?.startsWith("/start")) {
-      const codigo = (msg.text.split(" ")[1] || "").trim();
+    // Aceita também só os 6 dígitos digitados, sem o /start.
+    const textoMsg = (msg?.text || "").trim();
+    const soCodigo = /^\d{6}$/.test(textoMsg) ? textoMsg : null;
+    if (msg?.text?.startsWith("/start") || soCodigo) {
+      const codigo = soCodigo || (msg.text.split(" ")[1] || "").trim();
       const chatId = msg.chat.id;
+      console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
         await send(chatId, "Olá! Para vincular sua conta, gere o código no app: <b>Ajuda → Telegram → Gerar código</b> e abra o link que o app mostrar. Depois me envie a foto da notinha que eu lanço o gasto pra você. 🧾");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
+        console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null);
         const row = q.data?.[0];
         if (!row || new Date(row.codigo_expira) < new Date()) {
-          await send(chatId, "Esse código não vale mais (expira em 15 minutos). Gere um novo no app e tente de novo.");
+          await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
         } else {
           await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
           await send(chatId, "✅ Conta vinculada! Agora é só me enviar a foto da notinha fiscal que eu leio e lanço o gasto no seu espaço Pessoal. Você confirma a categoria antes de salvar.");
