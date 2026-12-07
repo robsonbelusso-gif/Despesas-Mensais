@@ -184,6 +184,10 @@ button { cursor: pointer; }
 .filters select, .filters input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; min-height: 44px; }
 .filters input { flex: 1; min-width: 160px; }
 .table-wrap { overflow-x: auto; }
+/* No celular a tabela rola para o lado: a última coluna (excluir) fica fixa na borda. */
+@media (max-width: 720px) {
+  .table-wrap table th:last-child, .table-wrap table td:last-child { position: sticky; right: 0; background: var(--card); box-shadow: -1px 0 0 var(--line); }
+}
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-size: .8rem; text-transform: uppercase; }
