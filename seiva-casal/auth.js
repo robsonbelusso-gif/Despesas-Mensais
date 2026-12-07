@@ -181,6 +181,31 @@ const Auth = {
     } catch (e) { console.warn("Não foi possível salvar o nome no servidor:", e); }
   },
 
+  // Nome já salvo na linha de membro do casal (ex.: backfill ou cadastro).
+  async ownMemberName() {
+    try {
+      const session = await this.getSession();
+      const uid = session && session.user ? session.user.id : null;
+      if (!uid) return null;
+      const client = await this.client();
+      const { data, error } = await client
+        .from("workspace_members")
+        .select("nome")
+        .eq("user_id", uid)
+        .limit(1);
+      if (error) throw error;
+      const nome = data && data.length ? String(data[0].nome || "").trim() : "";
+      if (nome) {
+        try { localStorage.setItem("seiva-casal-nome", nome); } catch { /* ignora */ }
+        return nome;
+      }
+      return null;
+    } catch (e) {
+      console.warn("Não foi possível carregar o nome do membro:", e);
+      return null;
+    }
+  },
+
   // Nomes dos membros de um espaço Casal (para o cabeçalho dinâmico).
   async casalMemberNames(workspaceId) {
     if (!workspaceId || String(workspaceId).startsWith("local-")) return [];

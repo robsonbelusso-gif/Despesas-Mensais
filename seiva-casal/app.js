@@ -827,7 +827,8 @@ async function updateHeaderNames() {
   try {
     const session = await Auth.getSession();
     if (!session || !session.user) return;
-    const meuNome = Auth.displayName();
+    const memberName = await Auth.ownMemberName().catch(() => null);
+    const meuNome = memberName || Auth.displayName();
     if (spaceTipo === "pessoal") {
       sub.textContent = `${meuNome} — espaço Pessoal`;
     } else {
