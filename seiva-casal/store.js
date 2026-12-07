@@ -1,26 +1,39 @@
 /* Seiva Casal — camada de dados (store.js)
  *
- * Uma única interface para os lançamentos novos, com dois modos:
+ * Uma única interface para os lançamentos novos, metas e despesas fixas,
+ * com dois modos:
  *
  *   1. SEM Supabase configurado (padrão): tudo fica no localStorage
- *      deste navegador (chave SEIVA_CASAL_NOVOS), como na v1.
- *   2. COM Supabase configurado (config.js com URL + anon key): os
- *      lançamentos novos vivem na tabela `lancamentos` do projeto
- *      Supabase e são lidos pelos dois celulares. O localStorage passa
- *      a ser só um cache/offline. Se a rede falhar ou a tabela ainda
+ *      deste navegador. Espaço Casal usa a chave SEIVA_CASAL_NOVOS;
+ *      espaço Pessoal usa chave própria. A base histórica de 259
+ *      lançamentos NÃO passa por aqui: ela continua embutida em data.js.
+ *   2. COM Supabase configurado (config.js com URL + anon key): os dados
+ *      vivem nas tabelas `lancamentos`, `metas` e `despesas_fixas` do
+ *      projeto Supabase, filtrados por workspace_id. O localStorage passa
+ *      a ser só um cache/offline. Se a rede falhar ou uma tabela ainda
  *      não existir, o app cai para o modo local e avisa no selo de
  *      sincronização — nada é perdido.
  *
- * A base histórica de 259 lançamentos NÃO passa por aqui: ela continua
- * embutida em data.js e nunca é enviada ao Supabase nem alterada.
+ * Espaços (ver auth.js e README.md):
+ *   - Pessoal: workspace_id = uid do usuário logado (ou 'local-pessoal'
+ *     sem login). Só a pessoa vê os próprios dados.
+ *   - Casal: workspace_id = id do workspace compartilhado (tabela
+ *     workspaces + workspace_members) — Robson e Yanca usam o MESMO id,
+ *     por isso veem os mesmos dados. Sem login, o id é 'local-casal'.
  *
  * Migração automática: na primeira abertura com o Supabase configurado,
- * se a tabela estiver vazia e já houver lançamentos novos no
- * localStorage, eles são enviados ao Supabase uma única vez.
+ * se a tabela estiver vazia e já houver dados locais, eles são enviados
+ * ao Supabase uma única vez (por espaço).
  */
 
-const LS_KEY = "seiva-casal-novos-v1";
+const LS_KEY_CASAL = "seiva-casal-novos-v1";
+const LS_KEY_PESSOAL = "seiva-casal-pessoal-v1";
+const LS_KEY_METAS = "seiva-casal-metas-v1"; // { casal: {Categoria: valor}, pessoal: {...} }
+const LS_KEY_FIXAS = "seiva-casal-fixas-v1"; // [{id, espaco, descricao, valor, categoria, dia}]
+const LS_KEY_ESPACO = "seiva-casal-espaco-v1"; // 'casal' | 'pessoal'
 const SUPABASE_TABLE = "lancamentos";
+const SUPABASE_METAS = "metas";
+const SUPABASE_FIXAS = "despesas_fixas";
 const SUPABASE_CDN =
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
 
@@ -29,6 +42,12 @@ const Store = {
   status: "local",
   configured: false,
   client: null,
+  uid: null,
+  space: { tipo: "casal", workspaceId: "local-casal", nome: "Casal" },
+  spaces: [],
+  novos: [],
+  metas: {},
+  fixas: [],
   _onStatus: [],
 
   onStatusChange(fn) {
@@ -50,6 +69,38 @@ const Store = {
     return `novo-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
   },
 
+  /* ---------- Espaço atual ---------- */
+
+  _savedSpaceTipo() {
+    try {
+      const t = localStorage.getItem(LS_KEY_ESPACO);
+      return t === "pessoal" || t === "casal" ? t : "casal";
+    } catch {
+      return "casal";
+    }
+  },
+
+  _saveSpaceTipo(tipo) {
+    try {
+      localStorage.setItem(LS_KEY_ESPACO, tipo);
+    } catch (e) { /* sem localStorage, segue */ }
+  },
+
+  _localSpace(tipo) {
+    return {
+      tipo,
+      workspaceId: tipo === "pessoal" ? "local-pessoal" : "local-casal",
+      nome: tipo === "pessoal" ? "Pessoal" : "Casal",
+      codigo: null,
+    };
+  },
+
+  _novosKey(tipo) {
+    return tipo === "pessoal" ? LS_KEY_PESSOAL : LS_KEY_CASAL;
+  },
+
+  /* ---------- Normalização ---------- */
+
   normalize(tx) {
     return {
       id: tx.id || this.newId(),
@@ -64,30 +115,86 @@ const Store = {
       categoria: tx.categoria || "Outros",
       kind: tx.kind || "expense",
       base: false,
+      espaco: tx.espaco || (this.space ? this.space.tipo : "casal"),
+      workspace_id: tx.workspace_id || null,
+      user_id: tx.user_id || null,
     };
   },
 
-  loadLocal() {
+  /* ---------- localStorage ---------- */
+
+  loadLocalNovos(tipo) {
     try {
-      const raw = localStorage.getItem(LS_KEY);
+      const raw = localStorage.getItem(this._novosKey(tipo || "casal"));
       const arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr.map((t) => this.normalize(t)) : [];
+      return Array.isArray(arr)
+        ? arr.map((t) => this.normalize({ ...t, espaco: tipo || "casal" }))
+        : [];
     } catch {
       return [];
     }
   },
 
-  saveLocal(arr) {
+  // Compatibilidade: o app antigo chamava loadLocal() sem argumento.
+  loadLocal() {
+    return this.loadLocalNovos(this.space ? this.space.tipo : "casal");
+  },
+
+  saveLocalNovos(tipo, arr) {
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify(arr));
+      localStorage.setItem(this._novosKey(tipo), JSON.stringify(arr));
     } catch (e) {
       console.warn("Não foi possível salvar no localStorage", e);
     }
   },
 
+  saveLocal(arr) {
+    this.saveLocalNovos(this.space ? this.space.tipo : "casal", arr);
+  },
+
+  loadLocalMetas() {
+    try {
+      const raw = localStorage.getItem(LS_KEY_METAS);
+      const obj = raw ? JSON.parse(raw) : {};
+      return obj && typeof obj === "object" ? obj : {};
+    } catch {
+      return {};
+    }
+  },
+
+  saveLocalMetas(map) {
+    try {
+      localStorage.setItem(LS_KEY_METAS, JSON.stringify(map));
+    } catch (e) {
+      console.warn("Não foi possível salvar metas no localStorage", e);
+    }
+  },
+
+  loadLocalFixas() {
+    try {
+      const raw = localStorage.getItem(LS_KEY_FIXAS);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  },
+
+  saveLocalFixas(arr) {
+    try {
+      localStorage.setItem(LS_KEY_FIXAS, JSON.stringify(arr));
+    } catch (e) {
+      console.warn("Não foi possível salvar despesas fixas no localStorage", e);
+    }
+  },
+
+  /* ---------- Conversão Supabase ---------- */
+
   _toRow(tx) {
     return {
       id: tx.id,
+      workspace_id: tx.workspace_id || this.space.workspaceId,
+      user_id: tx.user_id || this.uid,
       data: tx.data,
       hora: tx.hora || "",
       pessoa: tx.pessoa,
@@ -104,6 +211,8 @@ const Store = {
   _fromRow(r) {
     return this.normalize({
       id: r.id,
+      workspace_id: r.workspace_id,
+      user_id: r.user_id,
       data: r.data,
       hora: r.hora || "",
       pessoa: r.pessoa,
@@ -129,81 +238,228 @@ const Store = {
     });
   },
 
-  async init() {
-    const cfg =
-      typeof window !== "undefined" ? window.SEIVA_CONFIG || {} : {};
-    this.configured = Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
-    if (!this.configured) {
-      this._setStatus("local");
-      return this.loadLocal();
-    }
+  _authOn() {
+    return (
+      this.configured &&
+      typeof Auth !== "undefined" &&
+      Auth.isEnabled()
+    );
+  },
 
+  async _ensureClient() {
+    if (this.client) return this.client;
+    if (typeof Auth !== "undefined" && Auth._client) {
+      this.client = Auth._client;
+      return this.client;
+    }
+    await this._loadClientScript();
+    const cfg = window.SEIVA_CONFIG || {};
+    this.client = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    if (typeof Auth !== "undefined") Auth._client = this.client;
+    return this.client;
+  },
+
+  /* ---------- Carga por espaço ---------- */
+
+  async _loadNovosFor(space) {
+    const local = this.loadLocalNovos(space.tipo);
+    if (!this._authOn() || !space.workspaceId || String(space.workspaceId).startsWith("local-")) {
+      return local;
+    }
     try {
-      await this._loadClientScript();
-      this.client = window.supabase.createClient(
-        cfg.SUPABASE_URL,
-        cfg.SUPABASE_ANON_KEY,
-      );
-      const { data, error } = await this.client
+      const client = await this._ensureClient();
+      const { data, error } = await client
         .from(SUPABASE_TABLE)
         .select("*")
+        .eq("workspace_id", space.workspaceId)
         .order("data", { ascending: true });
       if (error) throw error;
-
       const remote = (data || []).map((r) => this._fromRow(r));
-      const local = this.loadLocal();
-
       if (remote.length === 0 && local.length > 0) {
-        // Primeira sincronização: sobe o que já estava só neste aparelho.
-        const { error: upErr } = await this.client
+        // Primeira sincronização deste espaço: sobe o que estava só aqui.
+        const { error: upErr } = await client
           .from(SUPABASE_TABLE)
-          .insert(local.map((t) => this._toRow(t)));
+          .insert(local.map((t) => this._toRow({ ...t, workspace_id: space.workspaceId })));
         if (upErr) throw upErr;
-        this.saveLocal(local);
         this._setStatus("sync");
         return local;
       }
-
-      this.saveLocal(remote); // cache local para uso offline
+      this.saveLocalNovos(space.tipo, remote);
       this._setStatus("sync");
       return remote;
     } catch (e) {
-      console.warn("Supabase indisponível, usando modo local:", e);
+      console.warn("Supabase indisponível para lançamentos, usando modo local:", e);
       this._setStatus("offline");
-      return this.loadLocal();
+      return local;
     }
   },
 
-  async add(tx, currentList) {
-    const item = this.normalize(tx);
-    const next = [...currentList, item];
-    if (this.configured && this.client) {
+  async _loadMetasFor(space) {
+    const allLocal = this.loadLocalMetas();
+    const local = allLocal[space.tipo] || {};
+    if (!this._authOn() || !space.workspaceId || String(space.workspaceId).startsWith("local-")) {
+      return local;
+    }
+    try {
+      const client = await this._ensureClient();
+      const { data, error } = await client
+        .from(SUPABASE_METAS)
+        .select("categoria,valor")
+        .eq("workspace_id", space.workspaceId);
+      if (error) throw error;
+      const remote = {};
+      (data || []).forEach((r) => {
+        remote[r.categoria] = Number(r.valor);
+      });
+      if (Object.keys(remote).length === 0 && Object.keys(local).length > 0) {
+        const rows = Object.entries(local).map(([categoria, valor]) => ({
+          workspace_id: space.workspaceId,
+          categoria,
+          valor,
+        }));
+        const { error: upErr } = await client.from(SUPABASE_METAS).upsert(rows);
+        if (upErr) throw upErr;
+        return local;
+      }
+      allLocal[space.tipo] = remote;
+      this.saveLocalMetas(allLocal);
+      return remote;
+    } catch (e) {
+      console.warn("Supabase indisponível para metas, usando modo local:", e);
+      return local;
+    }
+  },
+
+  async _loadFixasFor(space) {
+    const localAll = this.loadLocalFixas();
+    const local = localAll.filter((f) => (f.espaco || "casal") === space.tipo);
+    if (!this._authOn() || !space.workspaceId || String(space.workspaceId).startsWith("local-")) {
+      return local;
+    }
+    try {
+      const client = await this._ensureClient();
+      const { data, error } = await client
+        .from(SUPABASE_FIXAS)
+        .select("*")
+        .eq("workspace_id", space.workspaceId)
+        .order("descricao", { ascending: true });
+      if (error) throw error;
+      const remote = (data || []).map((r) => ({
+        id: r.id,
+        espaco: space.tipo,
+        descricao: r.descricao,
+        valor: Number(r.valor),
+        categoria: r.categoria,
+        dia: Number(r.dia),
+        workspace_id: r.workspace_id,
+      }));
+      if (remote.length === 0 && local.length > 0) {
+        const rows = local.map((f) => ({
+          id: f.id,
+          workspace_id: space.workspaceId,
+          descricao: f.descricao,
+          valor: f.valor,
+          categoria: f.categoria,
+          dia: f.dia,
+        }));
+        const { error: upErr } = await client.from(SUPABASE_FIXAS).insert(rows);
+        if (upErr) throw upErr;
+        return local;
+      }
+      const others = localAll.filter((f) => (f.espaco || "casal") !== space.tipo);
+      this.saveLocalFixas([...others, ...remote]);
+      return remote;
+    } catch (e) {
+      console.warn("Supabase indisponível para despesas fixas, usando modo local:", e);
+      return local;
+    }
+  },
+
+  /* ---------- Inicialização ---------- */
+
+  async init() {
+    const cfg = typeof window !== "undefined" ? window.SEIVA_CONFIG || {} : {};
+    this.configured = Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
+
+    // Espaços disponíveis
+    if (this._authOn()) {
       try {
-        const { error } = await this.client
-          .from(SUPABASE_TABLE)
-          .insert(this._toRow(item));
+        const session = await Auth.getSession();
+        this.uid = session && session.user ? session.user.id : null;
+        const spaces = await Auth.loadSpaces();
+        this.spaces = spaces && spaces.length ? spaces : [this._localSpace("pessoal"), this._localSpace("casal")];
+      } catch (e) {
+        console.warn("Não foi possível carregar espaços, usando modo local:", e);
+        this.spaces = [this._localSpace("pessoal"), this._localSpace("casal")];
+      }
+    } else {
+      this.spaces = [this._localSpace("pessoal"), this._localSpace("casal")];
+      this.uid = null;
+    }
+
+    const tipo = this._savedSpaceTipo();
+    this.space =
+      this.spaces.find((s) => s.tipo === tipo) ||
+      this.spaces.find((s) => s.tipo === "casal") ||
+      this.spaces[0];
+
+    this.novos = await this._loadNovosFor(this.space);
+    this.metas = await this._loadMetasFor(this.space);
+    this.fixas = await this._loadFixasFor(this.space);
+    if (!this._authOn()) this._setStatus("local");
+    return this.novos;
+  },
+
+  // Troca de espaço (Pessoal ↔ Casal): recarrega os dados do novo espaço.
+  async switchSpace(tipo) {
+    const next =
+      this.spaces.find((s) => s.tipo === tipo) || this._localSpace(tipo);
+    this.space = next;
+    this._saveSpaceTipo(tipo);
+    this.novos = await this._loadNovosFor(next);
+    this.metas = await this._loadMetasFor(next);
+    this.fixas = await this._loadFixasFor(next);
+    return { novos: this.novos, metas: this.metas, fixas: this.fixas };
+  },
+
+  /* ---------- Lançamentos novos ---------- */
+
+  async add(tx, currentList) {
+    const item = this.normalize({
+      ...tx,
+      espaco: this.space.tipo,
+      workspace_id: this.space.workspaceId,
+      user_id: this.uid,
+    });
+    const next = [...currentList, item];
+    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client.from(SUPABASE_TABLE).insert(this._toRow(item));
         if (error) throw error;
-        this.saveLocal(next);
+        this.saveLocalNovos(this.space.tipo, next);
         this._setStatus("sync");
       } catch (e) {
         console.warn("Não foi possível sincronizar, salvo só neste aparelho:", e);
-        this.saveLocal(next);
+        this.saveLocalNovos(this.space.tipo, next);
         this._setStatus("offline");
       }
     } else {
-      this.saveLocal(next);
+      this.saveLocalNovos(this.space.tipo, next);
     }
     return next;
   },
 
   async remove(id, currentList) {
     const next = currentList.filter((t) => t.id !== id);
-    if (this.configured && this.client) {
+    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
       try {
-        const { error } = await this.client
+        const client = await this._ensureClient();
+        const { error } = await client
           .from(SUPABASE_TABLE)
           .delete()
-          .eq("id", id);
+          .eq("id", id)
+          .eq("workspace_id", this.space.workspaceId);
         if (error) throw error;
         this._setStatus("sync");
       } catch (e) {
@@ -211,17 +467,18 @@ const Store = {
         this._setStatus("offline");
       }
     }
-    this.saveLocal(next);
+    this.saveLocalNovos(this.space.tipo, next);
     return next;
   },
 
   async clear(currentList) {
-    if (this.configured && this.client) {
+    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
       try {
-        // Apaga todos os lançamentos novos (a base histórica não está no Supabase).
-        const { error } = await this.client
+        const client = await this._ensureClient();
+        const { error } = await client
           .from(SUPABASE_TABLE)
           .delete()
+          .eq("workspace_id", this.space.workspaceId)
           .neq("id", "00000000-0000-0000-0000-000000000000");
         if (error) throw error;
         this._setStatus("sync");
@@ -230,7 +487,106 @@ const Store = {
         this._setStatus("offline");
       }
     }
-    this.saveLocal([]);
+    this.saveLocalNovos(this.space.tipo, []);
     return [];
+  },
+
+  /* ---------- Metas mensais por categoria ---------- */
+
+  async setMeta(categoria, valor) {
+    const v = Number(valor);
+    const tipo = this.space.tipo;
+    const all = this.loadLocalMetas();
+    if (!all[tipo]) all[tipo] = {};
+    if (!Number.isFinite(v) || v <= 0) {
+      delete all[tipo][categoria];
+    } else {
+      all[tipo][categoria] = Math.round(v * 100) / 100;
+    }
+    this.metas = all[tipo];
+    this.saveLocalMetas(all);
+    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
+      try {
+        const client = await this._ensureClient();
+        if (!Number.isFinite(v) || v <= 0) {
+          await client
+            .from(SUPABASE_METAS)
+            .delete()
+            .eq("workspace_id", this.space.workspaceId)
+            .eq("categoria", categoria);
+        } else {
+          const { error } = await client.from(SUPABASE_METAS).upsert(
+            { workspace_id: this.space.workspaceId, categoria, valor: this.metas[categoria] },
+            { onConflict: "workspace_id,categoria" },
+          );
+          if (error) throw error;
+        }
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível sincronizar a meta, salva só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return this.metas;
+  },
+
+  /* ---------- Despesas fixas ---------- */
+
+  async addFixa(fixa) {
+    const item = {
+      id: fixa.id || this.newId(),
+      espaco: this.space.tipo,
+      workspace_id: this.space.workspaceId,
+      descricao: String(fixa.descricao || "").trim(),
+      valor: Math.round(Number(fixa.valor) * 100) / 100,
+      categoria: fixa.categoria || "Outros",
+      dia: Math.min(31, Math.max(1, Number(fixa.dia) || 1)),
+    };
+    const next = [...this.fixas, item];
+    this.fixas = next;
+    const all = this.loadLocalFixas().filter((f) => (f.espaco || "casal") !== this.space.tipo);
+    this.saveLocalFixas([...all, ...next]);
+    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client.from(SUPABASE_FIXAS).insert({
+          id: item.id,
+          workspace_id: this.space.workspaceId,
+          descricao: item.descricao,
+          valor: item.valor,
+          categoria: item.categoria,
+          dia: item.dia,
+        });
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível sincronizar a despesa fixa, salva só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return next;
+  },
+
+  async removeFixa(id) {
+    const next = this.fixas.filter((f) => f.id !== id);
+    this.fixas = next;
+    const all = this.loadLocalFixas().filter((f) => (f.espaco || "casal") !== this.space.tipo);
+    this.saveLocalFixas([...all, ...next]);
+    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client
+          .from(SUPABASE_FIXAS)
+          .delete()
+          .eq("id", id)
+          .eq("workspace_id", this.space.workspaceId);
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível apagar a despesa fixa no Supabase, apagada só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return next;
   },
 };

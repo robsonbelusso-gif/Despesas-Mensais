@@ -1,0 +1,400 @@
+/* Seiva Casal — autenticação e espaços (auth.js)
+ *
+ * Login com Supabase Auth (e-mail/senha), com cadastro feito pela
+ * própria pessoa na página login.html ("Criar acesso"). Nenhum usuário
+ * é criado por aqui e nenhuma senha fica no código.
+ *
+ * O login SÓ vale quando o Supabase estiver configurado E AUTH_ENABLED
+ * for true em config.js. Sem isso, o app funciona exatamente como antes,
+ * sem login (modo local, espaço Casal com a base histórica).
+ *
+ * Espaços (modelo Individual / Casal / Família do Seiva original):
+ *   - Pessoal: só a pessoa logada vê. workspace_id = uid do usuário.
+ *   - Casal: espaço compartilhado por dois logins (Robson + Yanca).
+ *     O vínculo é a tabela workspace_members: os dois entram no mesmo
+ *     workspace_id — um cria o espaço e passa o código de convite, o
+ *     outro entra com o código na página do Dashboard.
+ * A base histórica de 259 lançamentos só aparece no espaço Casal quando
+ * o id do espaço for igual a CASAL_WORKSPACE_ID em config.js (ver
+ * config.js e README.md). Sem isso, ela não vaza para ninguém.
+ */
+
+const SUPABASE_CDN_AUTH =
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
+
+const Auth = {
+  _client: null,
+  _session: null,
+  _sessionLoaded: false,
+
+  _cfg() {
+    return typeof window !== "undefined" ? window.SEIVA_CONFIG || {} : {};
+  },
+
+  isConfigured() {
+    const c = this._cfg();
+    return Boolean(c.SUPABASE_URL && c.SUPABASE_ANON_KEY);
+  },
+
+  // O login só passa a valer com Supabase configurado E Auth ligado.
+  isEnabled() {
+    return this.isConfigured() && this._cfg().AUTH_ENABLED === true;
+  },
+
+  _go(url) {
+    window.location.href = url;
+  },
+
+  _loadClientScript() {
+    return new Promise((resolve, reject) => {
+      if (typeof window !== "undefined" && window.supabase) return resolve();
+      const s = document.createElement("script");
+      s.src = SUPABASE_CDN_AUTH;
+      s.onload = resolve;
+      s.onerror = () =>
+        reject(new Error("Falha ao carregar a biblioteca do Supabase (CDN)"));
+      document.head.appendChild(s);
+      setTimeout(
+        () => reject(new Error("Tempo esgotado ao carregar o Supabase")),
+        10000,
+      );
+    });
+  },
+
+  async client() {
+    if (this._client) return this._client;
+    // Reaproveita o cliente do Store quando ele já existe.
+    if (typeof Store !== "undefined" && Store.client) {
+      this._client = Store.client;
+      return this._client;
+    }
+    if (!this.isConfigured()) {
+      throw new Error("Supabase não configurado (ver config.js).");
+    }
+    await this._loadClientScript();
+    const c = this._cfg();
+    this._client = window.supabase.createClient(
+      c.SUPABASE_URL,
+      c.SUPABASE_ANON_KEY,
+    );
+    return this._client;
+  },
+
+  async getSession() {
+    if (this._sessionLoaded) return this._session;
+    if (!this.isEnabled()) return null;
+    const client = await this.client();
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    this._session = (data && data.session) || null;
+    this._sessionLoaded = true;
+    return this._session;
+  },
+
+  getUserId() {
+    return this._session && this._session.user
+      ? this._session.user.id
+      : null;
+  },
+
+  getUserEmail() {
+    return this._session && this._session.user
+      ? this._session.user.email
+      : null;
+  },
+
+  // Guarda das páginas do app. Retorna true quando redirecionou para o
+  // login (quem chamou deve parar por aí). Retorna false quando pode
+  // seguir (login desligado ou sessão válida).
+  async requireSession() {
+    if (!this.isEnabled()) return false;
+    let session = null;
+    try {
+      session = await this.getSession();
+    } catch (e) {
+      console.warn("Não foi possível verificar a sessão:", e);
+      const page = (location.pathname.split("/").pop() || "index.html").split("?")[0];
+      this._go(`login.html?next=${encodeURIComponent(page)}&erro=verificar`);
+      return true;
+    }
+    if (session) return false;
+    const page = (location.pathname.split("/").pop() || "index.html").split("?")[0];
+    this._go(`login.html?next=${encodeURIComponent(page)}`);
+    return true;
+  },
+
+  async signIn(email, password) {
+    const client = await this.client();
+    const { data, error } = await client.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (error) throw error;
+    this._session = data.session || null;
+    this._sessionLoaded = true;
+    return data.session;
+  },
+
+  async signUp(email, password) {
+    const client = await this.client();
+    const { data, error } = await client.auth.signUp({ email, password });
+    if (error) throw error;
+    this._session = data.session || null;
+    this._sessionLoaded = true;
+    return data; // { user, session } — session pode ser null se a confirmação de e-mail estiver ligada
+  },
+
+  async signOut() {
+    try {
+      const client = await this.client();
+      await client.auth.signOut();
+    } catch (e) {
+      console.warn("Falha ao sair:", e);
+    }
+    this._session = null;
+    this._sessionLoaded = false;
+    this._go("login.html");
+  },
+
+  // Mostra o botão "Sair" só quando o login está ligado e há sessão.
+  updateLogoutButton() {
+    const btn = document.getElementById("btn-sair");
+    if (!btn) return;
+    const show = this.isEnabled() && !!this._session;
+    btn.hidden = !show;
+    if (show && !btn.dataset.wired) {
+      btn.dataset.wired = "1";
+      btn.addEventListener("click", () => this.signOut());
+    }
+  },
+
+  /* ---------- Espaços ---------- */
+
+  // Retorna [{tipo:'pessoal', workspaceId, nome}, {tipo:'casal', workspaceId|null, nome, codigo}]
+  // Em modo local (login desligado), os ids são 'local-pessoal'/'local-casal'.
+  async loadSpaces() {
+    if (!this.isEnabled()) {
+      return [
+        { tipo: "pessoal", workspaceId: "local-pessoal", nome: "Pessoal", codigo: null },
+        { tipo: "casal", workspaceId: "local-casal", nome: "Casal", codigo: null },
+      ];
+    }
+    const session = await this.getSession();
+    const uid = session && session.user ? session.user.id : null;
+    if (!uid) return null;
+    const pessoal = { tipo: "pessoal", workspaceId: uid, nome: "Pessoal", codigo: null };
+    let casal = { tipo: "casal", workspaceId: null, nome: "Casal", codigo: null };
+    try {
+      const client = await this.client();
+      const { data: mem, error: memErr } = await client
+        .from("workspace_members")
+        .select("workspace_id")
+        .eq("user_id", uid);
+      if (memErr) throw memErr;
+      if (mem && mem.length) {
+        const ids = mem.map((m) => m.workspace_id);
+        const { data: ws, error: wsErr } = await client
+          .from("workspaces")
+          .select("id,nome,codigo_convite")
+          .in("id", ids)
+          .eq("tipo", "casal")
+          .limit(1);
+        if (wsErr) throw wsErr;
+        if (ws && ws.length) {
+          casal = {
+            tipo: "casal",
+            workspaceId: ws[0].id,
+            nome: ws[0].nome || "Casal",
+            codigo: ws[0].codigo_convite || null,
+          };
+        }
+      }
+    } catch (e) {
+      console.warn("Não foi possível carregar os espaços do casal:", e);
+    }
+    return [pessoal, casal];
+  },
+
+  _codigoConvite() {
+    const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    let out = "";
+    const rnd = new Uint32Array(6);
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      crypto.getRandomValues(rnd);
+      for (let i = 0; i < 6; i++) out += chars[rnd[i] % chars.length];
+    } else {
+      for (let i = 0; i < 6; i++)
+        out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return out;
+  },
+
+  async createCasalWorkspace(nome) {
+    const session = await this.getSession();
+    const uid = session && session.user ? session.user.id : null;
+    if (!uid) throw new Error("Faça login para criar o espaço Casal.");
+    const client = await this.client();
+    const codigo = this._codigoConvite();
+    const { data: ws, error } = await client
+      .from("workspaces")
+      .insert({
+        nome: (nome || "Casal").trim() || "Casal",
+        tipo: "casal",
+        codigo_convite: codigo,
+        created_by: uid,
+      })
+      .select("id,nome,codigo_convite")
+      .single();
+    if (error) throw error;
+    const { error: memErr } = await client.from("workspace_members").insert({
+      workspace_id: ws.id,
+      user_id: uid,
+      papel: "criador",
+    });
+    if (memErr) throw memErr;
+    return ws;
+  },
+
+  async joinCasalWorkspace(codigo) {
+    const session = await this.getSession();
+    const uid = session && session.user ? session.user.id : null;
+    if (!uid) throw new Error("Faça login para entrar no espaço Casal.");
+    const code = String(codigo || "").trim().toUpperCase();
+    if (!code) throw new Error("Informe o código de convite.");
+    const client = await this.client();
+    const { data: ws, error } = await client
+      .from("workspaces")
+      .select("id,nome,codigo_convite")
+      .eq("codigo_convite", code)
+      .eq("tipo", "casal")
+      .single();
+    if (error || !ws) throw new Error("Código de convite não encontrado.");
+    const { error: memErr } = await client.from("workspace_members").insert({
+      workspace_id: ws.id,
+      user_id: uid,
+      papel: "membro",
+    });
+    if (memErr) throw memErr;
+    return ws;
+  },
+
+  /* ---------- Página de login ---------- */
+
+  _nextPage() {
+    try {
+      const params = new URLSearchParams(location.search);
+      const next = params.get("next") || "";
+      const allowed = ["index.html", "lancamentos.html", "lancar.html", "relatorio.html"];
+      if (allowed.includes(next)) return next;
+    } catch (e) { /* ignora */ }
+    return "index.html";
+  },
+
+  initLoginPage() {
+    const off = document.getElementById("login-off");
+    const forms = document.getElementById("login-forms");
+    const msg = document.getElementById("login-msg");
+    const setMsg = (txt, isErr) => {
+      if (!msg) return;
+      msg.textContent = txt || "";
+      msg.classList.toggle("error", !!isErr);
+    };
+
+    if (!this.isEnabled()) {
+      // Login ainda não ativado: não quebra nada, só avisa e mostra o
+      // caminho de volta ao app (que segue funcionando sem login).
+      if (off) off.hidden = false;
+      if (forms) forms.hidden = true;
+      return;
+    }
+
+    // Já logado? Vai direto para o app.
+    this.getSession()
+      .then((session) => {
+        if (session) this._go(this._nextPage());
+      })
+      .catch((e) => console.warn("Sessão indisponível:", e));
+
+    try {
+      const params = new URLSearchParams(location.search);
+      if (params.get("erro") === "verificar") {
+        setMsg("Não foi possível verificar sua sessão. Entre novamente.", true);
+      }
+    } catch (e) { /* ignora */ }
+
+    const tabEntrar = document.getElementById("tab-entrar");
+    const tabCriar = document.getElementById("tab-criar");
+    const formEntrar = document.getElementById("form-entrar");
+    const formCriar = document.getElementById("form-criar");
+    const showTab = (qual) => {
+      const entrar = qual === "entrar";
+      if (tabEntrar) tabEntrar.classList.toggle("active", entrar);
+      if (tabCriar) tabCriar.classList.toggle("active", !entrar);
+      if (formEntrar) formEntrar.hidden = !entrar;
+      if (formCriar) formCriar.hidden = entrar;
+      setMsg("");
+    };
+    if (tabEntrar) tabEntrar.addEventListener("click", () => showTab("entrar"));
+    if (tabCriar) tabCriar.addEventListener("click", () => showTab("criar"));
+
+    if (formEntrar) {
+      formEntrar.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        setMsg("Entrando…");
+        const email = document.getElementById("login-email").value.trim();
+        const password = document.getElementById("login-senha").value;
+        try {
+          await this.signIn(email, password);
+          setMsg("Login feito! Abrindo o app…");
+          this._go(this._nextPage());
+        } catch (err) {
+          setMsg("Não foi possível entrar: " + (err.message || "verifique e-mail e senha."), true);
+        }
+      });
+    }
+
+    if (formCriar) {
+      formCriar.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        setMsg("Criando seu acesso…");
+        const email = document.getElementById("criar-email").value.trim();
+        const password = document.getElementById("criar-senha").value;
+        const password2 = document.getElementById("criar-senha2").value;
+        if (password !== password2) {
+          setMsg("As senhas não coincidem.", true);
+          return;
+        }
+        if (password.length < 6) {
+          setMsg("A senha precisa ter pelo menos 6 caracteres.", true);
+          return;
+        }
+        try {
+          const data = await this.signUp(email, password);
+          if (data && data.session) {
+            setMsg("Acesso criado! Abrindo o app…");
+            this._go(this._nextPage());
+          } else {
+            setMsg(
+              "Acesso criado! Confirme seu e-mail (chegou um link na sua caixa de entrada) e depois volte aqui para entrar.",
+            );
+            showTab("entrar");
+          }
+        } catch (err) {
+          setMsg("Não foi possível criar o acesso: " + (err.message || "tente outro e-mail."), true);
+        }
+      });
+    }
+  },
+};
+
+if (typeof document !== "undefined") {
+  document.addEventListener("DOMContentLoaded", () => {
+    if (document.body && document.body.dataset.page === "login") {
+      try {
+        Auth.initLoginPage();
+      } catch (e) {
+        console.error("Falha ao iniciar a página de login:", e);
+      }
+    }
+  });
+}

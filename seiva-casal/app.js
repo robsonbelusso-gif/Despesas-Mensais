@@ -1,4 +1,4 @@
-/* Seiva Casal — Robson & Yanca (versão com páginas separadas + sincronização)
+/* Seiva Casal — Robson & Yanca (versão com páginas separadas + sincronização + login + espaços)
  *
  * Regras de finanças ADAPTADAS do Seiva Finance Agent (branch develop,
  * robsonbelusso-gif/seiva-finance-agent), lidas via GitHub, sem copiar
@@ -20,21 +20,42 @@
  *    categoria, data de transação e de competência).
  *
  * Páginas (cada uma chama só o que precisa, pelo data-page do <body>):
- *   index.html       → Dashboard (indicadores + visuais)
+ *   index.html       → Dashboard (indicadores + visuais + metas + fixas)
  *   lancamentos.html → Lista detalhada com filtros + exportação CSV
  *   lancar.html      → Formulário rápido de lançamento
+ *   relatorio.html   → Relatório mensal simples
+ *   login.html       → Entrar / Criar acesso (Supabase Auth)
  *
  * Persistência: os lançamentos novos passam pela camada Store (store.js).
  * Sem Supabase configurado (config.js vazio), ficam no localStorage
  * deste navegador. Com Supabase configurado, ficam na tabela
  * `lancamentos` do projeto e sincronizam entre os dois celulares.
  * A base histórica (259 lançamentos) é imutável e vem de data.js.
+ *
+ * Espaços: Pessoal (só a pessoa logada) e Casal (Robson + Yanca no mesmo
+ * workspace). A base histórica pertence ao espaço Casal deles e só
+ * aparece nele, quando o id do espaço for CASAL_WORKSPACE_ID (config.js).
+ *
+ * Robustez (correção de 07/12/2026): a v2 chegou ao GitHub Pages com o
+ * HTML novo e o app.js antigo em cache — e o app.js antigo quebrava
+ * (initFilters sem guarda de elemento nulo; init sem Store) deixando o
+ * dashboard em branco ("—"). Por isso os assets agora têm versão
+ * (?v=3) e a inicialização é defensiva: se qualquer parte falhar, o
+ * resto ainda renderiza e um aviso visível aparece no topo da página.
  */
 
 const CATEGORIAS = ["Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros"];
 const CARTOES = ["Pix/Dinheiro","Sicoob Conjunta","Sicoob Robson","Sicoob Mastercard Gold Plus","Sicoobcard Mastercard Classico","Merc. Pago Robson","Sicredi Yanca","Sicredi Mastercard Gold","Cartão C6 Standard Mastercard","Não identificado","Não se aplica"];
 const PAGAMENTOS = ["Pix","Débito","Crédito","Cartão","Dinheiro"];
 const LS_ULTIMO_USO = "seiva-casal-ultimo-uso-v1";
+const LS_METAS_FALLBACK = "seiva-casal-metas-v1";
+const LS_FIXAS_FALLBACK = "seiva-casal-fixas-v1";
+
+// Os scripts carregam nesta ordem: config.js, data.js, store.js, auth.js, app.js.
+// Se algum deles falhar (ex.: cache antigo ou arquivo ausente), o app não
+// pode morrer em silêncio: estes testes decidem o modo degradado.
+const HAS_STORE = typeof Store !== "undefined";
+const HAS_AUTH = typeof Auth !== "undefined";
 
 /* ---------- Regras de finanças (adaptadas do Seiva) ---------- */
 
@@ -76,6 +97,7 @@ function todayISO() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+function currentMonth() { return todayISO().slice(0, 7); }
 function monthOfDate(iso) { return iso.slice(0, 7); }
 function formatISODate(iso) {
   const [y, m, d] = iso.slice(0, 10).split("-");
@@ -86,9 +108,24 @@ function monthName(ym) {
   const label = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
+function prevMonth(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+function daysInMonth(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m, 0).getDate();
+}
 
 /* ---------- Dados ---------- */
-const BASE = BASE_TRANSACTIONS.map((t) => ({
+
+// Se data.js veio desatualizado do cache (ou falhou), BASE_TRANSACTIONS não
+// existe: em vez de o app.js inteiro morrer aqui (e o dashboard ficar em
+// branco sem explicação), a base fica vazia e um aviso visível é mostrado.
+const BASE_OK =
+  typeof BASE_TRANSACTIONS !== "undefined" && Array.isArray(BASE_TRANSACTIONS) && BASE_TRANSACTIONS.length > 0;
+const BASE = (BASE_OK ? BASE_TRANSACTIONS : []).map((t) => ({
   data: t.data, hora: t.hora || "", pessoa: t.pessoa, origem: t.origem || "Manual",
   pagamento: t.pagamento, local: t.local, valor: Number(t.valor),
   cartao: t.cartao || "Não identificado", categoria: t.categoria || "Sem categoria",
@@ -96,7 +133,26 @@ const BASE = BASE_TRANSACTIONS.map((t) => ({
 }));
 
 let novos = [];
-function allTx() { return [...BASE, ...novos]; }
+let metas = {}; // { Categoria: teto mensal } do espaço atual
+let fixas = []; // [{id, descricao, valor, categoria, dia}] do espaço atual
+let spaceTipo = "casal"; // 'casal' | 'pessoal' — espelhado de Store.space
+
+// A base histórica (259 lançamentos, R$ 34.591,34) pertence ao espaço
+// Casal de Robson+Yanca: aparece SÓ no espaço Casal — e, com login ligado,
+// só quando o id do espaço for CASAL_WORKSPACE_ID em config.js. Sem login
+// (modo atual), aparece no Casal como antes. Nunca aparece no Pessoal.
+function baseVisible() {
+  if (spaceTipo !== "casal") return false;
+  if (!BASE_OK) return false;
+  if (!HAS_AUTH || !Auth.isEnabled()) return true;
+  const cfg = (typeof window !== "undefined" && window.SEIVA_CONFIG) || {};
+  const casalId = cfg.CASAL_WORKSPACE_ID || "";
+  if (!casalId) return false; // padrão seguro: sem id configurado, não vaza
+  const ws = HAS_STORE && Store.space ? Store.space.workspaceId : null;
+  return ws === casalId;
+}
+
+function allTx() { return [...(baseVisible() ? BASE : []), ...novos]; }
 function expenseTx(list) { return list.filter((t) => affectsExpenseTotal(t.kind)); }
 
 /* ---------- Formatação ---------- */
@@ -114,6 +170,7 @@ function parseValor(str) {
 
 /* ---------- Estado de filtros ---------- */
 const state = { mes: "todos", pessoa: "todos", categoria: "todos", pagamento: "todos", cartao: "todos", busca: "" };
+let reportMes = "";
 
 function filteredTx() {
   return expenseTx(allTx()).filter((t) => {
@@ -137,21 +194,114 @@ function sumBy(list, keyFn) {
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
 
-/* ---------- Render (só toca nos elementos que existem na página) ---------- */
+/* ---------- Helpers de DOM ---------- */
 function el(id) { return document.getElementById(id); }
 function setText(id, txt) { const n = el(id); if (n) n.textContent = txt; }
+function showError(msg) {
+  const n = el("error-banner");
+  if (n) {
+    n.textContent = msg;
+    n.hidden = false;
+  }
+  console.error(msg);
+}
+// Executa sem deixar uma falha matar o resto da inicialização/render.
+function safe(fn, ...args) {
+  try {
+    return fn(...args);
+  } catch (e) {
+    console.error("Falha em", fn.name || "função", e);
+    return undefined;
+  }
+}
 
+/* ---------- Persistência com fallback (se store.js não carregou) ---------- */
+function lsGet(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? JSON.parse(v) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function lsSet(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch (e) { /* sem localStorage, segue */ }
+}
+async function storeAdd(tx, list) {
+  if (HAS_STORE) return Store.add(tx, list);
+  const item = { ...tx, id: tx.id || `novo-${Date.now()}-${Math.floor(Math.random() * 1e9)}` };
+  const next = [...list, item];
+  lsSet("seiva-casal-novos-v1", next);
+  return next;
+}
+async function storeRemove(id, list) {
+  if (HAS_STORE) return Store.remove(id, list);
+  const next = list.filter((t) => t.id !== id);
+  lsSet("seiva-casal-novos-v1", next);
+  return next;
+}
+async function storeClear() {
+  if (HAS_STORE) return Store.clear(novos);
+  lsSet("seiva-casal-novos-v1", []);
+  return [];
+}
+async function persistMeta(categoria, valor) {
+  if (HAS_STORE) {
+    metas = await Store.setMeta(categoria, valor);
+    return metas;
+  }
+  const all = lsGet(LS_METAS_FALLBACK, {});
+  if (!all[spaceTipo]) all[spaceTipo] = {};
+  if (!Number.isFinite(valor) || valor <= 0) delete all[spaceTipo][categoria];
+  else all[spaceTipo][categoria] = Math.round(valor * 100) / 100;
+  metas = all[spaceTipo];
+  lsSet(LS_METAS_FALLBACK, all);
+  return metas;
+}
+async function persistFixaAdd(fixa) {
+  if (HAS_STORE) {
+    fixas = await Store.addFixa(fixa);
+    return fixas;
+  }
+  const item = {
+    id: fixa.id || `fixa-${Date.now()}`,
+    espaco: spaceTipo,
+    descricao: fixa.descricao,
+    valor: Math.round(Number(fixa.valor) * 100) / 100,
+    categoria: fixa.categoria || "Outros",
+    dia: Math.min(31, Math.max(1, Number(fixa.dia) || 1)),
+  };
+  fixas = [...fixas, item];
+  const all = lsGet(LS_FIXAS_FALLBACK, []).filter((f) => (f.espaco || "casal") !== spaceTipo);
+  lsSet(LS_FIXAS_FALLBACK, [...all, ...fixas]);
+  return fixas;
+}
+async function persistFixaRemove(id) {
+  if (HAS_STORE) {
+    fixas = await Store.removeFixa(id);
+    return fixas;
+  }
+  fixas = fixas.filter((f) => f.id !== id);
+  const all = lsGet(LS_FIXAS_FALLBACK, []).filter((f) => (f.espaco || "casal") !== spaceTipo);
+  lsSet(LS_FIXAS_FALLBACK, [...all, ...fixas]);
+  return fixas;
+}
+
+/* ---------- Render (só toca nos elementos que existem na página) ---------- */
 function renderSyncBadge() {
   const badge = el("sync-badge");
   if (!badge) return;
+  const status = HAS_STORE ? Store.status : "local";
   const labels = {
     local: "Só neste aparelho",
     sync: "Sincronizado ✓",
     offline: "Sem conexão — salvo só aqui",
   };
-  badge.textContent = labels[Store.status] || Store.status;
-  badge.classList.toggle("offline", Store.status === "offline");
-  badge.classList.toggle("local", Store.status === "local");
+  badge.textContent = labels[status] || status;
+  badge.classList.toggle("offline", status === "offline");
+  badge.classList.toggle("local", status === "local");
 }
 
 function renderKpis() {
@@ -172,7 +322,13 @@ function renderKpis() {
   setText("kpi-ticket-sub", "ticket médio por lançamento");
   setText("kpi-novos", String(novos.length));
   setText("kpi-novos-sub", novos.length ? `${brl(novos.reduce((s, t) => s + t.valor, 0))} lançados neste app` : "nenhum lançamento novo ainda");
-  setText("base-note", `Base histórica: 259 lançamentos · R$ 34.591,34 (12/09 a 06/12/2026)${novos.length ? ` + ${novos.length} novo(s) neste app` : ""}.`);
+  const espacoNome = spaceTipo === "pessoal" ? "Pessoal" : "Casal";
+  const baseTxt = baseVisible()
+    ? "Base histórica: 259 lançamentos · R$ 34.591,34 (12/09 a 06/12/2026)"
+    : spaceTipo === "pessoal"
+      ? "Espaço Pessoal · só os seus lançamentos (a base do casal não aparece aqui)"
+      : "Espaço Casal · base histórica oculta neste espaço/usuário";
+  setText("base-note", `Espaço ${espacoNome} · ${baseTxt}${novos.length ? ` + ${novos.length} novo(s) neste app` : ""}.`);
 }
 
 function renderMonthly(all) {
@@ -185,7 +341,7 @@ function renderMonthly(all) {
       <div class="vbar-value">${brl(v)}</div>
       <div class="vbar-track"><div class="vbar-fill" style="height:${Math.max(4, (v / max) * 100)}%"></div></div>
       <div class="vbar-label">${m.slice(5)}/${m.slice(2, 4)}</div>
-    </div>`).join("");
+    </div>`).join("") || '<p class="muted">Sem dados neste espaço.</p>';
 }
 
 function renderBars(id, entries, total) {
@@ -206,6 +362,11 @@ function renderDaily(all) {
   // Evolução diária do mês selecionado (ou do mês mais recente com dados)
   const months = [...new Set(all.map((t) => monthOfDate(t.data)))].sort();
   const mes = state.mes !== "todos" ? state.mes : months[months.length - 1];
+  if (!mes) {
+    setText("daily-title", "Evolução diária");
+    host.innerHTML = '<p class="muted">Sem dados neste espaço.</p>';
+    return;
+  }
   const list = all.filter((t) => monthOfDate(t.data) === mes);
   const days = [...new Set(list.map((t) => t.data))].sort();
   setText("daily-title", `Evolução diária — ${monthName(mes)}`);
@@ -242,7 +403,7 @@ function renderList() {
   document.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       if (confirm("Excluir este lançamento novo? A base histórica não pode ser alterada.")) {
-        novos = await Store.remove(btn.dataset.del, novos);
+        novos = await storeRemove(btn.dataset.del, novos);
         render();
       }
     });
@@ -261,29 +422,344 @@ function renderRecentNovos() {
   host.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       if (confirm("Excluir este lançamento novo?")) {
-        novos = await Store.remove(btn.dataset.del, novos);
+        novos = await storeRemove(btn.dataset.del, novos);
         render();
       }
     });
   });
 }
 
+/* ---------- Metas mensais por categoria ---------- */
+function renderMetas() {
+  const host = el("metas-list");
+  if (!host) return;
+  const mes = currentMonth();
+  const all = expenseTx(allTx()).filter((t) => monthOfDate(t.data) === mes);
+  const gastoPorCat = new Map(sumBy(all, (t) => t.categoria));
+  // Mostra TODAS as categorias (não só as com gasto no mês), para a meta
+  // poder ser definida antes do primeiro gasto da categoria no mês.
+  const cats = [...CATEGORIAS].sort(
+    (a, b) => (gastoPorCat.get(b) || 0) - (gastoPorCat.get(a) || 0),
+  );
+  setText("metas-title", `Metas do mês — ${monthName(mes)}`);
+  const totalGasto = [...gastoPorCat.values()].reduce((s, v) => s + v, 0);
+  const totalMeta = Object.values(metas).reduce((s, v) => s + v, 0);
+  setText("metas-resumo", `Gasto no mês: ${brl(totalGasto)} · Metas somadas: ${totalMeta ? brl(totalMeta) : "—"}`);
+  if (!cats.length) {
+    host.innerHTML = '<p class="muted">Nenhum gasto neste mês ainda. Defina um teto por categoria abaixo.</p>';
+    return;
+  }
+  host.innerHTML = cats.map((cat) => {
+    const gasto = gastoPorCat.get(cat) || 0;
+    const teto = metas[cat];
+    const pct = teto ? Math.round((gasto / teto) * 100) : null;
+    const cls = pct === null ? "" : pct > 100 ? "over" : pct >= 80 ? "warn" : "";
+    const status = teto
+      ? pct > 100
+        ? `⚠ estourou em ${brl(gasto - teto)}`
+        : `${pct}% da meta`
+      : "sem meta definida";
+    return `<div class="meta-row">
+      <span class="meta-cat">${cat}</span>
+      <span class="meta-vals">${brl(gasto)}${teto ? ` de ${brl(teto)} · ${status}` : ` · ${status}`}</span>
+      <div class="meta-track"><div class="meta-fill ${cls}" style="width:${teto ? Math.min(100, pct) : 0}%"></div></div>
+      <label class="meta-edit">Teto R$ <input type="number" min="0" step="0.01" inputmode="decimal" class="meta-input" data-cat="${cat}" value="${teto || ""}" placeholder="ex.: 1500"></label>
+    </div>`;
+  }).join("");
+}
+
+function initMetas() {
+  const btn = el("btn-salvar-metas");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    const inputs = document.querySelectorAll(".meta-input");
+    for (const input of inputs) {
+      const cat = input.dataset.cat;
+      const v = parseValor(input.value.replace(".", ","));
+      await persistMeta(cat, v);
+    }
+    setText("metas-msg", "Metas salvas.");
+    render();
+  });
+}
+
+/* ---------- Despesas fixas ---------- */
+function fixaPagaNoMes(fixa, mes) {
+  return expenseTx(allTx()).some(
+    (t) =>
+      monthOfDate(t.data) === mes &&
+      normDesc(t.local) === normDesc(fixa.descricao) &&
+      Math.abs(t.valor - fixa.valor) < 0.01,
+  );
+}
+
+function renderFixas() {
+  const host = el("fixas-list");
+  if (!host) return;
+  const mes = currentMonth();
+  setText("fixas-title", `Despesas fixas — ${monthName(mes)}`);
+  if (!fixas.length) {
+    host.innerHTML = '<p class="muted">Nenhuma despesa fixa cadastrada neste espaço. Adicione uma abaixo.</p>';
+    return;
+  }
+  const total = fixas.reduce((s, f) => s + f.valor, 0);
+  const pagas = fixas.filter((f) => fixaPagaNoMes(f, mes)).length;
+  setText("fixas-resumo", `${fixas.length} fixas · ${brl(total)}/mês · ${pagas} paga(s) neste mês`);
+  host.innerHTML = fixas.map((f) => {
+    const paga = fixaPagaNoMes(f, mes);
+    return `<div class="fixa-row">
+      <span class="fixa-desc">${f.descricao} <span class="muted">· ${f.categoria} · dia ${f.dia}</span></span>
+      <span class="fixa-valor">${brl(f.valor)}</span>
+      <span class="badge ${paga ? "badge-paga" : "badge-pendente"}">${paga ? "Paga ✓" : "Pendente"}</span>
+      <button class="btn-ghost btn-mini" data-lancar-fixa="${f.id}" type="button" ${paga ? "disabled" : ""}>Lançar agora</button>
+      <button class="btn-link" data-del-fixa="${f.id}" type="button">excluir</button>
+    </div>`;
+  }).join("");
+  host.querySelectorAll("[data-lancar-fixa]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const fixa = fixas.find((f) => f.id === btn.dataset.lancarFixa);
+      if (!fixa || fixaPagaNoMes(fixa, mes)) return;
+      const dia = Math.min(fixa.dia, daysInMonth(mes));
+      const ultimo = loadUltimoUso();
+      const tx = {
+        data: `${mes}-${String(dia).padStart(2, "0")}`,
+        hora: new Date().toTimeString().slice(0, 5),
+        pessoa: ultimo.pessoa || "Robson",
+        origem: "App",
+        pagamento: "Débito",
+        local: fixa.descricao,
+        valor: fixa.valor,
+        cartao: "Não identificado",
+        categoria: fixa.categoria,
+        kind: "expense",
+        base: false,
+      };
+      const dup = allTx().find((t) => isPotentialDuplicate(tx, t));
+      if (dup) {
+        setText("fixas-msg", `Já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)} — não lancei de novo.`);
+        return;
+      }
+      novos = await storeAdd(tx, novos);
+      setText("fixas-msg", `Lançado: ${brl(tx.valor)} — ${tx.local} (${formatISODate(tx.data)}).`);
+      render();
+    });
+  });
+  host.querySelectorAll("[data-del-fixa]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (confirm("Excluir esta despesa fixa?")) {
+        await persistFixaRemove(btn.dataset.delFixa);
+        render();
+      }
+    });
+  });
+}
+
+function initFixas() {
+  const form = el("fixa-form");
+  if (!form) return;
+  const sel = el("f-fixa-categoria");
+  if (sel && !sel.options.length) {
+    sel.innerHTML = CATEGORIAS.map((o) => `<option value="${o}">${o}</option>`).join("");
+  }
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const descricao = el("f-fixa-desc").value.trim();
+    const valor = parseValor(el("f-fixa-valor").value);
+    const dia = Number(el("f-fixa-dia").value);
+    if (!descricao) { setText("fixas-msg", "Informe a descrição da despesa fixa."); return; }
+    if (!Number.isFinite(valor) || valor <= 0) { setText("fixas-msg", "Informe um valor válido maior que zero."); return; }
+    if (!Number.isFinite(dia) || dia < 1 || dia > 31) { setText("fixas-msg", "O dia do mês vai de 1 a 31."); return; }
+    await persistFixaAdd({
+      descricao,
+      valor: Math.round(valor * 100) / 100,
+      categoria: el("f-fixa-categoria").value,
+      dia,
+    });
+    setText("fixas-msg", `Despesa fixa "${descricao}" adicionada.`);
+    form.reset();
+    render();
+  });
+}
+
+/* ---------- Relatório mensal ---------- */
+function initReport() {
+  const sel = el("f-mes-rel");
+  if (!sel) return;
+  const months = [...new Set(expenseTx(allTx()).map((t) => monthOfDate(t.data)))].sort().reverse();
+  const cur = currentMonth();
+  if (!months.includes(cur)) months.unshift(cur);
+  sel.innerHTML = months.map((m) => `<option value="${m}">${monthName(m)}</option>`).join("");
+  reportMes = sel.value;
+  sel.addEventListener("change", () => {
+    reportMes = sel.value;
+    renderReport();
+  });
+}
+
+function renderReport() {
+  if (!el("rel-total")) return;
+  if (!reportMes) reportMes = currentMonth();
+  const all = expenseTx(allTx());
+  const mesTx = all.filter((t) => monthOfDate(t.data) === reportMes);
+  const antTx = all.filter((t) => monthOfDate(t.data) === prevMonth(reportMes));
+  const total = mesTx.reduce((s, t) => s + t.valor, 0);
+  const totalAnt = antTx.reduce((s, t) => s + t.valor, 0);
+  const diff = total - totalAnt;
+  const diffPct = totalAnt ? ((diff / totalAnt) * 100).toFixed(1).replace(".", ",") : null;
+
+  setText("rel-mes-titulo", `Relatório — ${monthName(reportMes)}`);
+  setText("rel-total", brl(total));
+  setText("rel-total-sub", `${mesTx.length} lançamentos`);
+  setText("rel-ant", brl(totalAnt));
+  setText(
+    "rel-ant-sub",
+    totalAnt
+      ? `${diff >= 0 ? "+" : "−"} ${brl(Math.abs(diff))} (${diffPct}% vs ${monthName(prevMonth(reportMes))})`
+      : `sem dados em ${monthName(prevMonth(reportMes))}`,
+  );
+  renderBars("rel-pessoa", sumBy(mesTx, (t) => t.pessoa), total);
+  renderBars("rel-cat", sumBy(mesTx, (t) => t.categoria).slice(0, 8), total);
+  const top = mesTx.slice().sort((a, b) => b.valor - a.valor).slice(0, 5);
+  const body = el("rel-top-body");
+  if (body) {
+    body.innerHTML = top.map((t) => `
+      <tr>
+        <td>${formatISODate(t.data)}</td>
+        <td>${t.local}</td>
+        <td>${t.pessoa}</td>
+        <td>${t.categoria}</td>
+        <td class="num">${brl(t.valor)}</td>
+      </tr>`).join("") || `<tr><td colspan="5" class="muted">Nenhum lançamento neste mês.</td></tr>`;
+  }
+}
+
+/* ---------- Espaço Casal: criar / entrar (só com login ligado) ---------- */
+function renderCasalSetup() {
+  const card = el("casal-setup");
+  if (!card) return;
+  const authOn = HAS_AUTH && Auth.isEnabled();
+  const isCasal = spaceTipo === "casal";
+  const ws = HAS_STORE && Store.space ? Store.space : null;
+  const hasWs = isCasal && ws && ws.workspaceId && !String(ws.workspaceId).startsWith("local-");
+  if (!authOn || !isCasal) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  setText("casal-setup-codigo", hasWs && ws.codigo ? `Código de convite deste espaço: ${ws.codigo} — passe para a outra pessoa entrar com ele.` : "");
+  const createBox = el("casal-setup-criar");
+  const joinBox = el("casal-setup-entrar");
+  if (createBox) createBox.hidden = !!hasWs;
+  if (joinBox) joinBox.hidden = !!hasWs;
+}
+
+function initCasalSetup() {
+  const btnCriar = el("btn-criar-casal");
+  if (btnCriar) {
+    btnCriar.addEventListener("click", async () => {
+      if (!HAS_AUTH) return;
+      const nome = (el("casal-setup-nome")?.value || "Casal").trim() || "Casal";
+      setText("casal-setup-msg", "Criando o espaço Casal…");
+      try {
+        const ws = await Auth.createCasalWorkspace(nome);
+        setText("casal-setup-msg", `Espaço "${ws.nome}" criado! Código de convite: ${ws.codigo_convite} — passe para a outra pessoa.`);
+        if (HAS_STORE) {
+          const data = await Store.switchSpace("casal");
+          syncStoreData(data);
+          spaceTipo = "casal";
+          updateSpaceUI();
+        }
+        render();
+      } catch (e) {
+        setText("casal-setup-msg", "Não foi possível criar o espaço: " + (e.message || "tente de novo."));
+      }
+    });
+  }
+  const btnEntrar = el("btn-entrar-casal");
+  if (btnEntrar) {
+    btnEntrar.addEventListener("click", async () => {
+      if (!HAS_AUTH) return;
+      const codigo = el("casal-setup-codigo-input")?.value || "";
+      setText("casal-setup-msg", "Entrando no espaço Casal…");
+      try {
+        const ws = await Auth.joinCasalWorkspace(codigo);
+        setText("casal-setup-msg", `Você entrou no espaço "${ws.nome}". Agora vocês dois veem os mesmos dados.`);
+        if (HAS_STORE) {
+          const data = await Store.switchSpace("casal");
+          syncStoreData(data);
+          spaceTipo = "casal";
+          updateSpaceUI();
+        }
+        render();
+      } catch (e) {
+        setText("casal-setup-msg", "Não foi possível entrar: " + (e.message || "verifique o código."));
+      }
+    });
+  }
+}
+
+/* ---------- Seletor de espaço (Pessoal / Casal) ---------- */
+function updateSpaceUI() {
+  document.querySelectorAll("[data-espaco]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.espaco === spaceTipo);
+  });
+}
+
+function syncStoreData(data) {
+  if (!data) return;
+  novos = data.novos || [];
+  metas = data.metas || {};
+  fixas = data.fixas || [];
+}
+
+function initSpaceSwitch() {
+  document.querySelectorAll("[data-espaco]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const tipo = btn.dataset.espaco;
+      if (tipo === spaceTipo) return;
+      if (!HAS_STORE) {
+        showError("A troca de espaço precisa do arquivo store.js — atualize a página.");
+        return;
+      }
+      try {
+        const data = await Store.switchSpace(tipo);
+        syncStoreData(data);
+        spaceTipo = tipo;
+        state.mes = "todos";
+        updateSpaceUI();
+        render();
+      } catch (e) {
+        console.error("Falha ao trocar de espaço:", e);
+        showError("Não foi possível trocar de espaço. Atualize a página e tente de novo.");
+      }
+    });
+  });
+  updateSpaceUI();
+}
+
+/* ---------- Render geral ---------- */
 function render() {
   const all = expenseTx(allTx());
-  renderKpis();
-  renderMonthly(all);
-  renderBars("cat-chart", sumBy(all, (t) => t.categoria), all.reduce((s, t) => s + t.valor, 0));
-  renderBars("pay-chart", sumBy(all, (t) => t.pagamento), all.reduce((s, t) => s + t.valor, 0));
-  renderBars("card-chart", sumBy(all, (t) => t.cartao), all.reduce((s, t) => s + t.valor, 0));
-  renderDaily(all);
-  renderList();
-  renderRecentNovos();
-  renderSyncBadge();
+  safe(renderKpis);
+  safe(renderMonthly, all);
+  safe(renderBars, "cat-chart", sumBy(all, (t) => t.categoria), all.reduce((s, t) => s + t.valor, 0));
+  safe(renderBars, "pay-chart", sumBy(all, (t) => t.pagamento), all.reduce((s, t) => s + t.valor, 0));
+  safe(renderBars, "card-chart", sumBy(all, (t) => t.cartao), all.reduce((s, t) => s + t.valor, 0));
+  safe(renderDaily, all);
+  safe(renderList);
+  safe(renderRecentNovos);
+  safe(renderMetas);
+  safe(renderFixas);
+  safe(renderReport);
+  safe(renderCasalSetup);
+  safe(renderSyncBadge);
 }
 
 /* ---------- Formulário rápido ---------- */
 function fillSelect(id, options) {
-  el(id).innerHTML = options.map((o) => `<option value="${o}">${o}</option>`).join("");
+  const n = el(id);
+  if (!n) return;
+  n.innerHTML = options.map((o) => `<option value="${o}">${o}</option>`).join("");
 }
 
 function loadUltimoUso() {
@@ -335,7 +811,7 @@ function initForm() {
 
     if (kind === "internal_transfer") {
       setText("form-msg", "Transferência interna registrada, mas não entra no total de despesas (regra do Seiva). Ela fica guardada para conferência futura.");
-      novos = await Store.add(tx, novos);
+      novos = await storeAdd(tx, novos);
       render();
       form.reset();
       el("f-data").value = todayISO();
@@ -343,8 +819,11 @@ function initForm() {
     }
     // Regra do Seiva (duplicate-candidate): avisar, nunca mesclar sozinho.
     const dup = allTx().find((t) => isPotentialDuplicate(tx, t));
-    if (dup && !confirm(`Possível duplicata: já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)} (${dup.pessoa}).\n\nLançar mesmo assim?`)) return;
-    novos = await Store.add(tx, novos);
+    if (dup && !confirm(`Possível duplicata: já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)} (${dup.pessoa}).\n\nLançar mesmo assim?`)) {
+      setText("form-msg", `Não lancei de novo: já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)}.`);
+      return;
+    }
+    novos = await storeAdd(tx, novos);
     render();
     setText("form-msg", `Gasto lançado: ${brl(tx.valor)} — ${tx.local} (${tx.pessoa}, ${formatISODate(tx.data)}).`);
     form.reset();
@@ -399,7 +878,7 @@ function initFilters() {
   el("btn-limpar-novos").addEventListener("click", async () => {
     if (!novos.length) return;
     if (confirm(`Apagar os ${novos.length} lançamento(s) novo(s)? A base histórica de 259 não é afetada.`)) {
-      novos = await Store.clear(novos);
+      novos = await storeClear();
       render();
     }
   });
@@ -415,15 +894,60 @@ function initNav() {
 
 /* ---------- Inicialização ---------- */
 document.addEventListener("DOMContentLoaded", async () => {
+  // 1. Guarda de login — só vale com Supabase configurado E Auth ligado.
+  // Sem isso, o app segue exatamente como antes, sem login.
   try {
-    novos = await Store.init();
+    if (HAS_AUTH && (await Auth.requireSession())) return; // redirecionou p/ login
   } catch (e) {
-    console.warn("Falha ao carregar lançamentos novos, usando cache local:", e);
-    novos = Store.loadLocal();
+    console.warn("Guarda de login indisponível, seguindo sem login:", e);
   }
-  Store.onStatusChange(() => renderSyncBadge());
-  initNav();
-  initFilters();
-  initForm();
-  render();
+
+  // 2. Aviso visível se a base histórica não carregou (ex.: data.js em cache).
+  if (!BASE_OK) {
+    showError(
+      "Os dados dos gastos não carregaram (arquivo de dados desatualizado ou em cache). Atualize a página — se continuar, limpe o cache do navegador.",
+    );
+  }
+
+  // 3. Carrega lançamentos novos, metas e fixas do espaço atual. Qualquer
+  // falha aqui NÃO pode impedir o dashboard de renderizar (a base já
+  // está embutida em data.js).
+  if (HAS_STORE) {
+    try {
+      novos = await Store.init();
+      spaceTipo = Store.space ? Store.space.tipo : "casal";
+      metas = Store.metas || {};
+      fixas = Store.fixas || [];
+      if (HAS_AUTH) safe(() => Auth.updateLogoutButton());
+    } catch (e) {
+      console.warn("Falha ao carregar dados do Store, usando base local:", e);
+      try {
+        novos = Store.loadLocal();
+        metas = {};
+        fixas = [];
+      } catch (e2) {
+        console.warn("Falha no fallback local:", e2);
+        novos = [];
+      }
+    }
+  } else {
+    console.warn("store.js não carregou — app em modo degradado (só base histórica).");
+    showError("O arquivo de dados do app não carregou por completo — os lançamentos novos não vão aparecer. Atualize a página.");
+  }
+
+  // 4. Inicializa cada parte com proteção individual e renderiza sempre.
+  safe(initNav);
+  safe(initSpaceSwitch);
+  safe(initFilters);
+  safe(initForm);
+  safe(initMetas);
+  safe(initFixas);
+  safe(initReport);
+  safe(initCasalSetup);
+  try {
+    render();
+  } catch (e) {
+    console.error("Falha ao renderizar o painel:", e);
+    showError("Não foi possível mostrar o painel. Atualize a página — se continuar, limpe o cache do navegador.");
+  }
 });

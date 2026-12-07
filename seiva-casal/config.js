@@ -1,18 +1,36 @@
-/* Seiva Casal — configuração da sincronização (Supabase, plano grátis)
+/* Seiva Casal — configuração (Supabase, plano grátis)
  *
  * COMO ATIVAR (passo a passo em SUPABASE_SETUP.md):
  *   1. Crie um projeto NOVO e separado no Supabase (nunca o do Seiva original).
- *   2. Rode o SQL de SUPABASE_SETUP.md para criar a tabela `lancamentos`.
- *   3. Copie a Project URL e a chave `anon public` em Project Settings → API.
- *   4. Cole os dois valores abaixo, salve e suba o app novamente.
+ *   2. Rode o SQL de SUPABASE_SETUP.md para criar as tabelas
+ *      (workspaces, workspace_members, lancamentos, metas, despesas_fixas).
+ *   3. Em Authentication → Providers, ative o provedor Email.
+ *   4. Copie a Project URL e a chave `anon public` em Project Settings → API.
+ *   5. Cole os valores abaixo, ponha AUTH_ENABLED: true, salve e suba o
+ *      app novamente.
  *
- * Enquanto os campos estiverem vazios, o app funciona normalmente e os
- * lançamentos novos ficam só neste navegador (localStorage).
+ * Enquanto os campos estiverem vazios (ou AUTH_ENABLED: false), o app
+ * funciona normalmente SEM login: os lançamentos novos ficam só neste
+ * navegador (localStorage) e o espaço Casal mostra a base histórica de
+ * 259 lançamentos. O login só passa a valer quando o Supabase estiver
+ * configurado E AUTH_ENABLED for true.
+ *
+ * CASAL_WORKSPACE_ID: id (uuid) do espaço Casal de Robson+Yanca, criado
+ * dentro do app depois do login (o app mostra o id do espaço na página
+ * do Dashboard quando o espaço Casal está selecionado). A base histórica
+ * de 259 lançamentos (R$ 34.591,34) só aparece no espaço Casal quando o
+ * id do espaço for igual a este — assim ela nunca vaza para o espaço
+ * Pessoal nem para outros usuários/casais. Enquanto estiver vazio, a
+ * base NÃO aparece para nenhum usuário logado (padrão seguro).
  *
  * NUNCA cole aqui a `service_role` key nem nenhuma senha: a chave `anon`
  * é a chave pública do projeto e é a única que o navegador pode usar.
+ * Nenhum usuário é criado por aqui — cada pessoa cria o próprio acesso
+ * na página login.html ("Criar acesso").
  */
 window.SEIVA_CONFIG = {
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
+  SUPABASE_URL: "https://oirzrkyyvmjkvpcrdzfn.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_8P8-i4BnT_lbBR5vc3XVdg_n_C1AidV",
+  AUTH_ENABLED: true,
+  CASAL_WORKSPACE_ID: "",
 };
