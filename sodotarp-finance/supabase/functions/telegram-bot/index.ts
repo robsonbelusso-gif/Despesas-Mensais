@@ -90,11 +90,12 @@ async function ocrFoto(bytes: Uint8Array): Promise<string> {
   form.append("language", "por");
   form.append("scale", "true");
   form.append("OCREngine", "2");
-  form.append("detectOrientation", "true");
   form.append("file", new Blob([bytes], { type: "image/jpeg" }), "nota.jpg");
   const r = await fetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
   const j = await r.json().catch(() => ({}));
-  return j?.ParsedResults?.[0]?.ParsedText || "";
+  const texto = j?.ParsedResults?.[0]?.ParsedText || "";
+  console.log("[tg] ocr: http =", r.status, "exit =", j?.OCRExitCode, "erro =", JSON.stringify(j?.ErrorMessage || j?.ErrorDetails || null)?.slice(0, 300), "chars =", texto.length);
+  return texto;
 }
 
 async function responderCategoria(chatId: number, dados: { valor: number; data: string; loja: string }, pendId: string) {
@@ -291,7 +292,8 @@ serve(async (req) => {
         await send(chatId, "Sua conta ainda não está vinculada. Para vincular: no app, vá em <b>Ajuda → Telegram</b>, toque em <b>Gerar código</b> e depois em <b>Abrir o bot no Telegram</b>. Depois é só enviar a foto da notinha ou digitar o gasto.");
         return new Response("ok");
       }
-      const maior = msg.photo[msg.photo.length - 1];
+      // Foto menor que 900 KB (a maior pode passar do limite do OCR e voltar vazia).
+      const maior = [...msg.photo].reverse().find((p) => (p.file_size || 0) < 900000) || msg.photo[msg.photo.length - 1];
       const file = await tg("getFile", { file_id: maior.file_id });
       const path = file?.result?.file_path;
       if (!path) { await send(chatId, "Não consegui baixar a foto. Tente de novo."); return new Response("ok"); }
@@ -300,7 +302,7 @@ serve(async (req) => {
       await send(chatId, "Lendo a notinha… 🔍");
       const texto = await ocrFoto(bytes);
       if (!texto.trim()) {
-        await send(chatId, "Não consegui ler nada nessa foto. Tente uma foto mais nítida, com a notinha bem iluminada e reta.");
+        await send(chatId, "Não consegui ler nada nessa foto. Você pode digitar o gasto, ex.: <code>29,92 Auriverde Mercado</code> — ou tente outra foto, com a notinha bem iluminada e reta.");
         return new Response("ok");
       }
       const dados = extrair(texto);
