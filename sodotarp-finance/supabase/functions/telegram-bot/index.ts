@@ -47,11 +47,17 @@ function extrair(texto: string) {
   const dataM = texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
   const data = dataM ? `${dataM[3]}-${dataM[2]}-${dataM[1]}` : new Date().toISOString().slice(0, 10);
   const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2})/g;
-  // Valor: prefere a linha do VALOR TOTAL (não confundir com VALOR PAGO ou TROCO).
+  // Valor: prefere o VALOR A PAGAR (o que saiu do bolso, já com descontos);
+  // senão o VALOR TOTAL; nunca o VALOR PAGO (dinheiro entregue) nem o TROCO.
   let valor = 0;
-  const totalLinha = linhas.find((l) => /valor\s*total/i.test(l) && !/pago/i.test(l));
-  const totalM = totalLinha ? [...totalLinha.matchAll(numRe)] : [];
-  if (totalM.length) valor = brToNum(totalM[totalM.length - 1][1]);
+  const aPagarLinha = linhas.find((l) => /valor\s*a\s*pagar/i.test(l));
+  const aPagarM = aPagarLinha ? [...aPagarLinha.matchAll(numRe)] : [];
+  if (aPagarM.length) valor = brToNum(aPagarM[aPagarM.length - 1][1]);
+  if (!valor) {
+    const totalLinha = linhas.find((l) => /valor\s*total/i.test(l) && !/pago/i.test(l));
+    const totalM = totalLinha ? [...totalLinha.matchAll(numRe)] : [];
+    if (totalM.length) valor = brToNum(totalM[totalM.length - 1][1]);
+  }
   if (!valor) {
     const totalM2 = texto.match(/TOTAL\s*(?:A\s*PAGAR|R\$)?[^0-9]{0,25}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
     if (totalM2) valor = brToNum(totalM2[1]);
@@ -64,8 +70,12 @@ function extrair(texto: string) {
     if (candidatos.length) valor = Math.max(...candidatos);
   }
   // Pagamento: lê a forma de pagamento da nota, quando legível.
-  const pagM = texto.match(/forma\s*de\s*pagamento[\s\S]{0,80}?(dinheiro|cr[eé]dito|d[eé]bito|pix|cart[aã]o)/i);
-  const pagamento = pagM ? ({ dinheiro: "Dinheiro", "crédito": "Crédito", "credito": "Crédito", "débito": "Débito", "debito": "Débito", pix: "Pix", "cartão": "Cartão", "cartao": "Cartão" } as Record<string, string>)[pagM[1].toLowerCase()] || "Cartão" : "Cartão";
+  // Prefere débito/crédito/dinheiro/Pix; "cartão" sozinho vira Cartão.
+  const pagRegiao = (texto.match(/forma\s*de\s*pagamento[\s\S]{0,120}/i)?.[0] || texto);
+  const pagEsp = pagRegiao.match(/d[eé]bito|cr[eé]dito|dinheiro|pix/i);
+  const pagamento = pagEsp
+    ? ({ "débito": "Débito", "debito": "Débito", "crédito": "Crédito", "credito": "Crédito", "dinheiro": "Dinheiro", "pix": "Pix" } as Record<string, string>)[pagEsp[0].toLowerCase()]
+    : (/cart[aã]o/i.test(pagRegiao) ? "Cartão" : "Cartão");
   // Loja: prefere linha com LTDA/ME/EIRELI ou nome de mercado; senão a primeira linha com letras.
   const loja = linhas.find((l) => /ltda|eireli|\bme\b|s\.a\.|supermercado|mercado|atacado|loja/i.test(l))
     || linhas.find((l) => /[A-Za-zÀ-ú]{3,}/.test(l) && !/cnpj|cpf|inscri|endere|telefone|documento|auxiliar|nota fiscal/i.test(l))
@@ -79,6 +89,7 @@ async function ocrFoto(bytes: Uint8Array): Promise<string> {
   form.append("language", "por");
   form.append("scale", "true");
   form.append("OCREngine", "2");
+  form.append("detectOrientation", "true");
   form.append("file", new Blob([bytes], { type: "image/jpeg" }), "nota.jpg");
   const r = await fetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
   const j = await r.json().catch(() => ({}));
@@ -280,7 +291,7 @@ serve(async (req) => {
       if (!row) { await tg("answerCallbackQuery", { callback_query_id: cb.id, text: "Expirou. Envie a foto de novo." }); return new Response("ok"); }
       if (acao === "cancel") {
         await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Cancelado — nada foi lançado." });
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Cancelado — nada foi lançado.", parse_mode: "HTML" });
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
@@ -304,10 +315,10 @@ serve(async (req) => {
       await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
       console.log("[tg] lancamento botao: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
       if (!ins.ok) {
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui salvar. Tente de novo ou lance pelo app." });
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui salvar. Tente de novo ou lance pelo app.", parse_mode: "HTML" });
       } else {
         const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado no seu Pessoal: <b>${d.loja}</b> — ${valorFmt} (${categoria}). Você pode mudar a categoria ou o pagamento no app.` });
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado no seu Pessoal: <b>${d.loja}</b> — ${valorFmt} (${categoria}). Você pode mudar a categoria ou o pagamento no app.`, parse_mode: "HTML" });
       }
       await tg("answerCallbackQuery", { callback_query_id: cb.id });
       return new Response("ok");
