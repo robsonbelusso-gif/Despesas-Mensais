@@ -41,6 +41,23 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
   .topnav { padding: 10px; }
 }
 
+/* Menu lateral esquerdo em telas largas: os botões ficam numa coluna
+   fixa à esquerda e o conteúdo ocupa o resto da tela. No celular
+   continua o menu do topo com rolagem horizontal. */
+@media (min-width: 900px) {
+  body { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "header header" "nav main" "footer footer"; }
+  header { grid-area: header; }
+  nav.topnav { grid-area: nav; position: sticky; top: 0; align-self: start; flex-direction: column; align-items: stretch; border-bottom: 0; border-right: 1px solid var(--line); min-height: 100vh; padding: 14px 12px; }
+  main { grid-area: main; }
+  footer { grid-area: footer; }
+  .space-switch { flex-direction: column; border-radius: 12px; }
+  .space-switch button { text-align: left; }
+  .page-nav { flex-direction: column; flex: none; }
+  .nav-btn { width: 100%; justify-content: flex-start; }
+  .sync-badge { text-align: center; }
+  .nav-logout { width: 100%; }
+}
+
 /* Banner de erro visível: a v2 falhava em silêncio quando o JS não rendia
    (os valores ficavam "—"). Agora qualquer falha de inicialização aparece
    aqui, em vez de uma página em branco. */
