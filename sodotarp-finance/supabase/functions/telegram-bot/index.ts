@@ -46,11 +46,38 @@ function brToNum(s: string): number {
 function escHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+// Data e hora: prefere a "Emissão" da notinha (a data certa da compra,
+// com o horário). Valida: nada no futuro e nada com mais de ~1 ano
+// (ano lido errado pelo OCR, ex.: 2026 lido como 2020). Se nenhuma data
+// fizer sentido, usa hoje — nunca um ano absurdo.
+function dataValida(d: string, m: string, a: string, hojeISO: string): boolean {
+  const dia = +d, mes = +m, ano = +a;
+  if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return false;
+  const dt = new Date(Date.UTC(ano, mes - 1, dia));
+  if (dt.getUTCFullYear() !== ano || dt.getUTCMonth() !== mes - 1 || dt.getUTCDate() !== dia) return false;
+  const iso = `${a}-${m}-${d}`;
+  if (iso > hojeISO) return false; // no futuro: leitura errada
+  const limite = new Date(hojeISO + "T00:00:00Z");
+  limite.setUTCDate(limite.getUTCDate() - 370);
+  if (iso < limite.toISOString().slice(0, 10)) return false; // velha demais: ano lido errado
+  return true;
+}
 function extrair(texto: string) {
   const linhas = texto.split("\n").map((l) => l.trim()).filter(Boolean);
-  // Data: primeira DD/MM/AAAA encontrada.
-  const dataM = texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
-  const data = dataM ? `${dataM[3]}-${dataM[2]}-${dataM[1]}` : new Date().toISOString().slice(0, 10);
+  const hojeISO = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  // O OCR às vezes lê "Emissão" como "Enissão" — aceita os dois.
+  const emiM = texto.match(/e[mn]iss[aã]o[:\s]*(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::\d{2})?)?/i);
+  const todas = [...texto.matchAll(/(\d{2})\/(\d{2})\/(\d{4})/g)].map((m) => [m[1], m[2], m[3]] as [string, string, string]);
+  const candidatos: [string, string, string][] = emiM ? [[emiM[1], emiM[2], emiM[3]]] : [];
+  for (const t of todas) if (!candidatos.some((c) => c.join() === t.join())) candidatos.push(t);
+  let data = hojeISO, hora = "";
+  for (const [d, m, a] of candidatos) {
+    if (dataValida(d, m, a, hojeISO)) {
+      data = `${a}-${m}-${d}`;
+      if (emiM && d === emiM[1] && m === emiM[2] && a === emiM[3] && emiM[4]) hora = `${emiM[4]}:${emiM[5]}`;
+      break;
+    }
+  }
   const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2})/g;
   // Valor: prefere o VALOR A PAGAR (o que saiu do bolso, já com descontos);
   // senão TOTAL menos DESCONTOS; senão o VALOR TOTAL; nunca o VALOR PAGO
@@ -94,7 +121,7 @@ function extrair(texto: string) {
   const loja = linhas.find((l) => /ltda|eireli|\bme\b|s\.a\.|supermercado|mercado|atacado|loja/i.test(l))
     || linhas.find((l) => /[A-Za-zÀ-ú]{3,}/.test(l) && !/cnpj|cpf|inscri|endere|telefone|documento|auxiliar|nota fiscal/i.test(l))
     || "Compra";
-  return { valor, data, loja: loja.slice(0, 60), pagamento, pagamentoCerto };
+  return { valor, data, hora, loja: loja.slice(0, 60), pagamento, pagamentoCerto };
 }
 
 async function ocrFoto(bytes: Uint8Array): Promise<string> {
@@ -111,7 +138,7 @@ async function ocrFoto(bytes: Uint8Array): Promise<string> {
   return texto;
 }
 
-async function responderCategoria(chatId: number, dados: { valor: number; data: string; loja: string; pagamento?: string; pagamentoCerto?: boolean }, pendId: string) {
+async function responderCategoria(chatId: number, dados: { valor: number; data: string; hora?: string; loja: string; pagamento?: string; pagamentoCerto?: boolean }, pendId: string) {
   const teclado = {
     inline_keyboard: [
       ...[0, 1, 2, 3, 4].map((i) => [{ text: CATEGORIAS[i], callback_data: `cat:${pendId}:${CATEGORIAS[i]}` }]).reduce((acc: unknown[][], row: unknown[], i: number) => {
@@ -190,19 +217,20 @@ async function casalWorkspaceId(userId: string): Promise<string | null> {
   return (m.data?.[0]?.workspace_id as string | undefined) || null;
 }
 
-async function salvarLancamento(userId: string, workspaceId: string, d: { valor: number; data: string; loja: string; pagamento?: string; cartao?: string }, categoria: string) {
+async function salvarLancamento(userId: string, workspaceId: string, d: { valor: number; data: string; hora?: string; loja: string; pagamento?: string; cartao?: string }, categoria: string) {
   const nome = await nomeUsuario(userId);
   return await sb("lancamentos", "POST", [{
     id: crypto.randomUUID(), workspace_id: workspaceId, user_id: userId,
-    data: d.data, hora: "", pessoa: nome, origem: "Telegram",
+    data: d.data, hora: d.hora || "", pessoa: nome, origem: "Telegram",
     pagamento: d.pagamento || "Cartão", local: d.loja, valor: d.valor,
     cartao: d.cartao || (d.pagamento === "Dinheiro" || d.pagamento === "Pix" ? "Não se aplica" : "Não identificado"), categoria, kind: "expense",
   }]);
 }
 
 // Cartões/contas que o bot oferece quando o pagamento foi no cartão
-// (mesma lista do app; a nota nunca diz qual cartão foi usado).
-const CARTOES_BOT = ["Sicoob Robson", "Sicoob Conjunta", "Merc. Pago Robson", "Merc. Pago Yanca", "Sicredi Yanca", "Nubank Yanca", "Cartão C6 Standard Mastercard", "C6 Yanca"];
+// e o usuário ainda não cadastrou os dele: só nomes genéricos de banco —
+// nunca os cartões de outro usuário.
+const CARTOES_BOT = ["Sicoob", "C6 Bank", "Nubank", "Mercado Pago", "Sicredi"];
 
 // Cartões cadastrados pelo usuário na aba Cartões do app (tabela cartoes).
 // Os cartões são por espaço: o Pessoal tem workspace_id = uid do usuário e
@@ -231,7 +259,7 @@ async function carregarCartoes(userId: string): Promise<string[]> {
 // Depois da categoria: se o pagamento não foi lido com certeza da nota,
 // pergunta como foi pago; se foi no cartão, pergunta qual cartão/conta;
 // só então pergunta o espaço (concluirLancamento).
-async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: string; userId: string; dados: { valor: number; data: string; loja: string; pagamento?: string; pagamentoCerto?: boolean; cartao?: string }; categoria: string }) {
+async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: string; userId: string; dados: { valor: number; data: string; hora?: string; loja: string; pagamento?: string; pagamentoCerto?: boolean; cartao?: string }; categoria: string }) {
   const d = opts.dados;
   const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   if (!d.pagamentoCerto) {
@@ -262,7 +290,7 @@ async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: 
 }
 
 // Depois da categoria: pergunta Pessoal ou Casal; sem Casal, salva direto no Pessoal.
-async function concluirLancamento(opts: { chatId: number; messageId?: number; pendId: string; userId: string; dados: { valor: number; data: string; loja: string; pagamento?: string }; categoria: string }) {
+async function concluirLancamento(opts: { chatId: number; messageId?: number; pendId: string; userId: string; dados: { valor: number; data: string; hora?: string; loja: string; pagamento?: string }; categoria: string }) {
   const casal = await casalWorkspaceId(opts.userId);
   if (!casal) {
     const ins = await salvarLancamento(opts.userId, opts.userId, opts.dados, opts.categoria);
@@ -436,7 +464,7 @@ serve(async (req) => {
         const ws = espaco === "casal" && casal ? casal : row.user_id;
         const ins = await salvarLancamento(row.user_id, ws, d, d.categoria);
         await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-        console.log("[tg] lancamento espaco: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
+        console.log("[tg] lancamento espaco:", espaco, "ws =", ws, "data =", d.data, "hora =", d.hora || "", "ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
         if (!ins.ok) {
           await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui salvar. Tente de novo ou lance pelo app.", parse_mode: "HTML" });
         } else {

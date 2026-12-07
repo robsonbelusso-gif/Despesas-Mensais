@@ -49,7 +49,8 @@
  */
 
 const CATEGORIAS = ["Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros"];
-const CARTOES = ["Pix/Dinheiro","Sicoob Conjunta","Sicoob Robson","Merc. Pago Robson","Merc. Pago Yanca","Sicredi Yanca","Nubank Yanca","Cartão C6 Standard Mastercard","C6 Yanca","Não identificado","Não se aplica"];
+// (A lista fixa antiga de cartões do casal foi removida: sem cartão
+// cadastrado, o dropdown mostra só as opções genéricas — ver cartoesAtivos.)
 const PAGAMENTOS = ["Pix","Débito","Crédito","Cartão","Dinheiro"];
 const LS_ULTIMO_USO = "seiva-casal-ultimo-uso-v1";
 const LS_METAS_FALLBACK = "seiva-casal-metas-v1";
@@ -350,10 +351,11 @@ function cartoesDoEspaco() {
   return [...new Set((cartoes || []).map((c) => (c.nome || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 // Lista ativa do dropdown de cartão: os cadastrados + as opções fixas.
-// Sem cartão cadastrado, mantém a lista antiga (CARTOES) como fallback.
+// Sem cartão cadastrado, só as opções genéricas — nunca os cartões de
+// outro usuário (a lista fixa antiga com os cartões do casal foi removida).
 function cartoesAtivos() {
   const nomes = cartoesDoEspaco();
-  return nomes.length ? [...nomes, "Pix/Dinheiro", "Não identificado", "Não se aplica"] : CARTOES;
+  return [...nomes, "Pix/Dinheiro", "Não identificado", "Não se aplica"];
 }
 async function persistCartaoAdd(cartao) {
   if (HAS_STORE) {
