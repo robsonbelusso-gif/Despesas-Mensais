@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seiva Casal — Entrar</title>
+<title>Nosso Bolso — Entrar</title>
 <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body data-page="login">
 <header>
-  <h1>🌱 Seiva Casal</h1>
+  <h1>💰 Nosso Bolso</h1>
   <p>Robson &amp; Yanca — workspace Casal · versão simples</p>
 </header>
 <main>
@@ -28,6 +28,8 @@
         <button class="btn btn-block" type="submit">Entrar</button>
       </form>
       <form id="form-criar" hidden>
+        <label for="criar-nome">Seu nome</label>
+        <input id="criar-nome" type="text" autocomplete="name" placeholder="Ex.: Robson">
         <label for="criar-email">E-mail</label>
         <input id="criar-email" type="email" required autocomplete="email" placeholder="voce@email.com">
         <label for="criar-senha">Senha (mín. 6 caracteres)</label>
@@ -42,7 +44,7 @@
     </div>
   </section>
 </main>
-<footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
+<footer>Nosso Bolso · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
 <script src="config.js?v=9"></script>
 <script src="auth.js?v=9"></script>
 </body>

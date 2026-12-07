@@ -1,4 +1,4 @@
-/* Seiva Casal — autenticação e espaços (auth.js)
+/* Nosso Bolso — autenticação e espaços (auth.js)
  *
  * Login com Supabase Auth (e-mail/senha), com cadastro feito pela
  * própria pessoa na página login.html ("Criar acesso"). Nenhum usuário
@@ -135,13 +135,68 @@ const Auth = {
     return data.session;
   },
 
-  async signUp(email, password) {
+  async signUp(email, password, nome) {
     const client = await this.client();
-    const { data, error } = await client.auth.signUp({ email, password });
+    const { data, error } = await client.auth.signUp({
+      email,
+      password,
+      options: { data: { nome: (nome || "").trim() || null } },
+    });
     if (error) throw error;
     this._session = data.session || null;
     this._sessionLoaded = true;
     return data; // { user, session } — session pode ser null se a confirmação de e-mail estiver ligada
+  },
+
+  // Nome da pessoa logada: o informado no cadastro, ou a parte do e-mail
+  // antes do @ (ex.: robsonbelusso -> Robsonbelusso).
+  displayName() {
+    const user = this._session && this._session.user;
+    const metaNome = user && user.user_metadata && user.user_metadata.nome;
+    if (metaNome) return String(metaNome).trim();
+    try {
+      const saved = localStorage.getItem("seiva-casal-nome");
+      if (saved) return saved;
+    } catch { /* ignora */ }
+    const email = user && user.email ? user.email : "";
+    const local = email.split("@")[0] || "Você";
+    return local.charAt(0).toUpperCase() + local.slice(1);
+  },
+
+  // Salva o nome da pessoa (cadastro + linhas de membro do casal).
+  async saveDisplayName(nome) {
+    const clean = String(nome || "").trim();
+    if (!clean) return;
+    try { localStorage.setItem("seiva-casal-nome", clean); } catch { /* ignora */ }
+    try {
+      const client = await this.client();
+      await client.auth.updateUser({ data: { nome: clean } });
+      const session = await this.getSession();
+      if (session && session.user) {
+        await client.from("workspace_members").update({ nome: clean }).eq("user_id", session.user.id);
+        if (this._session && this._session.user) {
+          this._session.user.user_metadata = { ...(this._session.user.user_metadata || {}), nome: clean };
+        }
+      }
+    } catch (e) { console.warn("Não foi possível salvar o nome no servidor:", e); }
+  },
+
+  // Nomes dos membros de um espaço Casal (para o cabeçalho dinâmico).
+  async casalMemberNames(workspaceId) {
+    if (!workspaceId || String(workspaceId).startsWith("local-")) return [];
+    try {
+      const client = await this.client();
+      const { data, error } = await client
+        .from("workspace_members")
+        .select("nome")
+        .eq("workspace_id", workspaceId);
+      if (error) throw error;
+      const names = [...new Set((data || []).map((m) => (m.nome || "").trim()).filter(Boolean))];
+      return names.sort((a, b) => a.localeCompare(b, "pt-BR"));
+    } catch (e) {
+      console.warn("Não foi possível carregar os nomes do casal:", e);
+      return [];
+    }
   },
 
   async signOut() {
@@ -250,6 +305,7 @@ const Auth = {
       workspace_id: ws.id,
       user_id: uid,
       papel: "admin",
+      nome: this.displayName(),
     });
     if (memErr) throw memErr;
     return ws;
@@ -271,6 +327,7 @@ const Auth = {
       workspace_id: ws.id,
       user_id: uid,
       papel: "membro",
+      nome: this.displayName(),
     });
     if (memErr) throw memErr;
     return ws;
@@ -282,7 +339,7 @@ const Auth = {
     try {
       const params = new URLSearchParams(location.search);
       const next = params.get("next") || "";
-      const allowed = ["index.html", "lancamentos.html", "lancar.html", "relatorio.html"];
+      const allowed = ["index.html", "lancamentos.html", "lancar.html", "relatorio.html", "metas.html", "despesas-fixas.html", "ajuda.html"];
       if (allowed.includes(next)) return next;
     } catch (e) { /* ignora */ }
     return "index.html";
@@ -356,6 +413,7 @@ const Auth = {
         e.preventDefault();
         setMsg("Criando seu acesso…");
         const email = document.getElementById("criar-email").value.trim();
+        const nome = document.getElementById("criar-nome")?.value.trim() || "";
         const password = document.getElementById("criar-senha").value;
         const password2 = document.getElementById("criar-senha2").value;
         if (password !== password2) {
@@ -367,7 +425,7 @@ const Auth = {
           return;
         }
         try {
-          const data = await this.signUp(email, password);
+          const data = await this.signUp(email, password, nome);
           if (data && data.session) {
             setMsg("Acesso criado! Abrindo o app…");
             this._go(this._nextPage());
