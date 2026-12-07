@@ -230,3 +230,14 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 #casal-setup .row { margin-bottom: 4px; }
 #casal-setup .btn { margin-right: 8px; }
 #casal-setup-codigo { font-weight: 700; color: var(--green-dark); }
+
+/* Barra inferior no celular: as 5 ações principais sempre ao alcance do
+   polegar. Só aparece em telas pequenas; no computador fica só o menu. */
+.bottomnav { display: none; }
+@media (max-width: 640px) {
+  body { padding-bottom: 76px; }
+  .bottomnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -2px 12px rgba(0,0,0,.08); padding-bottom: env(safe-area-inset-bottom); }
+  .bottomnav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; color: var(--muted); text-decoration: none; font-size: .68rem; font-weight: 700; }
+  .bottomnav a .nav-ico { font-size: 1.3rem; }
+  .bottomnav a.active { color: var(--green); }
+}
