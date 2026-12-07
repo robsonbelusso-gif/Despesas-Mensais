@@ -541,6 +541,7 @@ const Store = {
       valor: Math.round(Number(fixa.valor) * 100) / 100,
       categoria: fixa.categoria || "Outros",
       dia: Math.min(31, Math.max(1, Number(fixa.dia) || 1)),
+      tipo: fixa.tipo === "recorrente" ? "recorrente" : "fixa",
     };
     const next = [...this.fixas, item];
     this.fixas = next;
@@ -556,6 +557,7 @@ const Store = {
           valor: item.valor,
           categoria: item.categoria,
           dia: item.dia,
+          tipo: item.tipo,
         });
         if (error) throw error;
         this._setStatus("sync");

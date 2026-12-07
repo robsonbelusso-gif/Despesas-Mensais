@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seiva Casal — Despesas fixas</title>
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body data-page="fixas">
 <header>
@@ -23,6 +23,7 @@
     <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
     <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
     <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
   </div>
   <span class="sync-badge local" id="sync-badge">Só neste aparelho</span>
   <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button>
@@ -30,7 +31,7 @@
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card">
-    <h2 id="fixas-title">Despesas fixas</h2>
+    <h2 id="fixas-title">Despesas fixas <button class="info-btn" type="button" data-info="Contas que se repetem todo mês. Fixa: você lança com um toque. Recorrente: o app lança sozinho no vencimento." aria-label="O que é isto?">i</button></h2>
     <p class="muted" id="fixas-resumo"></p>
     <div id="fixas-list"></div>
     <form id="fixa-form">
@@ -42,17 +43,23 @@
         <div><label for="f-fixa-categoria">Categoria</label><select id="f-fixa-categoria"></select></div>
         <div><label for="f-fixa-dia">Dia do mês</label><input id="f-fixa-dia" type="number" min="1" max="31" placeholder="10" required></div>
       </div>
+      <div class="row">
+        <div><label for="f-fixa-tipo">Tipo</label><select id="f-fixa-tipo">
+          <option value="fixa">Fixa — eu lanço todo mês</option>
+          <option value="recorrente">Recorrente — lança sozinha no vencimento</option>
+        </select></div>
+      </div>
       <button class="btn" type="submit">Adicionar despesa fixa</button>
     </form>
     <p id="fixas-msg" role="status"></p>
-    <p class="muted">“Lançar agora” cria o gasto do mês com o valor da fixa (como Débito) e marca como paga. Se o gasto já existir no mês com o mesmo valor e descrição, ela já aparece como paga.</p>
+    <p class="muted">Fixa: você toca em “Lançar agora” todo mês. Recorrente: o app lança sozinho no dia do vencimento, quando você abrir o app — e só lança se ainda não existir um gasto igual no mês, para não duplicar. Se o gasto já existir no mês com o mesmo valor e descrição, ela já aparece como paga.</p>
   </section>
 </main>
 <footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
-<script src="config.js?v=10"></script>
-<script src="data.js?v=10"></script>
-<script src="store.js?v=10"></script>
-<script src="auth.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="config.js?v=13"></script>
+<script src="data.js?v=13"></script>
+<script src="store.js?v=13"></script>
+<script src="auth.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
