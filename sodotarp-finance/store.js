@@ -1,18 +1,18 @@
 /* Sodotarp Finance — camada de dados (store.js)
  *
- * Uma única interface para os lançamentos novos, metas e despesas fixas,
- * com dois modos:
+ * Uma única interface para os lançamentos novos, metas, despesas fixas
+ * e cartões, com dois modos:
  *
  *   1. SEM Supabase configurado (padrão): tudo fica no localStorage
  *      deste navegador. Espaço Casal usa a chave SEIVA_CASAL_NOVOS;
  *      espaço Pessoal usa chave própria. A base histórica de 259
  *      lançamentos NÃO passa por aqui: ela continua embutida em data.js.
  *   2. COM Supabase configurado (config.js com URL + anon key): os dados
- *      vivem nas tabelas `lancamentos`, `metas` e `despesas_fixas` do
- *      projeto Supabase, filtrados por workspace_id. O localStorage passa
- *      a ser só um cache/offline. Se a rede falhar ou uma tabela ainda
- *      não existir, o app cai para o modo local e avisa no selo de
- *      sincronização — nada é perdido.
+ *      vivem nas tabelas `lancamentos`, `metas`, `despesas_fixas` e
+ *      `cartoes` do projeto Supabase, filtrados por workspace_id. O
+ *      localStorage passa a ser só um cache/offline. Se a rede falhar ou
+ *      uma tabela ainda não existir, o app cai para o modo local e avisa
+ *      no selo de sincronização — nada é perdido.
  *
  * Espaços (ver auth.js e README.md):
  *   - Pessoal: workspace_id = uid do usuário logado (ou 'local-pessoal'
@@ -30,10 +30,12 @@ const LS_KEY_CASAL = "seiva-casal-novos-v1";
 const LS_KEY_PESSOAL = "seiva-casal-pessoal-v1";
 const LS_KEY_METAS = "seiva-casal-metas-v1"; // { casal: {Categoria: valor}, pessoal: {...} }
 const LS_KEY_FIXAS = "seiva-casal-fixas-v1"; // [{id, espaco, descricao, valor, categoria, dia}]
+const LS_KEY_CARTOES = "seiva-casal-cartoes-v1"; // [{id, espaco, nome, banco, pessoa}]
 const LS_KEY_ESPACO = "seiva-casal-espaco-v1"; // 'casal' | 'pessoal'
 const SUPABASE_TABLE = "lancamentos";
 const SUPABASE_METAS = "metas";
 const SUPABASE_FIXAS = "despesas_fixas";
+const SUPABASE_CARTOES = "cartoes";
 const SUPABASE_CDN =
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
 
@@ -48,6 +50,7 @@ const Store = {
   novos: [],
   metas: {},
   fixas: [],
+  cartoes: [],
   _onStatus: [],
 
   onStatusChange(fn) {
@@ -185,6 +188,24 @@ const Store = {
       localStorage.setItem(LS_KEY_FIXAS, JSON.stringify(arr));
     } catch (e) {
       console.warn("Não foi possível salvar despesas fixas no localStorage", e);
+    }
+  },
+
+  loadLocalCartoes() {
+    try {
+      const raw = localStorage.getItem(LS_KEY_CARTOES);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  },
+
+  saveLocalCartoes(arr) {
+    try {
+      localStorage.setItem(LS_KEY_CARTOES, JSON.stringify(arr));
+    } catch (e) {
+      console.warn("Não foi possível salvar cartões no localStorage", e);
     }
   },
 
@@ -375,6 +396,50 @@ const Store = {
     }
   },
 
+  async _loadCartoesFor(space) {
+    const localAll = this.loadLocalCartoes();
+    const local = localAll.filter((c) => (c.espaco || "casal") === space.tipo);
+    if (!this._authOn() || !space.workspaceId || String(space.workspaceId).startsWith("local-")) {
+      return local;
+    }
+    try {
+      const client = await this._ensureClient();
+      const { data, error } = await client
+        .from(SUPABASE_CARTOES)
+        .select("*")
+        .eq("workspace_id", space.workspaceId)
+        .order("nome", { ascending: true });
+      if (error) throw error;
+      const remote = (data || []).map((r) => ({
+        id: r.id,
+        espaco: space.tipo,
+        nome: r.nome,
+        banco: r.banco,
+        pessoa: r.pessoa,
+        workspace_id: r.workspace_id,
+      }));
+      if (remote.length === 0 && local.length > 0) {
+        const rows = local.map((c) => ({
+          id: c.id,
+          workspace_id: space.workspaceId,
+          user_id: this.uid,
+          nome: c.nome,
+          banco: c.banco,
+          pessoa: c.pessoa,
+        }));
+        const { error: upErr } = await client.from(SUPABASE_CARTOES).insert(rows);
+        if (upErr) throw upErr;
+        return local;
+      }
+      const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
+      this.saveLocalCartoes([...others, ...remote]);
+      return remote;
+    } catch (e) {
+      console.warn("Supabase indisponível para cartões, usando modo local:", e);
+      return local;
+    }
+  },
+
   /* ---------- Inicialização ---------- */
 
   async init() {
@@ -406,6 +471,7 @@ const Store = {
     this.novos = await this._loadNovosFor(this.space);
     this.metas = await this._loadMetasFor(this.space);
     this.fixas = await this._loadFixasFor(this.space);
+    this.cartoes = await this._loadCartoesFor(this.space);
     if (!this._authOn()) this._setStatus("local");
     return this.novos;
   },
@@ -419,7 +485,8 @@ const Store = {
     this.novos = await this._loadNovosFor(next);
     this.metas = await this._loadMetasFor(next);
     this.fixas = await this._loadFixasFor(next);
-    return { novos: this.novos, metas: this.metas, fixas: this.fixas };
+    this.cartoes = await this._loadCartoesFor(next);
+    return { novos: this.novos, metas: this.metas, fixas: this.fixas, cartoes: this.cartoes };
   },
 
   /* ---------- Lançamentos novos ---------- */
@@ -586,6 +653,65 @@ const Store = {
         this._setStatus("sync");
       } catch (e) {
         console.warn("Não foi possível apagar a despesa fixa no Supabase, apagada só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return next;
+  },
+
+  /* ---------- Cartões e contas ---------- */
+
+  async addCartao(cartao) {
+    const item = {
+      id: cartao.id || this.newId(),
+      espaco: this.space.tipo,
+      workspace_id: this.space.workspaceId,
+      nome: String(cartao.nome || "").trim(),
+      banco: String(cartao.banco || "").trim(),
+      pessoa: String(cartao.pessoa || "").trim(),
+    };
+    const next = [...this.cartoes, item];
+    this.cartoes = next;
+    const all = this.loadLocalCartoes().filter((c) => (c.espaco || "casal") !== this.space.tipo);
+    this.saveLocalCartoes([...all, ...next]);
+    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client.from(SUPABASE_CARTOES).insert({
+          id: item.id,
+          workspace_id: this.space.workspaceId,
+          user_id: this.uid,
+          nome: item.nome,
+          banco: item.banco,
+          pessoa: item.pessoa,
+        });
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível sincronizar o cartão, salvo só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return next;
+  },
+
+  async removeCartao(id) {
+    const next = this.cartoes.filter((c) => c.id !== id);
+    this.cartoes = next;
+    const all = this.loadLocalCartoes().filter((c) => (c.espaco || "casal") !== this.space.tipo);
+    this.saveLocalCartoes([...all, ...next]);
+    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client
+          .from(SUPABASE_CARTOES)
+          .delete()
+          .eq("id", id)
+          .eq("workspace_id", this.space.workspaceId);
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível apagar o cartão no Supabase, apagado só aqui:", e);
         this._setStatus("offline");
       }
     }

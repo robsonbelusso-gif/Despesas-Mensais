@@ -135,6 +135,7 @@ const BASE = (BASE_OK ? BASE_TRANSACTIONS : []).map((t) => ({
 let novos = [];
 let metas = {}; // { Categoria: teto mensal } do espaço atual
 let fixas = []; // [{id, descricao, valor, categoria, dia}] do espaço atual
+let cartoes = []; // [{id, nome, banco, pessoa}] do espaço atual
 let spaceTipo = "casal"; // 'casal' | 'pessoal' — espelhado de Store.space
 
 // A base histórica (259 lançamentos, R$ 34.591,34) pertence ao espaço
@@ -354,6 +355,46 @@ async function persistFixaRemove(id) {
   const all = lsGet(LS_FIXAS_FALLBACK, []).filter((f) => (f.espaco || "casal") !== spaceTipo);
   lsSet(LS_FIXAS_FALLBACK, [...all, ...fixas]);
   return fixas;
+}
+
+/* ---------- Cartões (aba Cartões) ---------- */
+const LS_CARTOES_FALLBACK = "seiva-casal-cartoes-v1";
+// Nomes dos cartões cadastrados no espaço atual (ordenados).
+function cartoesDoEspaco() {
+  return [...new Set((cartoes || []).map((c) => (c.nome || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+// Lista ativa do dropdown de cartão: os cadastrados + as opções fixas.
+// Sem cartão cadastrado, mantém a lista antiga (CARTOES) como fallback.
+function cartoesAtivos() {
+  const nomes = cartoesDoEspaco();
+  return nomes.length ? [...nomes, "Pix/Dinheiro", "Não identificado", "Não se aplica"] : CARTOES;
+}
+async function persistCartaoAdd(cartao) {
+  if (HAS_STORE) {
+    cartoes = await Store.addCartao(cartao);
+    return cartoes;
+  }
+  const item = {
+    id: cartao.id || `cartao-${Date.now()}`,
+    espaco: spaceTipo,
+    nome: String(cartao.nome || "").trim(),
+    banco: String(cartao.banco || "").trim(),
+    pessoa: String(cartao.pessoa || "").trim(),
+  };
+  cartoes = [...cartoes, item];
+  const all = lsGet(LS_CARTOES_FALLBACK, []).filter((c) => (c.espaco || "casal") !== spaceTipo);
+  lsSet(LS_CARTOES_FALLBACK, [...all, ...cartoes]);
+  return cartoes;
+}
+async function persistCartaoRemove(id) {
+  if (HAS_STORE) {
+    cartoes = await Store.removeCartao(id);
+    return cartoes;
+  }
+  cartoes = cartoes.filter((c) => c.id !== id);
+  const all = lsGet(LS_CARTOES_FALLBACK, []).filter((c) => (c.espaco || "casal") !== spaceTipo);
+  lsSet(LS_CARTOES_FALLBACK, [...all, ...cartoes]);
+  return cartoes;
 }
 
 /* ---------- Render (só toca nos elementos que existem na página) ---------- */
@@ -753,6 +794,66 @@ function initFixas() {
   });
 }
 
+/* ---------- Cartões e contas ---------- */
+// "De quem é": no Pessoal, só a pessoa logada; no Casal, os membros do espaço.
+async function fillCartaoPessoaOptions() {
+  const sel = el("f-cartao-pessoa");
+  if (!sel) return;
+  const eu = (typeof Auth !== "undefined" && Auth.isEnabled && Auth.isEnabled() && Auth.displayName) ? String(Auth.displayName() || "").trim() : "";
+  if (spaceTipo === "pessoal") {
+    if (eu) fillSelect("f-cartao-pessoa", [eu]);
+    return;
+  }
+  try {
+    const wsId = (typeof Store !== "undefined" && Store.space && Store.space.workspaceId) || null;
+    const nomes = wsId ? await Auth.casalMemberNames(wsId) : [];
+    if (nomes && nomes.length) fillSelect("f-cartao-pessoa", nomes);
+  } catch { /* mantém Robson/Yanca do HTML */ }
+}
+function renderCartoes() {
+  const host = el("cartoes-list");
+  if (!host) return;
+  setText("cartoes-title", "Cartões e contas");
+  if (!cartoes.length) {
+    host.innerHTML = '<p class="muted">Nenhum cartão cadastrado neste espaço. Adicione um abaixo.</p>';
+    setText("cartoes-resumo", "");
+  } else {
+    setText("cartoes-resumo", `${cartoes.length} cartão(ões) cadastrado(s) neste espaço`);
+    host.innerHTML = cartoes.map((c) => `
+      <div class="cartao-row">
+        <span class="cartao-desc">${c.nome} <span class="muted">· ${c.banco} · ${c.pessoa}</span></span>
+        <button class="btn-link" data-del-cartao="${c.id}" type="button">excluir</button>
+      </div>`).join("");
+    host.querySelectorAll("[data-del-cartao]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (confirm("Excluir este cartão?")) {
+          await persistCartaoRemove(btn.dataset.delCartao);
+          render();
+        }
+      });
+    });
+  }
+  safe(fillCartaoPessoaOptions);
+}
+function initCartoes() {
+  const form = el("cartao-form");
+  if (!form) return;
+  safe(fillCartaoPessoaOptions);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nome = el("f-cartao-nome").value.trim();
+    const banco = el("f-cartao-banco").value.trim();
+    const pessoa = el("f-cartao-pessoa").value;
+    if (!nome) { setText("cartoes-msg", "Informe o nome do cartão."); return; }
+    if (!banco) { setText("cartoes-msg", "Informe o banco."); return; }
+    if (!pessoa) { setText("cartoes-msg", "Informe de quem é o cartão."); return; }
+    await persistCartaoAdd({ nome, banco, pessoa });
+    setText("cartoes-msg", `Cartão "${nome}" adicionado.`);
+    form.reset();
+    render();
+  });
+}
+
 /* ---------- Relatório mensal ---------- */
 function initReport() {
   const sel = el("f-mes-rel");
@@ -930,6 +1031,7 @@ function syncStoreData(data) {
   novos = data.novos || [];
   metas = data.metas || {};
   fixas = data.fixas || [];
+  cartoes = data.cartoes || [];
 }
 
 function initSpaceSwitch() {
@@ -948,6 +1050,7 @@ function initSpaceSwitch() {
         state.mes = "todos";
         updateSpaceUI();
         safe(fillPessoaOptions);
+        safe(atualizarSelectsCartao);
         render();
       } catch (e) {
         console.error("Falha ao trocar de espaço:", e);
@@ -1043,6 +1146,37 @@ function mostrarAvisoTrial() {
   main.prepend(div);
   document.getElementById("trial-pagar")?.addEventListener("click", mostrarPaywall);
 }
+/* ---------- Aviso de pagamentos aguardando confirmação (só o dono) ---------- */
+// Selo com o número no botão Admin do menu + banner no topo do <main>.
+// Falha em silêncio se o RPC não responder: sem selo, sem banner, sem quebrar o app.
+async function mostrarAvisoPagamentos() {
+  if (!isOwner()) return;
+  let rows = [];
+  try {
+    const client = await Auth.client();
+    const { data, error } = await client.rpc("admin_listar_assinaturas");
+    if (error) throw error;
+    rows = data || [];
+  } catch (e) {
+    return;
+  }
+  const n = rows.filter((r) => r.pagamento_pendente).length;
+  if (!n) return;
+  const adminBtn = document.querySelector('[data-nav="admin"]');
+  if (adminBtn && !adminBtn.querySelector(".admin-badge")) {
+    const b = document.createElement("span");
+    b.className = "admin-badge";
+    b.textContent = String(n);
+    adminBtn.appendChild(b);
+  }
+  const main = document.querySelector("main");
+  if (!main || document.getElementById("pagamento-banner")) return;
+  const div = document.createElement("div");
+  div.id = "pagamento-banner";
+  div.className = "trial-banner trial-banner-urgente";
+  div.innerHTML = `<b>💰 ${n} pagamento(s) aguardando confirmação</b> — confira no extrato e libere no Admin. <a class="btn btn-small" href="admin.html">Abrir Admin</a>`;
+  main.prepend(div);
+}
 function mostrarPaywall() {
   if (document.getElementById("paywall")) return;
   const c = cfgAssinatura();
@@ -1081,6 +1215,20 @@ function mostrarPaywall() {
       const { error } = await client.rpc("registrar_pagamento", { p_plano: b.dataset.paguei });
       if (error) throw error;
       setText("paywall-msg", "Pagamento registrado! Assim que for confirmado, seu acesso libera por 30 dias.");
+      // Avisa o dono no Telegram (fire-and-forget: nunca atrasa nem
+      // impede a mensagem de sucesso acima).
+      try {
+        const sess = await Auth.getSession();
+        const token = sess && sess.access_token;
+        const url = (typeof window !== "undefined" && window.SEIVA_CONFIG && window.SEIVA_CONFIG.SUPABASE_URL) || "";
+        if (token && url) {
+          fetch(`${url}/functions/v1/telegram-bot`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ action: "notify-payment", access_token: token }),
+          }).catch(() => {});
+        }
+      } catch { /* segue sem avisar */ }
     } catch (e) {
       setText("paywall-msg", "Não foi possível registrar. Tente de novo.");
     }
@@ -1104,14 +1252,15 @@ async function checkAssinatura() {
   }
 }
 /* ---------- Tour inicial ---------- */
-const LS_TOUR = "seiva-casal-tour-v1";
+const LS_TOUR = "seiva-casal-tour-v2";
 const TOUR_STEPS = [
   { titulo: "Bem-vindo ao Sodotarp Finance! 💰", texto: "Aqui você controla as despesas da casa, sozinho ou em casal. Este tour rápido mostra onde fica cada coisa. Leva menos de 1 minuto.", seletor: null },
   { titulo: "Espaços: Pessoal e Casal", texto: "No Pessoal, só os seus gastos, só você vê. No Casal, os gastos dos dois juntos, no mesmo lugar. Troque aqui em cima quando quiser.", seletor: ".space-switch" },
   { titulo: "Lançar gasto", texto: "É por aqui que você registra um gasto: valor, local, forma de pagamento, cartão e categoria. A data já vem preenchida com hoje e o app lembra suas últimas escolhas.", seletor: '[data-nav="lancar"]' },
   { titulo: "Lançar pelo Bot 🤖", texto: "Novidade: dá para lançar gasto pelo Telegram também! Gere o código em Ajuda → Telegram, abra o bot e envie a foto da notinha ou digite como você fala (ex.: 45,90 Bono Mercado ou gastei 30 reais no futebol). Ele lê, você escolhe a categoria, o pagamento (só se ele não ler da nota) e o cartão (se foi no cartão), depois o espaço (Pessoal ou Casal) e o gasto aparece lá.", seletor: '[data-nav="telegram"]' },
+  { titulo: "Cadastre seus cartões 💳", texto: "Em Cartões você cadastra os cartões e contas que usa — só o nome do cartão, o banco e de quem é (sem número e sem senha). O app e o bot passam a oferecer os seus cartões na hora de lançar.", seletor: '[data-nav="cartoes"]' },
   { titulo: "Filtro de período e Fixos x Variáveis", texto: "Escolha ver o mês atual, o anterior, o ano ou um período personalizado. Logo abaixo, o cartão Fixos x Variáveis mostra quanto é gasto fixo (aluguel, internet...) e quanto é variável (mercado, lazer...).", seletor: "#periodo-card" },
-  { titulo: "Metas, Despesas fixas e Relatório", texto: "Em Metas você define um teto por categoria. Em Despesas fixas cadastra aluguel, internet, banho dos cachorros... e em Relatório vê o resumo do mês, por pessoa e por categoria.", seletor: '[data-nav="metas"]' },
+  { titulo: "Metas, Cartões, Despesas fixas e Relatório", texto: "Em Metas você define um teto por categoria. Em Cartões cadastra os cartões e contas que usa. Em Despesas fixas cadastra aluguel, internet, banho dos cachorros... e em Relatório vê o resumo do mês, por pessoa e por categoria.", seletor: '[data-nav="metas"]' },
   { titulo: "Teste grátis e assinatura", texto: "Você tem 30 dias grátis para testar tudo. Depois, a assinatura é de R$ 19,99/mês (Individual) ou R$ 29,90/mês (Casal, vale para os dois), no Pix. Sem cartão cadastrado e sem cobrança automática. Para rever este tour, vá em Ajuda. Bom uso! 🎉", seletor: null },
 ];
 let tourIdx = 0;
@@ -1290,6 +1439,7 @@ function render() {
   safe(renderRecentNovos);
   safe(renderMetas);
   safe(renderFixas);
+  safe(renderCartoes);
   safe(renderReport);
   safe(renderCasalSetup);
   safe(renderSyncBadge);
@@ -1313,7 +1463,7 @@ function initForm() {
   const form = el("gasto-form");
   if (!form) return;
   fillSelect("f-categoria", CATEGORIAS);
-  fillSelect("f-cartao", CARTOES);
+  fillSelect("f-cartao", cartoesAtivos());
   el("f-data").value = todayISO();
   el("f-data").max = todayISO();
   // Botão do Telegram na página de lançar: abre a conversa com o bot.
@@ -1326,7 +1476,7 @@ function initForm() {
   const ultimo = loadUltimoUso();
   if (ultimo.pessoa) { const sel = el("f-pessoa"); if (sel && [...sel.options].some((o) => o.value === ultimo.pessoa)) sel.value = ultimo.pessoa; }
   if (ultimo.pagamento && PAGAMENTOS.includes(ultimo.pagamento)) el("f-pagamento").value = ultimo.pagamento;
-  if (ultimo.cartao && CARTOES.includes(ultimo.cartao)) el("f-cartao").value = ultimo.cartao;
+  if (ultimo.cartao && cartoesAtivos().includes(ultimo.cartao)) el("f-cartao").value = ultimo.cartao;
   if (ultimo.categoria && CATEGORIAS.includes(ultimo.categoria)) el("f-categoria").value = ultimo.categoria;
 
   form.addEventListener("submit", async (e) => {
@@ -1397,6 +1547,25 @@ async function fillPessoaOptions() {
   } catch { /* mantém Robson/Yanca do HTML */ }
 }
 
+// Repõe os dropdowns de cartão com os cartões do espaço atual (ao trocar
+// de espaço), preservando a escolha se ela ainda existir na lista.
+function atualizarSelectsCartao() {
+  const lista = cartoesAtivos();
+  const sel = el("f-cartao");
+  if (sel) {
+    const atual = sel.value;
+    fillSelect("f-cartao", lista);
+    if (lista.includes(atual)) sel.value = atual;
+  }
+  const selF = el("f-cartao-f");
+  if (selF) {
+    const atualF = selF.value;
+    const listaF = ["todos", ...lista];
+    fillSelect("f-cartao-f", listaF);
+    if (listaF.includes(atualF)) selF.value = atualF;
+  }
+}
+
 /* ---------- Exportação CSV ---------- */
 function toCSVRow(t) {
   // Mesmo formato dos arquivos limpos: data;hora;pessoa;origem;pagamento;local;valor;cartao;categoria
@@ -1422,7 +1591,7 @@ function initFilters() {
   el("f-categoria-f").querySelector("option").textContent = "Todas as categorias";
   fillSelect("f-pagamento-f", ["todos", ...PAGAMENTOS]);
   el("f-pagamento-f").querySelector("option").textContent = "Todos os pagamentos";
-  fillSelect("f-cartao-f", ["todos", ...CARTOES]);
+  fillSelect("f-cartao-f", ["todos", ...cartoesAtivos()]);
   el("f-cartao-f").querySelector("option").textContent = "Todos os cartões";
   const bind = (id, key) => el(id).addEventListener("change", () => { state[key] = el(id).value; render(); });
   bind("f-mes", "mes"); bind("f-pessoa", "pessoa"); bind("f-categoria-f", "categoria");
@@ -1505,6 +1674,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       spaceTipo = Store.space ? Store.space.tipo : "casal";
       metas = Store.metas || {};
       fixas = Store.fixas || [];
+      cartoes = Store.cartoes || [];
       if (HAS_AUTH) safe(() => Auth.updateLogoutButton());
     } catch (e) {
       console.warn("Falha ao carregar dados do Store, usando base local:", e);
@@ -1512,6 +1682,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         novos = Store.loadLocal();
         metas = {};
         fixas = [];
+        cartoes = [];
       } catch (e2) {
         console.warn("Falha no fallback local:", e2);
         novos = [];
@@ -1538,6 +1709,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // 4. Inicializa cada parte com proteção individual e renderiza sempre.
   safe(initNav);
+  safe(mostrarAvisoPagamentos);
   safe(initInfo);
   safe(initPeriodo);
   safe(initSpaceSwitch);
@@ -1545,6 +1717,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initForm);
   safe(initMetas);
   safe(initFixas);
+  safe(initCartoes);
   safe(initReport);
   safe(initCasalSetup);
   safe(renderAdmin);

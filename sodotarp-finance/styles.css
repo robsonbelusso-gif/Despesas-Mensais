@@ -222,6 +222,12 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 .fixa-row:last-child { border-bottom: 0; }
 .fixa-row .fixa-desc { font-weight: 600; flex: 1; min-width: 140px; }
 .fixa-row .fixa-valor { font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Cartões cadastrados (aba Cartões): mesmo padrão das despesas fixas. */
+.cartao-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cartao-row:last-child { border-bottom: 0; }
+.cartao-row .cartao-desc { font-weight: 600; flex: 1; min-width: 140px; }
+/* Selo vermelho com o número de pagamentos aguardando confirmação, no botão Admin. */
+.admin-badge { background: var(--danger); color: #fff; border-radius: 999px; padding: 1px 7px; font-size: .75rem; font-weight: 800; margin-left: 6px; }
 .badge-paga { background: var(--accent); color: var(--green-dark); }
 .badge-pendente { background: #fdf3e3; color: #8a5a00; }
 .btn-mini { padding: 8px 12px; min-height: 40px; }
