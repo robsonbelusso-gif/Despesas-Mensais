@@ -1152,6 +1152,25 @@ function tourMostrar(i) {
 function tourIniciar() { tourMostrar(0); }
 function initTour() {
   document.getElementById("btn-ver-tour")?.addEventListener("click", tourIniciar);
+  // Vincular Telegram: gera o código de 6 dígitos (vale 15 min).
+  document.getElementById("btn-gerar-codigo-tg")?.addEventListener("click", async () => {
+    const msg = document.getElementById("tg-msg");
+    const link = document.getElementById("tg-link");
+    try {
+      const client = await Auth.client();
+      const { data, error } = await client.rpc("gerar_codigo_telegram");
+      if (error) throw error;
+      const bot = (typeof window !== "undefined" && window.SEIVA_CONFIG && window.SEIVA_CONFIG.TELEGRAM_BOT) || "";
+      if (msg) msg.textContent = `Seu código é ${data} (vale 15 minutos).`;
+      if (link) {
+        link.innerHTML = bot
+          ? `Abra o bot e envie o código: <a href="https://t.me/${bot}?start=${data}" target="_blank" rel="noopener">t.me/${bot}?start=${data}</a>`
+          : `O bot ainda está sendo configurado — guarde este código e abra o link do bot quando ele estiver pronto.`;
+      }
+    } catch (e) {
+      if (msg) msg.textContent = "Não foi possível gerar o código. Tente de novo.";
+    }
+  });
   // Primeira vez no Dashboard: mostra o tour sozinho.
   const page = document.body.dataset.page || "dashboard";
   if (page !== "dashboard") return;
