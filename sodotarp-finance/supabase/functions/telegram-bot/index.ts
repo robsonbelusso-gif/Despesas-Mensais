@@ -1,0 +1,196 @@
+// Sodotarp Finance — Bot do Telegram (v1, teste)
+// Recebe a foto da notinha, lê com OCR, pede a categoria e lança no Pessoal.
+// Secrets (Edge Function → Settings): TELEGRAM_BOT_TOKEN, SUPABASE_URL,
+// SUPABASE_SERVICE_ROLE_KEY, OCR_API_KEY (opcional; padrão "helloworld" p/ teste),
+// TELEGRAM_SECRET (opcional; mesmo valor do secret_token do setWebhook).
+import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+
+const TG = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
+const SB_URL = Deno.env.get("SUPABASE_URL")!;
+const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const OCR_KEY = Deno.env.get("OCR_API_KEY") || "helloworld";
+const TG_SECRET = Deno.env.get("TELEGRAM_SECRET") || "";
+const CATEGORIAS = ["Mercado", "Restaurante/Delivery", "Farmácia", "Combustível", "Outros"];
+
+async function tg(method: string, body: Record<string, unknown>) {
+  const r = await fetch(`https://api.telegram.org/bot${TG}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return await r.json().catch(() => ({}));
+}
+const send = (chat_id: number, text: string, reply_markup?: unknown) =>
+  tg("sendMessage", { chat_id, text, parse_mode: "HTML", ...(reply_markup ? { reply_markup } : {}) });
+
+async function sb(path: string, method = "GET", body?: unknown) {
+  const r = await fetch(`${SB_URL}/rest/v1/${path}`, {
+    method,
+    headers: {
+      apikey: SB_KEY,
+      Authorization: `Bearer ${SB_KEY}`,
+      "content-type": "application/json",
+      Prefer: "return=representation",
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const t = await r.text();
+  return { ok: r.ok, status: r.status, data: t ? JSON.parse(t) : null };
+}
+
+function brToNum(s: string): number {
+  return parseFloat(s.replace(/\./g, "").replace(",", "."));
+}
+function extrair(texto: string) {
+  const linhas = texto.split("\n").map((l) => l.trim()).filter(Boolean);
+  // Data: primeira DD/MM/AAAA encontrada.
+  const dataM = texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  const data = dataM ? `${dataM[3]}-${dataM[2]}-${dataM[1]}` : new Date().toISOString().slice(0, 10);
+  // Valor: o número após TOTAL, senão o maior valor R$ do texto.
+  const valores = [...texto.matchAll(/(\d{1,3}(?:\.\d{3})*,\d{2})/g)].map((m) => brToNum(m[1]));
+  let valor = 0;
+  const totalM = texto.match(/TOTAL[^0-9]{0,20}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+  if (totalM) valor = brToNum(totalM[1]);
+  else if (valores.length) valor = Math.max(...valores);
+  // Loja: primeira linha com letras que não seja CNPJ/endereço.
+  const loja = linhas.find((l) => /[A-Za-zÀ-ú]{3,}/.test(l) && !/cnpj|cpf|inscri|endere|telefone/i.test(l)) || "Compra";
+  return { valor, data, loja: loja.slice(0, 60) };
+}
+
+async function ocrFoto(bytes: Uint8Array): Promise<string> {
+  const form = new FormData();
+  form.append("apikey", OCR_KEY);
+  form.append("language", "por");
+  form.append("scale", "true");
+  form.append("file", new Blob([bytes], { type: "image/jpeg" }), "nota.jpg");
+  const r = await fetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
+  const j = await r.json().catch(() => ({}));
+  return j?.ParsedResults?.[0]?.ParsedText || "";
+}
+
+async function nomeUsuario(userId: string): Promise<string> {
+  const r = await fetch(`${SB_URL}/auth/v1/admin/users/${userId}`, {
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
+  });
+  const j = await r.json().catch(() => ({}));
+  return j?.user_metadata?.nome || j?.email?.split("@")[0] || "Você";
+}
+
+serve(async (req) => {
+  if (req.method !== "POST") return new Response("ok");
+  if (TG_SECRET) {
+    const sig = req.headers.get("x-telegram-bot-api-secret-token") || "";
+    if (sig !== TG_SECRET) return new Response("unauthorized", { status: 401 });
+  }
+  const update = await req.json().catch(() => ({}));
+  try {
+    // ---- /start CODIGO: vincular conta ----
+    const msg = update.message;
+    if (msg?.text?.startsWith("/start")) {
+      const codigo = (msg.text.split(" ")[1] || "").trim();
+      const chatId = msg.chat.id;
+      if (!codigo) {
+        await send(chatId, "Olá! Para vincular sua conta, gere o código no app: <b>Ajuda → Telegram → Gerar código</b> e abra o link que o app mostrar. Depois me envie a foto da notinha que eu lanço o gasto pra você. 🧾");
+      } else {
+        const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
+        const row = q.data?.[0];
+        if (!row || new Date(row.codigo_expira) < new Date()) {
+          await send(chatId, "Esse código não vale mais (expira em 15 minutos). Gere um novo no app e tente de novo.");
+        } else {
+          await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
+          await send(chatId, "✅ Conta vinculada! Agora é só me enviar a foto da notinha fiscal que eu leio e lanço o gasto no seu espaço Pessoal. Você confirma a categoria antes de salvar.");
+        }
+      }
+      return new Response("ok");
+    }
+    if (msg?.text === "/ajuda" || msg?.text === "/help") {
+      await send(msg.chat.id, "Envie a foto da notinha fiscal e eu leio o valor, a loja e a data. Você escolhe a categoria e eu lanço no seu Sodotarp Finance. 🧾");
+      return new Response("ok");
+    }
+    // ---- Foto da notinha ----
+    if (msg?.photo?.length) {
+      const chatId = msg.chat.id;
+      const link = await sb(`telegram_links?chat_id=eq.${chatId}&select=user_id`);
+      const userId = link.data?.[0]?.user_id;
+      if (!userId) {
+        await send(chatId, "Sua conta ainda não está vinculada. Gere o código no app (Ajuda → Telegram) e abra o link que o app mostrar.");
+        return new Response("ok");
+      }
+      const maior = msg.photo[msg.photo.length - 1];
+      const file = await tg("getFile", { file_id: maior.file_id });
+      const path = file?.result?.file_path;
+      if (!path) { await send(chatId, "Não consegui baixar a foto. Tente de novo."); return new Response("ok"); }
+      const img = await fetch(`https://api.telegram.org/file/bot${TG}/${path}`);
+      const bytes = new Uint8Array(await img.arrayBuffer());
+      await send(chatId, "Lendo a notinha… 🔍");
+      const texto = await ocrFoto(bytes);
+      if (!texto.trim()) {
+        await send(chatId, "Não consegui ler nada nessa foto. Tente uma foto mais nítida, com a notinha bem iluminada e reta.");
+        return new Response("ok");
+      }
+      const dados = extrair(texto);
+      if (!dados.valor) {
+        await send(chatId, "Li a foto, mas não achei o valor total. Tente uma foto mais nítida do total da nota.");
+        return new Response("ok");
+      }
+      const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados }]);
+      const pendId = pend.data?.[0]?.id;
+      const teclado = {
+        inline_keyboard: [
+          ...[0, 1, 2, 3, 4].map((i) => [{ text: CATEGORIAS[i], callback_data: `cat:${pendId}:${CATEGORIAS[i]}` }]).reduce((acc: unknown[][], row: unknown[], i: number) => {
+            if (i % 2 === 0) acc.push(row); else acc[acc.length - 1].push(row[0]);
+            return acc;
+          }, []),
+          [{ text: "❌ Cancelar", callback_data: `cancel:${pendId}` }],
+        ],
+      };
+      const valorFmt = dados.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      const dataFmt = dados.data.split("-").reverse().join("/");
+      await send(chatId, `Achei isto na nota:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}\n\nEscolha a categoria para lançar:`, teclado);
+      return new Response("ok");
+    }
+    // ---- Botão de categoria / cancelar ----
+    const cb = update.callback_query;
+    if (cb?.data) {
+      const [acao, pendId, categoria] = cb.data.split(":");
+      const pend = await sb(`telegram_pendentes?id=eq.${pendId}&select=*`);
+      const row = pend.data?.[0];
+      if (!row) { await tg("answerCallbackQuery", { callback_query_id: cb.id, text: "Expirou. Envie a foto de novo." }); return new Response("ok"); }
+      if (acao === "cancel") {
+        await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Cancelado — nada foi lançado." });
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
+      const d = row.dados;
+      const nome = await nomeUsuario(row.user_id);
+      const ins = await sb("lancamentos", "POST", [{
+        id: crypto.randomUUID(),
+        workspace_id: row.user_id,
+        user_id: row.user_id,
+        data: d.data,
+        hora: "",
+        pessoa: nome,
+        origem: "Telegram",
+        pagamento: "Cartão",
+        local: d.loja,
+        valor: d.valor,
+        cartao: "Não identificado",
+        categoria,
+        kind: "expense",
+      }]);
+      await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+      if (!ins.ok) {
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui salvar. Tente de novo ou lance pelo app." });
+      } else {
+        const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado no seu Pessoal: <b>${d.loja}</b> — ${valorFmt} (${categoria}). Você pode mudar a categoria ou o pagamento no app.` });
+      }
+      await tg("answerCallbackQuery", { callback_query_id: cb.id });
+      return new Response("ok");
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  return new Response("ok");
+});
