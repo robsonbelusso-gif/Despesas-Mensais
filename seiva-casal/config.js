@@ -42,7 +42,7 @@ window.SEIVA_CONFIG = {
   TRIAL_DIAS: 30,
   // Chave Pix do Robson, para gerar o QR/copia e cola na tela de pagamento.
   // Preencher com a chave (CPF, e-mail, telefone ou aleatória) e a cidade.
-  PIX_CHAVE: "",
+  PIX_CHAVE: "66063219000148",
   PIX_NOME: "Robson Belusso",
   PIX_CIDADE: "Maravilha",
 };
