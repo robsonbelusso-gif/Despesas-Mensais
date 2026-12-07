@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sodotarp Finance — Lançar gasto</title>
+  <meta property="og:title" content="Sodotarp Finance — Lançar gasto">
+  <meta property="og:description" content="Registre um gasto em segundos.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancar.html">
+<link rel="stylesheet" href="styles.css?v=30">
+</head>
+<body data-page="lancar">
+<header>
+  <h1>💰 Sodotarp Finance</h1>
+  <p id="app-subtitle">Robson &amp; Yanca — workspace Casal</p>
+</header>
+<nav class="topnav">
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
+    <button type="button" data-espaco="casal" class="active">💑 Casal</button>
+  </div>
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
+  </div>
+  <span class="sync-badge local" id="sync-badge">Só neste aparelho</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button>
+</nav>
+<main>
+  <p class="error-banner" id="error-banner" role="alert" hidden></p>
+  <section class="card">
+    <h2>➕ Lançar gasto</h2>
+    <form id="gasto-form">
+      <div class="row">
+        <div><label for="f-pessoa">Quem gastou</label>
+          <select id="f-pessoa"><option>Robson</option><option>Yanca</option></select></div>
+        <div><label for="f-valor">Valor (R$) — ex.: 45,90</label>
+          <input id="f-valor" inputmode="decimal" placeholder="45,90" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-local">Local / descrição</label>
+          <input id="f-local" placeholder="Ex.: Mercado, Padaria, Uber" required></div>
+        <div><label for="f-data">Data do gasto</label>
+          <input id="f-data" type="date" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-pagamento">Forma de pagamento</label>
+          <select id="f-pagamento"><option>Pix</option><option>Débito</option><option>Crédito</option><option>Cartão</option><option>Dinheiro</option></select></div>
+        <div><label for="f-cartao">Cartão / conta</label>
+          <select id="f-cartao"></select></div>
+      </div>
+      <div class="row">
+        <div><label for="f-categoria">Categoria</label>
+          <select id="f-categoria"></select></div>
+        <div></div>
+      </div>
+      <label class="check"><input type="checkbox" id="f-interna">
+        <span>É transferência interna entre contas nossas (não é despesa — não entra no total)</span></label>
+      <button class="btn" type="submit">Lançar gasto</button>
+      <p id="form-msg" role="status"></p>
+    </form>
+    <p class="muted">Data de hoje e quem gastou já vêm preenchidos; pagamento, cartão e categoria lembram o último uso. O gasto aparece na hora no Dashboard e na lista de Lançamentos, no espaço selecionado acima (Pessoal ou Casal).</p>
+  </section>
+
+  <section class="card">
+    <h2>Últimos lançamentos neste app</h2>
+    <div id="recent-list"></div>
+  </section>
+</main>
+<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<script src="config.js?v=30"></script>
+<script src="data.js?v=30"></script>
+<script src="store.js?v=30"></script>
+<script src="auth.js?v=30"></script>
+<script src="app.js?v=30"></script>
+</body>
+</html>
