@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seiva Casal — Dashboard</title>
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body data-page="dashboard">
 <header>
@@ -46,6 +46,21 @@
     <p id="casal-setup-msg" role="status"></p>
   </section>
 
+  <section class="card" id="periodo-card">
+    <h2>Período</h2>
+    <div class="periodo-btns" role="group" aria-label="Período">
+      <button type="button" data-periodo="mes-atual" class="active">Mês atual</button>
+      <button type="button" data-periodo="mes-anterior">Mês anterior</button>
+      <button type="button" data-periodo="ano-atual">Ano atual</button>
+      <button type="button" data-periodo="personalizado">Personalizado</button>
+    </div>
+    <div class="row" id="periodo-custom" hidden>
+      <div><label for="f-periodo-inicio">De</label><input id="f-periodo-inicio" type="date"></div>
+      <div><label for="f-periodo-fim">Até</label><input id="f-periodo-fim" type="date"></div>
+    </div>
+    <p class="muted" id="periodo-resumo"></p>
+  </section>
+
   <section class="kpis">
     <div class="kpi"><div class="label">Total gasto</div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
     <div class="kpi"><div class="label">Robson</div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
@@ -72,10 +87,10 @@
 
 </main>
 <footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
-<script src="config.js?v=10"></script>
-<script src="data.js?v=10"></script>
-<script src="store.js?v=10"></script>
-<script src="auth.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="data.js?v=11"></script>
+<script src="store.js?v=11"></script>
+<script src="auth.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
