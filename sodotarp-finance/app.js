@@ -1152,21 +1152,18 @@ function tourMostrar(i) {
 function tourIniciar() { tourMostrar(0); }
 function initTour() {
   document.getElementById("btn-ver-tour")?.addEventListener("click", tourIniciar);
-  // Vincular Telegram: gera o código de 6 dígitos (vale 15 min).
+  // Vincular Telegram: gera o código de 6 dígitos (vale 15 min) e mostra o
+  // botão que abre a conversa com o bot já com o código.
   document.getElementById("btn-gerar-codigo-tg")?.addEventListener("click", async () => {
     const msg = document.getElementById("tg-msg");
-    const link = document.getElementById("tg-link");
+    const abrir = document.getElementById("btn-abrir-tg");
     try {
       const client = await Auth.client();
       const { data, error } = await client.rpc("gerar_codigo_telegram");
       if (error) throw error;
       const bot = (typeof window !== "undefined" && window.SEIVA_CONFIG && window.SEIVA_CONFIG.TELEGRAM_BOT) || "";
-      if (msg) msg.textContent = `Seu código é ${data} (vale 15 minutos).`;
-      if (link) {
-        link.innerHTML = bot
-          ? `Abra o bot e envie o código: <a href="https://t.me/${bot}?start=${data}" target="_blank" rel="noopener">t.me/${bot}?start=${data}</a>`
-          : `O bot ainda está sendo configurado — guarde este código e abra o link do bot quando ele estiver pronto.`;
-      }
+      if (msg) msg.textContent = `Seu código é ${data} (vale 15 minutos). Toque no botão para abrir o bot — o código já vai junto.`;
+      if (abrir && bot) { abrir.href = `https://t.me/${bot}?start=${data}`; abrir.hidden = false; }
     } catch (e) {
       if (msg) msg.textContent = "Não foi possível gerar o código. Tente de novo.";
     }
@@ -1291,6 +1288,10 @@ function initForm() {
   fillSelect("f-cartao", CARTOES);
   el("f-data").value = todayISO();
   el("f-data").max = todayISO();
+  // Botão do Telegram na página de lançar: abre a conversa com o bot.
+  const btnTg = el("btn-tg-lancar");
+  const bot = (typeof window !== "undefined" && window.SEIVA_CONFIG && window.SEIVA_CONFIG.TELEGRAM_BOT) || "";
+  if (btnTg && bot) btnTg.href = `https://t.me/${bot}`;
   // "Quem gastou": no Pessoal, só a pessoa logada; no Casal, os membros do espaço.
   fillPessoaOptions();
   // Memória do último uso: pré-preenche quem gastou, pagamento, cartão e categoria.
