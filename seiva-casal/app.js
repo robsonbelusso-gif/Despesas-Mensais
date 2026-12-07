@@ -1060,6 +1060,26 @@ async function checkAssinatura() {
   }
 }
 /* ---------- Admin (só o dono; sem nenhum dado financeiro) ---------- */
+function initConta() {
+  const btn = el("btn-cancelar-conta");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    if (!confirm("Cancelar o teste e excluir sua conta? Seus lançamentos e espaços só seus serão apagados.")) return;
+    if (!confirm("Tem certeza? Isso não pode ser desfeito.")) return;
+    try {
+      const client = await Auth.client();
+      const { error } = await client.rpc("cancelar_conta");
+      if (error) throw error;
+      try {
+        Object.keys(localStorage).filter((k) => k.startsWith("seiva-casal-")).forEach((k) => localStorage.removeItem(k));
+      } catch { /* segue */ }
+      await Auth.signOut();
+      window.location.href = "login.html";
+    } catch (e) {
+      setText("conta-msg", "Não foi possível cancelar agora. Tente de novo.");
+    }
+  });
+}
 function renderAdmin() {
   const host = el("admin-list");
   if (!host) return;
@@ -1363,6 +1383,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initReport);
   safe(initCasalSetup);
   safe(renderAdmin);
+  safe(initConta);
   try {
     render();
   } catch (e) {
