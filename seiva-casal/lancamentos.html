@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seiva Casal — Lançamentos</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="lancamentos">
+<header>
+  <h1>🌱 Seiva Casal</h1>
+  <p>Robson &amp; Yanca — workspace Casal · versão simples (sem login)</p>
+</header>
+<nav class="topnav">
+  <a href="index.html" data-nav="dashboard">🏠 Dashboard</a>
+  <a href="lancamentos.html" data-nav="lancamentos">📋 Lançamentos</a>
+  <a href="lancar.html" data-nav="lancar">➕ Lançar gasto</a>
+  <span class="sync-badge local" id="sync-badge">Só neste aparelho</span>
+</nav>
+<main>
+  <section class="card">
+    <h2>Lançamentos</h2>
+    <div class="filters">
+      <select id="f-mes"></select>
+      <select id="f-pessoa"><option value="todos">Robson e Yanca</option><option value="Robson">Robson</option><option value="Yanca">Yanca</option></select>
+      <select id="f-categoria-f"></select>
+      <select id="f-pagamento-f"></select>
+      <select id="f-cartao-f"></select>
+      <input id="f-busca" type="search" placeholder="Buscar por local…">
+    </div>
+    <p class="muted" id="list-count"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Data</th><th>Local</th><th>Quem</th><th>Categoria</th><th>Pagto.</th><th>Cartão</th><th class="num">Valor</th><th></th></tr></thead>
+        <tbody id="tx-body"></tbody>
+      </table>
+    </div>
+    <div class="actions">
+      <button class="btn-ghost" id="btn-export-novos" type="button">Exportar lançamentos novos (CSV)</button>
+      <button class="btn-ghost" id="btn-export-todos" type="button">Exportar tudo (CSV)</button>
+      <button class="btn-ghost" id="btn-limpar-novos" type="button">Apagar lançamentos novos</button>
+    </div>
+    <p class="muted">Os lançamentos novos ficam salvos no Supabase quando a sincronização está ativa (ver SUPABASE_SETUP.md); sem ela, ficam só neste navegador (localStorage). A base histórica de 259 lançamentos não pode ser editada nem apagada por aqui. Exporte o CSV dos novos lançamentos para juntar com os arquivos limpos no fim do mês.</p>
+  </section>
+</main>
+<footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

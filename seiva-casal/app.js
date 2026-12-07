@@ -1,4 +1,4 @@
-/* Seiva Casal — Robson & Yanca (versão simples, estática)
+/* Seiva Casal — Robson & Yanca (versão com páginas separadas + sincronização)
  *
  * Regras de finanças ADAPTADAS do Seiva Finance Agent (branch develop,
  * robsonbelusso-gif/seiva-finance-agent), lidas via GitHub, sem copiar
@@ -19,16 +19,22 @@
  *    formulário de lançamento (tipo, descrição, valor, conta/cartão,
  *    categoria, data de transação e de competência).
  *
- * Diferenças para o Seiva original: sem login, sem Supabase, sem agente,
- * sem Open Finance/WhatsApp. A base histórica (259 lançamentos) é
- * imutável e vem de data.js; os lançamentos novos ficam no localStorage
- * do navegador (chave SEIVA_CASAL_NOVOS) até haver um backend.
+ * Páginas (cada uma chama só o que precisa, pelo data-page do <body>):
+ *   index.html       → Dashboard (indicadores + visuais)
+ *   lancamentos.html → Lista detalhada com filtros + exportação CSV
+ *   lancar.html      → Formulário rápido de lançamento
+ *
+ * Persistência: os lançamentos novos passam pela camada Store (store.js).
+ * Sem Supabase configurado (config.js vazio), ficam no localStorage
+ * deste navegador. Com Supabase configurado, ficam na tabela
+ * `lancamentos` do projeto e sincronizam entre os dois celulares.
+ * A base histórica (259 lançamentos) é imutável e vem de data.js.
  */
 
-const LS_KEY = "seiva-casal-novos-v1";
 const CATEGORIAS = ["Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros"];
 const CARTOES = ["Pix/Dinheiro","Sicoob Conjunta","Sicoob Robson","Sicoob Mastercard Gold Plus","Sicoobcard Mastercard Classico","Merc. Pago Robson","Sicredi Yanca","Sicredi Mastercard Gold","Cartão C6 Standard Mastercard","Não identificado","Não se aplica"];
 const PAGAMENTOS = ["Pix","Débito","Crédito","Cartão","Dinheiro"];
+const LS_ULTIMO_USO = "seiva-casal-ultimo-uso-v1";
 
 /* ---------- Regras de finanças (adaptadas do Seiva) ---------- */
 
@@ -89,16 +95,7 @@ const BASE = BASE_TRANSACTIONS.map((t) => ({
   kind: "expense", base: true,
 }));
 
-function loadNovos() {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr : [];
-  } catch { return []; }
-}
-function saveNovos(arr) { localStorage.setItem(LS_KEY, JSON.stringify(arr)); }
-
-let novos = loadNovos();
+let novos = [];
 function allTx() { return [...BASE, ...novos]; }
 function expenseTx(list) { return list.filter((t) => affectsExpenseTotal(t.kind)); }
 
@@ -140,40 +137,50 @@ function sumBy(list, keyFn) {
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
 
-/* ---------- Render ---------- */
+/* ---------- Render (só toca nos elementos que existem na página) ---------- */
 function el(id) { return document.getElementById(id); }
+function setText(id, txt) { const n = el(id); if (n) n.textContent = txt; }
 
-function render() {
+function renderSyncBadge() {
+  const badge = el("sync-badge");
+  if (!badge) return;
+  const labels = {
+    local: "Só neste aparelho",
+    sync: "Sincronizado ✓",
+    offline: "Sem conexão — salvo só aqui",
+  };
+  badge.textContent = labels[Store.status] || Store.status;
+  badge.classList.toggle("offline", Store.status === "offline");
+  badge.classList.toggle("local", Store.status === "local");
+}
+
+function renderKpis() {
+  if (!el("kpi-total")) return;
   const all = expenseTx(allTx());
   const total = all.reduce((s, t) => s + t.valor, 0);
   const byPerson = sumBy(all, (t) => t.pessoa);
   const robson = byPerson.find(([p]) => p === "Robson")?.[1] || 0;
   const yanca = byPerson.find(([p]) => p === "Yanca")?.[1] || 0;
 
-  el("kpi-total").textContent = brl(total);
-  el("kpi-count").textContent = `${all.length} lançamentos`;
-  el("kpi-robson").textContent = brl(robson);
-  el("kpi-robson-sub").textContent = total ? `${((robson / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—";
-  el("kpi-yanca").textContent = brl(yanca);
-  el("kpi-yanca-sub").textContent = total ? `${((yanca / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—";
-  el("kpi-ticket").textContent = brl(all.length ? total / all.length : 0);
-  el("kpi-ticket-sub").textContent = "ticket médio por lançamento";
-  el("kpi-novos").textContent = String(novos.length);
-  el("kpi-novos-sub").textContent = novos.length ? `${brl(novos.reduce((s, t) => s + t.valor, 0))} lançados neste app` : "nenhum lançamento novo ainda";
-  el("base-note").textContent = `Base histórica: 259 lançamentos · R$ 34.591,34 (12/09 a 06/12/2026)${novos.length ? ` + ${novos.length} novo(s) neste app` : ""}.`;
-
-  renderMonthly(all);
-  renderBars("cat-chart", sumBy(all, (t) => t.categoria), total);
-  renderBars("pay-chart", sumBy(all, (t) => t.pagamento), total);
-  renderBars("card-chart", sumBy(all, (t) => t.cartao), total);
-  renderDaily(all);
-  renderList();
+  setText("kpi-total", brl(total));
+  setText("kpi-count", `${all.length} lançamentos`);
+  setText("kpi-robson", brl(robson));
+  setText("kpi-robson-sub", total ? `${((robson / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
+  setText("kpi-yanca", brl(yanca));
+  setText("kpi-yanca-sub", total ? `${((yanca / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
+  setText("kpi-ticket", brl(all.length ? total / all.length : 0));
+  setText("kpi-ticket-sub", "ticket médio por lançamento");
+  setText("kpi-novos", String(novos.length));
+  setText("kpi-novos-sub", novos.length ? `${brl(novos.reduce((s, t) => s + t.valor, 0))} lançados neste app` : "nenhum lançamento novo ainda");
+  setText("base-note", `Base histórica: 259 lançamentos · R$ 34.591,34 (12/09 a 06/12/2026)${novos.length ? ` + ${novos.length} novo(s) neste app` : ""}.`);
 }
 
 function renderMonthly(all) {
+  const host = el("monthly-chart");
+  if (!host) return;
   const byMonth = sumBy(all, (t) => monthOfDate(t.data)).sort((a, b) => a[0].localeCompare(b[0]));
   const max = Math.max(...byMonth.map(([, v]) => v), 1);
-  el("monthly-chart").innerHTML = byMonth.map(([m, v]) => `
+  host.innerHTML = byMonth.map(([m, v]) => `
     <div class="vbar" title="${monthName(m)}: ${brl(v)}">
       <div class="vbar-value">${brl(v)}</div>
       <div class="vbar-track"><div class="vbar-fill" style="height:${Math.max(4, (v / max) * 100)}%"></div></div>
@@ -182,8 +189,10 @@ function renderMonthly(all) {
 }
 
 function renderBars(id, entries, total) {
+  const host = el(id);
+  if (!host) return;
   const max = Math.max(...entries.map(([, v]) => v), 1);
-  el(id).innerHTML = entries.map(([k, v]) => `
+  host.innerHTML = entries.map(([k, v]) => `
     <div class="hbar-row">
       <span class="hbar-label">${k}</span>
       <div class="hbar-track"><div class="hbar-fill" style="width:${(v / max) * 100}%"></div></div>
@@ -192,14 +201,16 @@ function renderBars(id, entries, total) {
 }
 
 function renderDaily(all) {
+  const host = el("daily-chart");
+  if (!host) return;
   // Evolução diária do mês selecionado (ou do mês mais recente com dados)
   const months = [...new Set(all.map((t) => monthOfDate(t.data)))].sort();
   const mes = state.mes !== "todos" ? state.mes : months[months.length - 1];
   const list = all.filter((t) => monthOfDate(t.data) === mes);
   const days = [...new Set(list.map((t) => t.data))].sort();
-  el("daily-title").textContent = `Evolução diária — ${monthName(mes)}`;
+  setText("daily-title", `Evolução diária — ${monthName(mes)}`);
   const max = Math.max(...days.map((d) => list.filter((t) => t.data === d).reduce((s, t) => s + t.valor, 0)), 1);
-  el("daily-chart").innerHTML = days.map((d) => {
+  host.innerHTML = days.map((d) => {
     const dayTx = list.filter((t) => t.data === d);
     const r = dayTx.filter((t) => t.pessoa === "Robson").reduce((s, t) => s + t.valor, 0);
     const y = dayTx.filter((t) => t.pessoa === "Yanca").reduce((s, t) => s + t.valor, 0);
@@ -213,11 +224,12 @@ function renderDaily(all) {
 }
 
 function renderList() {
+  const body = el("tx-body");
+  if (!body) return;
   const list = filteredTx().slice().sort((a, b) => (b.data + (b.hora || "")).localeCompare(a.data + (a.hora || "")));
-  el("list-count").textContent = `${list.length} lançamentos · ${brl(list.reduce((s, t) => s + t.valor, 0))}`;
-  el("tx-body").innerHTML = list.map((t) => {
-    const idx = novos.indexOf(t);
-    return `<tr>
+  setText("list-count", `${list.length} lançamentos · ${brl(list.reduce((s, t) => s + t.valor, 0))}`);
+  body.innerHTML = list.map((t) => `
+    <tr>
       <td>${formatISODate(t.data)}${t.hora ? `<br><span class="muted">${t.hora}</span>` : ""}</td>
       <td>${t.local}${t.base ? "" : ' <span class="badge">novo</span>'}</td>
       <td>${t.pessoa}</td>
@@ -225,40 +237,86 @@ function renderList() {
       <td>${t.pagamento}</td>
       <td>${t.cartao}</td>
       <td class="num">${brl(t.valor)}</td>
-      <td>${idx >= 0 ? `<button class="btn-link" data-del="${idx}" title="Excluir este lançamento novo">excluir</button>` : ""}</td>
-    </tr>`;
-  }).join("") || `<tr><td colspan="8" class="muted">Nenhum lançamento com esses filtros.</td></tr>`;
+      <td>${t.base ? "" : `<button class="btn-link" data-del="${t.id}" title="Excluir este lançamento novo">excluir</button>`}</td>
+    </tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum lançamento com esses filtros.</td></tr>`;
   document.querySelectorAll("[data-del]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const i = Number(btn.dataset.del);
+    btn.addEventListener("click", async () => {
       if (confirm("Excluir este lançamento novo? A base histórica não pode ser alterada.")) {
-        novos.splice(i, 1);
-        saveNovos(novos);
+        novos = await Store.remove(btn.dataset.del, novos);
         render();
       }
     });
   });
 }
 
-/* ---------- Formulário ---------- */
+function renderRecentNovos() {
+  const host = el("recent-list");
+  if (!host) return;
+  const recent = [...novos].slice().sort((a, b) => (b.data + (b.hora || "")).localeCompare(a.data + (a.hora || ""))).slice(0, 5);
+  host.innerHTML = recent.length ? recent.map((t) => `
+    <div class="recent-row">
+      <span>${formatISODate(t.data)} · ${t.local} · ${t.pessoa} · ${brl(t.valor)}</span>
+      <button class="btn-link" data-del="${t.id}">excluir</button>
+    </div>`).join("") : '<p class="muted">Nenhum lançamento novo ainda.</p>';
+  host.querySelectorAll("[data-del]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (confirm("Excluir este lançamento novo?")) {
+        novos = await Store.remove(btn.dataset.del, novos);
+        render();
+      }
+    });
+  });
+}
+
+function render() {
+  const all = expenseTx(allTx());
+  renderKpis();
+  renderMonthly(all);
+  renderBars("cat-chart", sumBy(all, (t) => t.categoria), all.reduce((s, t) => s + t.valor, 0));
+  renderBars("pay-chart", sumBy(all, (t) => t.pagamento), all.reduce((s, t) => s + t.valor, 0));
+  renderBars("card-chart", sumBy(all, (t) => t.cartao), all.reduce((s, t) => s + t.valor, 0));
+  renderDaily(all);
+  renderList();
+  renderRecentNovos();
+  renderSyncBadge();
+}
+
+/* ---------- Formulário rápido ---------- */
 function fillSelect(id, options) {
   el(id).innerHTML = options.map((o) => `<option value="${o}">${o}</option>`).join("");
 }
 
+function loadUltimoUso() {
+  try { return JSON.parse(localStorage.getItem(LS_ULTIMO_USO)) || {}; } catch { return {}; }
+}
+function saveUltimoUso(o) {
+  try { localStorage.setItem(LS_ULTIMO_USO, JSON.stringify(o)); } catch (e) { /* sem localStorage, segue */ }
+}
+
 function initForm() {
+  const form = el("gasto-form");
+  if (!form) return;
   fillSelect("f-categoria", CATEGORIAS);
   fillSelect("f-cartao", CARTOES);
   el("f-data").value = todayISO();
   el("f-data").max = todayISO();
-  el("gasto-form").addEventListener("submit", (e) => {
+
+  // Memória do último uso: pré-preenche quem gastou, pagamento, cartão e categoria.
+  const ultimo = loadUltimoUso();
+  if (ultimo.pessoa && ["Robson", "Yanca"].includes(ultimo.pessoa)) el("f-pessoa").value = ultimo.pessoa;
+  if (ultimo.pagamento && PAGAMENTOS.includes(ultimo.pagamento)) el("f-pagamento").value = ultimo.pagamento;
+  if (ultimo.cartao && CARTOES.includes(ultimo.cartao)) el("f-cartao").value = ultimo.cartao;
+  if (ultimo.categoria && CATEGORIAS.includes(ultimo.categoria)) el("f-categoria").value = ultimo.categoria;
+
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    el("form-msg").textContent = "";
+    setText("form-msg", "");
     const valor = parseValor(el("f-valor").value);
-    if (!Number.isFinite(valor) || valor <= 0) { el("form-msg").textContent = "Informe um valor válido maior que zero."; return; }
+    if (!Number.isFinite(valor) || valor <= 0) { setText("form-msg", "Informe um valor válido maior que zero."); return; }
     const local = el("f-local").value.trim();
-    if (!local) { el("form-msg").textContent = "Informe o local / descrição."; return; }
+    if (!local) { setText("form-msg", "Informe o local / descrição."); return; }
     const data = el("f-data").value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { el("form-msg").textContent = "Informe uma data válida."; return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setText("form-msg", "Informe uma data válida."); return; }
     const pagamento = el("f-pagamento").value;
     const interna = el("f-interna").checked;
 
@@ -271,22 +329,32 @@ function initForm() {
       cartao: pagamento === "Pix" || pagamento === "Dinheiro" ? "Não se aplica" : el("f-cartao").value,
       categoria: el("f-categoria").value, kind, base: false,
     };
+
+    // Lembra as escolhas para o próximo lançamento rápido.
+    saveUltimoUso({ pessoa: tx.pessoa, pagamento: tx.pagamento, cartao: tx.cartao, categoria: tx.categoria });
+
     if (kind === "internal_transfer") {
-      el("form-msg").textContent = "Transferência interna registrada, mas não entra no total de despesas (regra do Seiva). Ela fica guardada para conferência futura.";
-      // guarda mesmo assim, marcada como interna, para não perder o registro
-      novos.push(tx); saveNovos(novos); render();
-      e.target.reset(); el("f-data").value = todayISO();
+      setText("form-msg", "Transferência interna registrada, mas não entra no total de despesas (regra do Seiva). Ela fica guardada para conferência futura.");
+      novos = await Store.add(tx, novos);
+      render();
+      form.reset();
+      el("f-data").value = todayISO();
       return;
     }
     // Regra do Seiva (duplicate-candidate): avisar, nunca mesclar sozinho.
     const dup = allTx().find((t) => isPotentialDuplicate(tx, t));
     if (dup && !confirm(`Possível duplicata: já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)} (${dup.pessoa}).\n\nLançar mesmo assim?`)) return;
-    novos.push(tx);
-    saveNovos(novos);
+    novos = await Store.add(tx, novos);
     render();
-    el("form-msg").textContent = `Gasto lançado: ${brl(tx.valor)} — ${tx.local} (${tx.pessoa}, ${formatISODate(tx.data)}).`;
-    e.target.reset();
+    setText("form-msg", `Gasto lançado: ${brl(tx.valor)} — ${tx.local} (${tx.pessoa}, ${formatISODate(tx.data)}).`);
+    form.reset();
     el("f-data").value = todayISO();
+    // Mantém quem gastou / pagamento / cartão / categoria do último uso.
+    const u = loadUltimoUso();
+    if (u.pessoa) el("f-pessoa").value = u.pessoa;
+    if (u.pagamento) el("f-pagamento").value = u.pagamento;
+    if (u.cartao) el("f-cartao").value = u.cartao;
+    if (u.categoria) el("f-categoria").value = u.categoria;
   });
 }
 
@@ -306,8 +374,9 @@ function downloadCSV(rows, filename) {
   URL.revokeObjectURL(a.href);
 }
 
-/* ---------- Filtros ---------- */
+/* ---------- Filtros (página Lançamentos) ---------- */
 function initFilters() {
+  if (!el("f-mes")) return;
   const months = [...new Set(BASE.map((t) => monthOfDate(t.data)))].sort();
   el("f-mes").innerHTML = `<option value="todos">Todos os meses</option>` + months.map((m) => `<option value="${m}">${monthName(m)}</option>`).join("");
   fillSelect("f-categoria-f", ["todos", ...CATEGORIAS]);
@@ -327,12 +396,34 @@ function initFilters() {
   el("btn-export-todos").addEventListener("click", () => {
     downloadCSV(expenseTx(allTx()), "gastos_completo_seiva_casal.csv");
   });
-  el("btn-limpar-novos").addEventListener("click", () => {
+  el("btn-limpar-novos").addEventListener("click", async () => {
     if (!novos.length) return;
-    if (confirm(`Apagar os ${novos.length} lançamento(s) novo(s) deste navegador? A base histórica de 259 não é afetada.`)) {
-      novos = []; saveNovos(novos); render();
+    if (confirm(`Apagar os ${novos.length} lançamento(s) novo(s)? A base histórica de 259 não é afetada.`)) {
+      novos = await Store.clear(novos);
+      render();
     }
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => { initFilters(); initForm(); render(); });
+/* ---------- Navegação ---------- */
+function initNav() {
+  const page = document.body.dataset.page || "dashboard";
+  document.querySelectorAll("[data-nav]").forEach((a) => {
+    if (a.dataset.nav === page) a.classList.add("active");
+  });
+}
+
+/* ---------- Inicialização ---------- */
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    novos = await Store.init();
+  } catch (e) {
+    console.warn("Falha ao carregar lançamentos novos, usando cache local:", e);
+    novos = Store.loadLocal();
+  }
+  Store.onStatusChange(() => renderSyncBadge());
+  initNav();
+  initFilters();
+  initForm();
+  render();
+});
