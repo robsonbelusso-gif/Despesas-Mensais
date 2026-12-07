@@ -1109,6 +1109,7 @@ const TOUR_STEPS = [
   { titulo: "Bem-vindo ao Sodotarp Finance! 💰", texto: "Aqui você controla as despesas da casa, sozinho ou em casal. Este tour rápido mostra onde fica cada coisa. Leva menos de 1 minuto.", seletor: null },
   { titulo: "Espaços: Pessoal e Casal", texto: "No Pessoal, só os seus gastos, só você vê. No Casal, os gastos dos dois juntos, no mesmo lugar. Troque aqui em cima quando quiser.", seletor: ".space-switch" },
   { titulo: "Lançar gasto", texto: "É por aqui que você registra um gasto: valor, local, forma de pagamento, cartão e categoria. A data já vem preenchida com hoje e o app lembra suas últimas escolhas.", seletor: '[data-nav="lancar"]' },
+  { titulo: "Lançar pelo Telegram 🤖", texto: "Novidade: dá para lançar gasto pelo Telegram também! Envie a foto da notinha ou digite o valor (ex.: 45,90 Bono Mercado) no bot. Ele lê, você escolhe a categoria e o gasto aparece no seu Pessoal. Toque no botão Telegram do menu para abrir a conversa.", seletor: '[data-nav="telegram"]' },
   { titulo: "Filtro de período e Fixos x Variáveis", texto: "Escolha ver o mês atual, o anterior, o ano ou um período personalizado. Logo abaixo, o cartão Fixos x Variáveis mostra quanto é gasto fixo (aluguel, internet...) e quanto é variável (mercado, lazer...).", seletor: "#periodo-card" },
   { titulo: "Metas, Despesas fixas e Relatório", texto: "Em Metas você define um teto por categoria. Em Despesas fixas cadastra aluguel, internet, banho dos cachorros... e em Relatório vê o resumo do mês, por pessoa e por categoria.", seletor: '[data-nav="metas"]' },
   { titulo: "Teste grátis e assinatura", texto: "Você tem 30 dias grátis para testar tudo. Depois, a assinatura é de R$ 19,99/mês (Individual) ou R$ 29,90/mês (Casal, vale para os dois), no Pix. Sem cartão cadastrado e sem cobrança automática. Para rever este tour, vá em Ajuda. Bom uso! 🎉", seletor: null },
@@ -1247,11 +1248,38 @@ function renderAdmin() {
   })();
 }
 
+/* ---------- Aviso de novidade: bot do Telegram (some após 2 dias) ---------- */
+const LS_NOVIDADE_TG = "seiva-casal-novidade-tg-v1";
+function mostrarNovidadeTelegram() {
+  const main = document.querySelector("main");
+  if (!main || document.getElementById("novidade-tg")) return;
+  try {
+    const raw = localStorage.getItem(LS_NOVIDADE_TG);
+    const st = raw ? JSON.parse(raw) : {};
+    if (st.fechado) return;
+    const agora = Date.now();
+    const visto = st.visto || agora;
+    if (!st.visto) localStorage.setItem(LS_NOVIDADE_TG, JSON.stringify({ visto: agora }));
+    if (agora - visto > 2 * 24 * 60 * 60 * 1000) return; // some após 2 dias
+  } catch { /* sem localStorage, mostra mesmo assim */ }
+  const bot = (typeof window !== "undefined" && window.SEIVA_CONFIG && window.SEIVA_CONFIG.TELEGRAM_BOT) || "sodotarpfinance_bot";
+  const div = document.createElement("div");
+  div.className = "novidade-banner";
+  div.id = "novidade-tg";
+  div.innerHTML = `<div class="novidade-texto">🆕 <b>Novidade: lançar gasto pelo Telegram!</b> Envie a foto da notinha ou digite o valor no bot — ele aparece no seu Pessoal.</div><a class="btn btn-small" href="https://t.me/${bot}" target="_blank" rel="noopener">Abrir o bot</a><button type="button" class="novidade-fechar" aria-label="Fechar aviso">✕</button>`;
+  div.querySelector(".novidade-fechar").addEventListener("click", () => {
+    try { localStorage.setItem(LS_NOVIDADE_TG, JSON.stringify({ visto: Date.now(), fechado: true })); } catch { /* segue */ }
+    div.remove();
+  });
+  main.prepend(div);
+}
+
 /* ---------- Render geral ---------- */
 function render() {
   const all = expenseTx(allTx());
   const per = txNoPeriodo(all);
   safe(renderPeriodo);
+  safe(mostrarNovidadeTelegram);
   safe(renderKpis, per);
   safe(renderMonthly, all);
   safe(renderBars, "cat-chart", sumBy(per, (t) => t.categoria), per.reduce((s, t) => s + t.valor, 0));
