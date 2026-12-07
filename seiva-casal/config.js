@@ -39,6 +39,7 @@ window.SEIVA_CONFIG = {
   // de pagamento — nenhum gasto ou dado financeiro dos usuários aparece lá.
   OWNER_USER_IDS: ["ab051e38-9541-4f3e-9db4-fa05ed403e84", "c58e8427-1bf7-4bc8-b84b-89f82ed5304a"],
   PRECO_MENSAL: 19.99,
+  PRECO_CASAL: 29.90,
   TRIAL_DIAS: 30,
   // Chave Pix do Robson, para gerar o QR/copia e cola na tela de pagamento.
   // Preencher com a chave (CPF, e-mail, telefone ou aleatória) e a cidade.

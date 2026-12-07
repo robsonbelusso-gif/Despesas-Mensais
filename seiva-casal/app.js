@@ -936,6 +936,7 @@ function cfgAssinatura() {
   return {
     owners: cfg.OWNER_USER_IDS || [],
     preco: Number(cfg.PRECO_MENSAL || 19.99),
+    precoCasal: Number(cfg.PRECO_CASAL || 29.90),
     trialDias: Number(cfg.TRIAL_DIAS || 30),
     pixChave: cfg.PIX_CHAVE || "",
     pixNome: cfg.PIX_NOME || "",
@@ -949,6 +950,7 @@ function isOwner() {
 function acessoLiberado() {
   if (isOwner()) return true;
   if (!assinatura) return true; // sem assinatura carregada, não trava
+  if (assinatura.acesso_casal === true) return true; // parceiro(a) paga o plano casal
   const agora = new Date();
   if (assinatura.status === "bloqueada") return false;
   if (assinatura.status === "ativa") return new Date(assinatura.acesso_ate) > agora;
@@ -970,16 +972,17 @@ function crc16(str) {
   }
   return crc.toString(16).toUpperCase().padStart(4, "0");
 }
-function pixCopiaECola() {
+function pixCopiaECola(preco) {
   const c = cfgAssinatura();
   if (!c.pixChave) return "";
+  const valor = Number(preco || c.preco);
   // Identificador único por usuário (8 primeiros caracteres do id): ele
   // aparece no extrato do banco, então dá para saber exatamente quem pagou.
   const uid = (typeof Auth !== "undefined" && Auth.getUserId && Auth.getUserId()) || "";
   const txid = ("SODOTARP" + uid.replace(/-/g, "").slice(0, 8)).toUpperCase().slice(0, 25);
   const gui = emv("00", "br.gov.bcb.pix") + emv("01", c.pixChave);
   let p = emv("00", "01") + emv("26", gui) + emv("52", "0000") + emv("53", "986")
-    + emv("54", c.preco.toFixed(2)) + emv("58", "BR")
+    + emv("54", valor.toFixed(2)) + emv("58", "BR")
     + emv("59", c.pixNome.slice(0, 25)) + emv("60", (c.pixCidade || "BRASIL").slice(0, 15))
     + emv("62", emv("05", txid)) + "6304";
   return p + crc16(p);
@@ -1009,42 +1012,45 @@ function mostrarAvisoTrial() {
 function mostrarPaywall() {
   if (document.getElementById("paywall")) return;
   const c = cfgAssinatura();
-  const pix = pixCopiaECola();
+  const pixInd = pixCopiaECola(c.preco);
+  const pixCasal = pixCopiaECola(c.precoCasal);
+  const bloco = (plano, preco, pix, descricao) => `
+    <div class="paywall-plano">
+      <p><b>${plano} — ${brl(preco)}/mês</b><br><span class="muted">${descricao}</span></p>
+      ${pix
+        ? `<textarea id="pix-code-${plano === "Individual" ? "ind" : "casal"}" readonly rows="3">${pix}</textarea>
+           <div class="actions"><button class="btn" data-copiar="${plano === "Individual" ? "ind" : "casal"}" type="button">Copiar código Pix</button>
+           <button class="btn" data-paguei="${plano === "Individual" ? "individual" : "casal"}" type="button">Já paguei</button></div>`
+        : `<p class="muted">O pagamento via Pix será liberado em breve.</p>`}
+    </div>`;
   const overlay = document.createElement("div");
   overlay.id = "paywall";
   overlay.innerHTML = `
     <div class="paywall-card">
       <h2>💰 Sodotarp Finance</h2>
-      <p>Seu teste grátis de ${c.trialDias} dias acabou.</p>
-      <p>Para continuar usando, assine por <b>${brl(c.preco)}/mês</b> no Pix.</p>
-      ${pix
-        ? `<p class="muted">Copie o código Pix abaixo e pague no app do seu banco:</p>
-           <textarea id="pix-code" readonly rows="4">${pix}</textarea>
-           <div class="actions"><button class="btn" id="btn-copiar-pix" type="button">Copiar código Pix</button></div>
-           <p id="pix-msg" role="status"></p>`
-        : `<p class="muted">O pagamento via Pix será liberado em breve.</p>`}
-      <div class="actions"><button class="btn" id="btn-ja-paguei" type="button">Já paguei</button></div>
+      <p>Seu teste grátis de ${c.trialDias} dias acabou. Escolha um plano para continuar:</p>
+      ${bloco("Individual", c.preco, pixInd, "Só você usa o app.")}
+      ${bloco("Casal", c.precoCasal, pixCasal, "Vocês dois usam o mesmo espaço Casal — basta um pagar.")}
       <p id="paywall-msg" role="status"></p>
       <p class="muted">Depois que o pagamento for confirmado, seu acesso libera por mais 30 dias.</p>
     </div>`;
   document.body.appendChild(overlay);
   document.body.classList.add("paywall-on");
-  const copiar = document.getElementById("btn-copiar-pix");
-  if (copiar) copiar.addEventListener("click", async () => {
-    const code = document.getElementById("pix-code");
+  overlay.querySelectorAll("[data-copiar]").forEach((b) => b.addEventListener("click", async () => {
+    const code = document.getElementById(`pix-code-${b.dataset.copiar}`);
     try { await navigator.clipboard.writeText(code.value); } catch { code.select(); document.execCommand("copy"); }
-    setText("pix-msg", "Código copiado!");
-  });
-  document.getElementById("btn-ja-paguei").addEventListener("click", async () => {
+    setText("paywall-msg", "Código copiado!");
+  }));
+  overlay.querySelectorAll("[data-paguei]").forEach((b) => b.addEventListener("click", async () => {
     try {
       const client = await Auth.client();
-      const { error } = await client.rpc("registrar_pagamento");
+      const { error } = await client.rpc("registrar_pagamento", { p_plano: b.dataset.paguei });
       if (error) throw error;
       setText("paywall-msg", "Pagamento registrado! Assim que for confirmado, seu acesso libera por 30 dias.");
     } catch (e) {
       setText("paywall-msg", "Não foi possível registrar. Tente de novo.");
     }
-  });
+  }));
 }
 async function checkAssinatura() {
   if (!HAS_AUTH || !Auth.isEnabled()) return true;
@@ -1063,6 +1069,63 @@ async function checkAssinatura() {
     return true;
   }
 }
+/* ---------- Tour inicial ---------- */
+const LS_TOUR = "seiva-casal-tour-v1";
+const TOUR_STEPS = [
+  { titulo: "Bem-vindo ao Sodotarp Finance! 💰", texto: "Aqui você controla as despesas da casa, sozinho ou em casal. Este tour rápido mostra onde fica cada coisa. Leva menos de 1 minuto.", seletor: null },
+  { titulo: "Espaços: Pessoal e Casal", texto: "No Pessoal, só os seus gastos, só você vê. No Casal, os gastos dos dois juntos, no mesmo lugar. Troque aqui em cima quando quiser.", seletor: ".space-switch" },
+  { titulo: "Lançar gasto", texto: "É por aqui que você registra um gasto: valor, local, forma de pagamento, cartão e categoria. A data já vem preenchida com hoje e o app lembra suas últimas escolhas.", seletor: '[data-nav="lancar"]' },
+  { titulo: "Filtro de período e Fixos x Variáveis", texto: "Escolha ver o mês atual, o anterior, o ano ou um período personalizado. Logo abaixo, o cartão Fixos x Variáveis mostra quanto é gasto fixo (aluguel, internet...) e quanto é variável (mercado, lazer...).", seletor: "#periodo-card" },
+  { titulo: "Metas, Despesas fixas e Relatório", texto: "Em Metas você define um teto por categoria. Em Despesas fixas cadastra aluguel, internet, banho dos cachorros... e em Relatório vê o resumo do mês, por pessoa e por categoria.", seletor: '[data-nav="metas"]' },
+  { titulo: "Teste grátis e assinatura", texto: "Você tem 30 dias grátis para testar tudo. Depois, a assinatura é de R$ 19,99/mês (Individual) ou R$ 29,90/mês (Casal, vale para os dois), no Pix. Sem cartão cadastrado e sem cobrança automática. Para rever este tour, vá em Ajuda. Bom uso! 🎉", seletor: null },
+];
+let tourIdx = 0;
+function tourFechar(marcarVisto) {
+  document.getElementById("tour-overlay")?.remove();
+  document.querySelectorAll(".tour-highlight").forEach((e) => e.classList.remove("tour-highlight"));
+  if (marcarVisto) { try { localStorage.setItem(LS_TOUR, "visto"); } catch { /* segue */ } }
+}
+function tourMostrar(i) {
+  tourIdx = Math.max(0, Math.min(TOUR_STEPS.length - 1, i));
+  const step = TOUR_STEPS[tourIdx];
+  tourFechar(false);
+  const overlay = document.createElement("div");
+  overlay.id = "tour-overlay";
+  overlay.innerHTML = `
+    <div class="tour-card">
+      <p class="muted">Passo ${tourIdx + 1} de ${TOUR_STEPS.length}</p>
+      <h2>${step.titulo}</h2>
+      <p>${step.texto}</p>
+      <div class="actions">
+        ${tourIdx > 0 ? `<button class="btn" id="tour-voltar" type="button">Voltar</button>` : ""}
+        ${tourIdx < TOUR_STEPS.length - 1
+          ? `<button class="btn" id="tour-proximo" type="button">Próximo</button>`
+          : `<button class="btn" id="tour-fim" type="button">Entendi, começar!</button>`}
+        <button class="btn btn-link" id="tour-pular" type="button">Pular tour</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const alvo = step.seletor ? document.querySelector(step.seletor) : null;
+  if (alvo) {
+    alvo.classList.add("tour-highlight");
+    try { alvo.scrollIntoView({ block: "center", behavior: "smooth" }); } catch { /* segue */ }
+  }
+  document.getElementById("tour-voltar")?.addEventListener("click", () => tourMostrar(tourIdx - 1));
+  document.getElementById("tour-proximo")?.addEventListener("click", () => tourMostrar(tourIdx + 1));
+  document.getElementById("tour-fim")?.addEventListener("click", () => tourFechar(true));
+  document.getElementById("tour-pular")?.addEventListener("click", () => tourFechar(true));
+}
+function tourIniciar() { tourMostrar(0); }
+function initTour() {
+  document.getElementById("btn-ver-tour")?.addEventListener("click", tourIniciar);
+  // Primeira vez no Dashboard: mostra o tour sozinho.
+  const page = document.body.dataset.page || "dashboard";
+  if (page !== "dashboard") return;
+  let visto = null;
+  try { visto = localStorage.getItem(LS_TOUR); } catch { /* segue */ }
+  if (!visto) setTimeout(tourIniciar, 600);
+}
+
 /* ---------- Admin (só o dono; sem nenhum dado financeiro) ---------- */
 function initConta() {
   const btn = el("btn-cancelar-conta");
@@ -1102,11 +1165,11 @@ function renderAdmin() {
       const ativos = rows.filter((r) => r.status === "ativa" || (r.status === "trial" && new Date(r.trial_fim) > new Date())).length;
       setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado · ${pendentes} pagamento(s) aguardando confirmação`);
       host.innerHTML = rows.map((r) => {
-        const pendente = r.pagamento_pendente ? ' <span class="badge badge-pendente">pagamento a confirmar</span>' : "";
+        const pendente = r.pagamento_pendente ? ` <span class="badge badge-pendente">pagamento a confirmar${r.plano_solicitado ? ` (${r.plano_solicitado})` : ""}</span>` : "";
         const dono = cfgAssinatura().owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
         return `<div class="admin-row">
           <div><b>${r.email || "(sem e-mail)"}</b>${dono}${pendente}<br>
-          <span class="muted">Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}<br>Identificador Pix: <b>${("SODOTARP" + String(r.user_id).replace(/-/g, "").slice(0, 8)).toUpperCase()}</b> — confira este código no extrato do banco</span></div>
+          <span class="muted">Plano: ${r.plano || "individual"} · Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}<br>Identificador Pix: <b>${("SODOTARP" + String(r.user_id).replace(/-/g, "").slice(0, 8)).toUpperCase()}</b> — confira este código no extrato do banco</span></div>
           <div class="admin-actions">
             ${r.pagamento_pendente ? `<button class="btn" data-confirm="${r.user_id}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
             ${r.status === "bloqueada"
@@ -1388,6 +1451,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initCasalSetup);
   safe(renderAdmin);
   safe(initConta);
+  safe(initTour);
   try {
     render();
   } catch (e) {
