@@ -58,3 +58,12 @@ th { color: var(--muted); font-size: .8rem; text-transform: uppercase; }
 .badge { background: var(--accent); color: var(--green-dark); border-radius: 6px; padding: 1px 6px; font-size: .75rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16px; }
+.topnav { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; background: #fff; border-bottom: 1px solid var(--line); padding: 10px 16px; position: sticky; top: 0; z-index: 10; }
+.topnav a { text-decoration: none; color: var(--ink); padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+.topnav a:hover { background: var(--accent); }
+.topnav a.active { background: var(--accent); color: var(--green-dark); }
+.sync-badge { margin-left: auto; font-size: .8rem; color: var(--green-dark); background: var(--accent); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.sync-badge.local { background: #eef2ee; color: var(--muted); }
+.sync-badge.offline { background: #fdecea; color: #8c1d18; }
+.recent-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+.recent-row:last-child { border-bottom: none; }

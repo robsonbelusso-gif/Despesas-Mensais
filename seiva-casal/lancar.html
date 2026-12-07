@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seiva Casal — Lançar gasto</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="lancar">
+<header>
+  <h1>🌱 Seiva Casal</h1>
+  <p>Robson &amp; Yanca — workspace Casal · versão simples (sem login)</p>
+</header>
+<nav class="topnav">
+  <a href="index.html" data-nav="dashboard">🏠 Dashboard</a>
+  <a href="lancamentos.html" data-nav="lancamentos">📋 Lançamentos</a>
+  <a href="lancar.html" data-nav="lancar">➕ Lançar gasto</a>
+  <span class="sync-badge local" id="sync-badge">Só neste aparelho</span>
+</nav>
+<main>
+  <section class="card">
+    <h2>➕ Lançar gasto</h2>
+    <form id="gasto-form">
+      <div class="row">
+        <div><label for="f-pessoa">Quem gastou</label>
+          <select id="f-pessoa"><option>Robson</option><option>Yanca</option></select></div>
+        <div><label for="f-valor">Valor (R$) — ex.: 45,90</label>
+          <input id="f-valor" inputmode="decimal" placeholder="45,90" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-local">Local / descrição</label>
+          <input id="f-local" placeholder="Ex.: Mercado, Padaria, Uber" required></div>
+        <div><label for="f-data">Data do gasto</label>
+          <input id="f-data" type="date" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-pagamento">Forma de pagamento</label>
+          <select id="f-pagamento"><option>Pix</option><option>Débito</option><option>Crédito</option><option>Cartão</option><option>Dinheiro</option></select></div>
+        <div><label for="f-cartao">Cartão / conta</label>
+          <select id="f-cartao"></select></div>
+      </div>
+      <div class="row">
+        <div><label for="f-categoria">Categoria</label>
+          <select id="f-categoria"></select></div>
+        <div></div>
+      </div>
+      <label class="check"><input type="checkbox" id="f-interna">
+        <span>É transferência interna entre contas nossas (não é despesa — regra do Seiva: não entra no total)</span></label>
+      <button class="btn" type="submit">Lançar gasto</button>
+      <p id="form-msg" role="status"></p>
+    </form>
+    <p class="muted">Data de hoje e quem gastou já vêm preenchidos; pagamento, cartão e categoria lembram o último uso. O gasto aparece na hora no Dashboard e na lista de Lançamentos.</p>
+  </section>
+
+  <section class="card">
+    <h2>Últimos lançamentos neste app</h2>
+    <div id="recent-list"></div>
+  </section>
+</main>
+<footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
