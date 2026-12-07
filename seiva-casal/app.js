@@ -170,6 +170,72 @@ function parseValor(str) {
 
 /* ---------- Estado de filtros ---------- */
 const state = { mes: "todos", pessoa: "todos", categoria: "todos", pagamento: "todos", cartao: "todos", busca: "" };
+
+/* ---------- Filtro de período do Dashboard ---------- */
+// Padrão: mês atual. Salvo no aparelho; o Dashboard sempre abre no mês atual
+// quando ainda não há escolha salva.
+const LS_PERIODO = "seiva-casal-periodo-v1";
+let periodo = { tipo: "mes-atual", inicio: "", fim: "" };
+try {
+  const saved = JSON.parse(localStorage.getItem(LS_PERIODO) || "null");
+  if (saved && ["mes-atual", "mes-anterior", "ano-atual", "personalizado"].includes(saved.tipo)) periodo = saved;
+} catch { /* sem localStorage, segue o padrão */ }
+function periodRange() {
+  const hoje = todayISO();
+  const ano = hoje.slice(0, 4);
+  const mes = currentMonth();
+  if (periodo.tipo === "mes-anterior") {
+    const m = prevMonth(mes);
+    return { inicio: `${m}-01`, fim: `${m}-${String(daysInMonth(m)).padStart(2, "0")}`, rotulo: monthName(m) };
+  }
+  if (periodo.tipo === "ano-atual") {
+    return { inicio: `${ano}-01-01`, fim: `${ano}-12-31`, rotulo: `Ano de ${ano}` };
+  }
+  if (periodo.tipo === "personalizado" && periodo.inicio && periodo.fim && periodo.inicio <= periodo.fim) {
+    return { inicio: periodo.inicio, fim: periodo.fim, rotulo: `${formatISODate(periodo.inicio)} a ${formatISODate(periodo.fim)}` };
+  }
+  return { inicio: `${mes}-01`, fim: `${mes}-${String(daysInMonth(mes)).padStart(2, "0")}`, rotulo: monthName(mes) };
+}
+function txNoPeriodo(list) {
+  const { inicio, fim } = periodRange();
+  return list.filter((t) => t.data >= inicio && t.data <= fim);
+}
+function renderPeriodo() {
+  const resumo = el("periodo-resumo");
+  if (!resumo) return;
+  const r = periodRange();
+  setText("periodo-resumo", `Mostrando: ${r.rotulo} (${formatISODate(r.inicio)} – ${formatISODate(r.fim)})`);
+  document.querySelectorAll("[data-periodo]").forEach((b) => b.classList.toggle("active", b.dataset.periodo === periodo.tipo));
+  const custom = el("periodo-custom");
+  if (custom) custom.hidden = periodo.tipo !== "personalizado";
+  const ini = el("f-periodo-inicio");
+  if (ini && periodo.inicio) ini.value = periodo.inicio;
+  const fim = el("f-periodo-fim");
+  if (fim && periodo.fim) fim.value = periodo.fim;
+}
+function initPeriodo() {
+  if (!el("periodo-card")) return;
+  document.querySelectorAll("[data-periodo]").forEach((b) => {
+    b.addEventListener("click", () => {
+      periodo = { tipo: b.dataset.periodo, inicio: periodo.inicio, fim: periodo.fim };
+      if (periodo.tipo === "personalizado" && !periodo.inicio) {
+        const m = currentMonth();
+        periodo.inicio = `${m}-01`;
+        periodo.fim = todayISO();
+      }
+      try { localStorage.setItem(LS_PERIODO, JSON.stringify(periodo)); } catch { /* segue sem salvar */ }
+      render();
+    });
+  });
+  const onDate = () => {
+    periodo.inicio = el("f-periodo-inicio")?.value || "";
+    periodo.fim = el("f-periodo-fim")?.value || "";
+    try { localStorage.setItem(LS_PERIODO, JSON.stringify(periodo)); } catch { /* segue sem salvar */ }
+    render();
+  };
+  el("f-periodo-inicio")?.addEventListener("change", onDate);
+  el("f-periodo-fim")?.addEventListener("change", onDate);
+}
 let reportMes = "";
 
 function filteredTx() {
@@ -304,9 +370,9 @@ function renderSyncBadge() {
   badge.classList.toggle("local", status === "local");
 }
 
-function renderKpis() {
+function renderKpis(list) {
   if (!el("kpi-total")) return;
-  const all = expenseTx(allTx());
+  const all = list || expenseTx(allTx());
   const total = all.reduce((s, t) => s + t.valor, 0);
   const byPerson = sumBy(all, (t) => t.pessoa);
   const robson = byPerson.find(([p]) => p === "Robson")?.[1] || 0;
@@ -740,12 +806,14 @@ function initSpaceSwitch() {
 /* ---------- Render geral ---------- */
 function render() {
   const all = expenseTx(allTx());
-  safe(renderKpis);
+  const per = txNoPeriodo(all);
+  safe(renderPeriodo);
+  safe(renderKpis, per);
   safe(renderMonthly, all);
-  safe(renderBars, "cat-chart", sumBy(all, (t) => t.categoria), all.reduce((s, t) => s + t.valor, 0));
-  safe(renderBars, "pay-chart", sumBy(all, (t) => t.pagamento), all.reduce((s, t) => s + t.valor, 0));
-  safe(renderBars, "card-chart", sumBy(all, (t) => t.cartao), all.reduce((s, t) => s + t.valor, 0));
-  safe(renderDaily, all);
+  safe(renderBars, "cat-chart", sumBy(per, (t) => t.categoria), per.reduce((s, t) => s + t.valor, 0));
+  safe(renderBars, "pay-chart", sumBy(per, (t) => t.pagamento), per.reduce((s, t) => s + t.valor, 0));
+  safe(renderBars, "card-chart", sumBy(per, (t) => t.cartao), per.reduce((s, t) => s + t.valor, 0));
+  safe(renderDaily, per);
   safe(renderList);
   safe(renderRecentNovos);
   safe(renderMetas);
@@ -937,6 +1005,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // 4. Inicializa cada parte com proteção individual e renderiza sempre.
   safe(initNav);
+  safe(initPeriodo);
   safe(initSpaceSwitch);
   safe(initFilters);
   safe(initForm);
