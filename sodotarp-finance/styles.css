@@ -238,6 +238,13 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 #casal-setup .btn { margin-right: 8px; }
 #casal-setup-codigo { font-weight: 700; color: var(--green-dark); }
 
+@media (max-width: 899px) and (orientation: landscape) {
+  /* No celular deitado a altura é curta: o menu do topo rola junto com a
+     página (não fica grudado no topo comendo metade da tela). A navegação
+     rápida continua na barra inferior, que fica fixa. */
+  .topnav { position: static; }
+}
+
 /* Barra inferior no celular (em pé ou deitado): as 5 ações principais
    sempre ao alcance do polegar. Só aparece em telas compactas; no
    computador fica só o menu. */
