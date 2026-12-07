@@ -12,6 +12,9 @@ const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const OCR_KEY = Deno.env.get("OCR_API_KEY") || "helloworld";
 const TG_SECRET = Deno.env.get("TELEGRAM_SECRET") || "";
+// Dono do app (uid do Robson): recebe no Telegram o aviso de "Já paguei".
+// Configurado como secret da função; sem ele, o aviso só não é enviado.
+const ADMIN_USER_ID = Deno.env.get("ADMIN_USER_ID") || "";
 const CATEGORIAS = ["Mercado", "Restaurante/Delivery", "Farmácia", "Combustível", "Outros"];
 
 async function tg(method: string, body: Record<string, unknown>) {
@@ -42,6 +45,9 @@ async function sb(path: string, method = "GET", body?: unknown) {
 
 function brToNum(s: string): number {
   return parseFloat(s.replace(/\./g, "").replace(",", "."));
+}
+function escHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 function extrair(texto: string) {
   const linhas = texto.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -201,6 +207,30 @@ async function salvarLancamento(userId: string, workspaceId: string, d: { valor:
 // (mesma lista do app; a nota nunca diz qual cartão foi usado).
 const CARTOES_BOT = ["Sicoob Robson", "Sicoob Conjunta", "Merc. Pago Robson", "Merc. Pago Yanca", "Sicredi Yanca", "Nubank Yanca", "Cartão C6 Standard Mastercard", "C6 Yanca"];
 
+// Cartões cadastrados pelo usuário na aba Cartões do app (tabela cartoes).
+// Os cartões são por espaço: o Pessoal tem workspace_id = uid do usuário e
+// o Casal é compartilhado — por isso somam-se os dois espaços, para o
+// Robson ver os cartões da Yanca e vice-versa. Em qualquer erro ou lista
+// vazia, volta para a lista fixa do app.
+async function carregarCartoes(userId: string): Promise<string[]> {
+  try {
+    const casal = await casalWorkspaceId(userId);
+    const consultas = [`cartoes?workspace_id=eq.${userId}&select=nome`];
+    if (casal && casal !== userId) consultas.push(`cartoes?workspace_id=eq.${casal}&select=nome`);
+    const nomes: string[] = [];
+    for (const q of consultas) {
+      const r = await sb(q);
+      if (!r.ok) continue;
+      for (const row of ((r.data || []) as { nome: string }[])) {
+        const n = String(row.nome || "").trim();
+        if (n && !nomes.includes(n)) nomes.push(n);
+      }
+    }
+    if (nomes.length) return nomes.sort((a, b) => a.localeCompare(b, "pt-BR"));
+  } catch { /* cai para a lista fixa */ }
+  return CARTOES_BOT;
+}
+
 // Depois da categoria: se o pagamento não foi lido com certeza da nota,
 // pergunta como foi pago; se foi no cartão, pergunta qual cartão/conta;
 // só então pergunta o espaço (concluirLancamento).
@@ -219,11 +249,14 @@ async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: 
     return;
   }
   if ((d.pagamento === "Débito" || d.pagamento === "Crédito") && !d.cartao) {
-    const botoes = CARTOES_BOT.map((c, i) => ({ text: c, callback_data: `car:${opts.pendId}:${i}` }));
+    const lista = await carregarCartoes(opts.userId);
+    const botoes = lista.map((c, i) => ({ text: c, callback_data: `car:${opts.pendId}:${i}` }));
     const linhas: unknown[][] = [];
     for (let i = 0; i < botoes.length; i += 2) linhas.push(botoes.slice(i, i + 2));
     linhas.push([{ text: "Não sei", callback_data: `car:${opts.pendId}:nao` }, { text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }]);
     const texto = `Qual cartão/conta?\n<b>${d.loja}</b> — ${valorFmt} (${opts.categoria}, ${d.pagamento})`;
+    // Guarda a lista no pendente para o botão resolver o índice certo.
+    await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "PATCH", { dados: { ...d, cartoes: lista } });
     if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: { inline_keyboard: linhas } });
     else await send(opts.chatId, texto, { inline_keyboard: linhas });
     return;
@@ -256,11 +289,38 @@ async function concluirLancamento(opts: { chatId: number; messageId?: number; pe
 
 serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
+  const body = await req.json().catch(() => ({}));
+  // ---- notify-payment: o app avisa que um usuário tocou em "Já paguei" ----
+  // Não passa pela checagem do secret do Telegram (não é o Telegram quem
+  // chama): a autenticação aqui é o token de acesso do próprio usuário.
+  if (body && body.action === "notify-payment") {
+    const token = String(body.access_token || "");
+    if (!token) return new Response("unauthorized", { status: 401 });
+    const ur = await fetch(`${SB_URL}/auth/v1/user`, {
+      headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+    });
+    const uj = await ur.json().catch(() => ({}));
+    if (!ur.ok || !uj || !uj.id) return new Response("unauthorized", { status: 401 });
+    const nome = String(uj.user_metadata?.nome || (uj.email ? String(uj.email).split("@")[0] : "") || "Usuário");
+    const email = String(uj.email || "");
+    const as = await sb(`assinaturas?user_id=eq.${uj.id}&select=plano_solicitado,plano`);
+    const arow = as.data?.[0];
+    const plano = String(arow?.plano_solicitado || arow?.plano || "individual");
+    const planoTexto = plano === "casal" ? "Casal — R$ 29,90/mês" : "Individual — R$ 19,99/mês";
+    if (ADMIN_USER_ID) {
+      const lk = await sb(`telegram_links?user_id=eq.${ADMIN_USER_ID}&select=chat_id`);
+      const chatId = lk.data?.[0]?.chat_id;
+      if (chatId) {
+        await tg("sendMessage", { chat_id: chatId, text: `💰 <b>Pagamento a confirmar</b>\n<b>${escHtml(nome)}</b> (${escHtml(email)}) informou que pagou o plano ${planoTexto}.\nConfira no extrato e libere o acesso no Admin do app.`, parse_mode: "HTML" });
+      }
+    }
+    return new Response("ok");
+  }
   if (TG_SECRET) {
     const sig = req.headers.get("x-telegram-bot-api-secret-token") || "";
     if (sig !== TG_SECRET) return new Response("unauthorized", { status: 401 });
   }
-  const update = await req.json().catch(() => ({}));
+  const update = body;
   try {
     // ---- /start CODIGO: vincular conta ----
     const msg = update.message;
@@ -390,7 +450,8 @@ serve(async (req) => {
         return new Response("ok");
       }
       if (acao === "car") {
-        const cartao = terceiro === "nao" ? "Não identificado" : CARTOES_BOT[Number(terceiro)];
+        const lista = Array.isArray(row.dados.cartoes) && row.dados.cartoes.length ? row.dados.cartoes : CARTOES_BOT;
+        const cartao = terceiro === "nao" ? "Não identificado" : (lista[Number(terceiro)] || "Não identificado");
         const d = { ...row.dados, cartao };
         await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
         await proximoPasso({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria: d.categoria });
