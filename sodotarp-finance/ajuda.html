@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sodotarp Finance — Ajuda</title>
+  <meta property="og:title" content="Sodotarp Finance — Ajuda">
+  <meta property="og:description" content="Como usar o app, passo a passo.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/ajuda.html">
+<link rel="stylesheet" href="styles.css?v=30">
+</head>
+<body data-page="ajuda">
+<header>
+  <h1>💰 Sodotarp Finance</h1>
+  <p id="app-subtitle">Robson &amp; Yanca — workspace Casal</p>
+</header>
+<nav class="topnav">
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
+    <button type="button" data-espaco="casal" class="active">💑 Casal</button>
+  </div>
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
+  </div>
+  <span class="sync-badge local" id="sync-badge">Só neste aparelho</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button>
+</nav>
+<main>
+  <p class="error-banner" id="error-banner" role="alert" hidden></p>
+
+  <section class="card">
+    <h2>Como começar</h2>
+    <p>1. Crie seu acesso na tela de login (aba “Criar acesso”) com e-mail e senha.</p>
+    <p>2. Uma pessoa cria o espaço Casal no Dashboard e passa o código de convite para a outra.</p>
+    <p>3. A outra pessoa cria o acesso dela, entra no app e usa “Entrar com o código” com esse código.</p>
+    <p>4. Pronto: os dois veem os mesmos gastos no espaço Casal. O espaço Pessoal é só seu.</p>
+  </section>
+
+  <section class="card">
+    <h2>🏠 Dashboard</h2>
+    <p>A visão geral do espaço atual. Os cartões no topo mostram o total gasto, quanto cada um gastou, o ticket médio e quantos lançamentos foram feitos direto no app.</p>
+    <p>Use o filtro de <strong>Período</strong> para ver o mês atual, o mês anterior, o ano atual ou um período que você escolher. O Dashboard sempre abre no mês atual.</p>
+    <p>Os gráficos mostram a evolução por mês, o gasto por categoria, por forma de pagamento, por cartão e o gasto de cada dia do mês, separado por pessoa.</p>
+  </section>
+
+  <section class="card">
+    <h2>📋 Lançamentos</h2>
+    <p>A lista completa de todos os gastos do espaço atual, do mais recente para o mais antigo.</p>
+    <p>Use os filtros para buscar por mês, pessoa, categoria, pagamento, cartão ou palavra. Dá para exportar tudo em CSV e apagar só os lançamentos feitos neste app — a base histórica não pode ser apagada por aqui.</p>
+  </section>
+
+  <section class="card">
+    <h2>📊 Relatório</h2>
+    <p>O resumo de um mês: total gasto, comparação com o mês anterior (em R$ e em %), gasto por pessoa e por categoria, e os 5 maiores gastos do mês.</p>
+    <p>Troque o mês no seletor no topo para ver outros meses.</p>
+  </section>
+
+  <section class="card">
+    <h2>🎯 Metas</h2>
+    <p>Defina um teto de gasto por categoria para o mês. A barra mostra quanto você já gastou da meta: fica em alerta a partir de 80% e marca como estourada acima de 100%.</p>
+    <p>Deixe o campo vazio para remover a meta daquela categoria e toque em “Salvar metas”.</p>
+  </section>
+
+  <section class="card">
+    <h2>🔁 Despesas fixas</h2>
+    <p>As contas que se repetem todo mês, como aluguel e internet. Cadastre uma vez com valor, categoria e dia do vencimento.</p>
+    <p><strong>Fixa:</strong> todo mês você toca em “Lançar agora” para criar o gasto daquele mês.</p>
+    <p><strong>Recorrente:</strong> o app lança sozinho no dia do vencimento, quando você abrir o app — e só lança se ainda não existir um gasto igual no mês, para não duplicar.</p>
+    <p>Se o gasto já existir no mês com o mesmo valor e descrição, a conta já aparece como “Paga ✓”.</p>
+  </section>
+
+  <section class="card">
+    <h2>➕ Lançar gasto</h2>
+    <p>Preencha valor, local, data, forma de pagamento, cartão e categoria. O app lembra suas últimas escolhas para o próximo lançamento ser mais rápido.</p>
+    <p>Se você tentar lançar um gasto igual a outro do mesmo dia (mesmo valor, local e pessoa), o app avisa antes de criar, para não duplicar.</p>
+  </section>
+
+  <section class="card">
+    <h2>Espaços: Pessoal e Casal</h2>
+    <p><strong>Pessoal:</strong> só os seus gastos, só você vê.</p>
+    <p><strong>Casal:</strong> os gastos dos dois juntos — incluindo os 259 lançamentos antigos já cadastrados. Troque de espaço nos botões no topo.</p>
+  </section>
+
+  <section class="card">
+    <h2>Dúvidas comuns</h2>
+    <p><strong>Não vejo os gastos antigos:</strong> confira se você está no espaço Casal (botão 💑 no topo) e se entrou no espaço com o código de convite.</p>
+    <p><strong>Mudei algo e não apareceu:</strong> feche a aba do app no navegador e abra o link de novo — às vezes o navegador segura a versão antiga em cache.</p>
+    <p><strong>“Só neste aparelho”:</strong> aparece quando o app não está sincronizando com a conta. Faça login de novo; os gastos lançados neste aparelho ficam salvos nele.</p>
+    <p><strong>“Sincronizado ✓”:</strong> seus gastos estão salvos na conta e aparecem no outro aparelho também.</p>
+  </section>
+
+  <section class="card">
+    <h2>Minha conta</h2>
+    <p>Seu teste grátis dura 30 dias. Depois, a assinatura é de R$ 19,99/mês no Pix (Individual) ou R$ 29,90/mês no plano Casal, que vale para os dois no mesmo espaço Casal — não há cobrança automática: sem pagar, o acesso só expira.</p>
+    <p>Se quiser encerrar e apagar tudo (acesso, espaços só seus e lançamentos), use o botão abaixo. Isso não pode ser desfeito.</p>
+    <div class="actions"><button class="btn btn-danger" id="btn-cancelar-conta" type="button">Cancelar teste / excluir minha conta</button></div>
+    <p id="conta-msg" role="status"></p>
+  </section>
+
+  <section class="card">
+    <h2>Tour inicial</h2>
+    <p>Quer rever a apresentação do app? O tour mostra onde fica cada coisa: espaços, lançamentos, filtros, metas, despesas fixas e assinatura.</p>
+    <div class="actions"><button class="btn" id="btn-ver-tour" type="button">Ver o tour de novo</button></div>
+  </section>
+</main>
+<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<script src="config.js?v=30"></script>
+<script src="data.js?v=30"></script>
+<script src="store.js?v=30"></script>
+<script src="auth.js?v=30"></script>
+<script src="app.js?v=30"></script>
+</body>
+</html>

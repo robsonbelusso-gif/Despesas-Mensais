@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sodotarp Finance — Entrar</title>
+  <meta property="og:title" content="Sodotarp Finance — Entrar">
+  <meta property="og:description" content="Controle as despesas da casa, sozinho ou em casal. Crie seu acesso e teste 30 dias grátis.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/login.html">
+<link rel="stylesheet" href="styles.css?v=30">
+</head>
+<body data-page="login">
+<header>
+  <h1>💰 Sodotarp Finance</h1>
+  <p>Robson &amp; Yanca — workspace Casal · versão simples</p>
+</header>
+<main>
+  <section class="card auth-card">
+    <h2>Entrar no app</h2>
+    <p class="muted" id="login-off" hidden>O login ainda não está ativado neste app — ele só passa a valer depois que o Supabase for configurado e o Auth ligado (ver SUPABASE_SETUP.md). Por enquanto o app funciona sem login: <a href="index.html">voltar ao Dashboard</a>.</p>
+    <div id="login-forms">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" id="tab-entrar">Entrar</button>
+        <button type="button" class="tab" id="tab-criar">Criar acesso</button>
+      </div>
+      <form id="form-entrar">
+        <label for="login-email">E-mail</label>
+        <input id="login-email" type="email" required autocomplete="email" placeholder="voce@email.com">
+        <label for="login-senha">Senha</label>
+        <input id="login-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
+        <button class="btn btn-block" type="submit">Entrar</button>
+      </form>
+      <form id="form-criar" hidden>
+        <label for="criar-nome">Seu nome</label>
+        <input id="criar-nome" type="text" autocomplete="name" placeholder="Ex.: Robson">
+        <label for="criar-email">E-mail</label>
+        <input id="criar-email" type="email" required autocomplete="email" placeholder="voce@email.com">
+        <label for="criar-senha">Senha (mín. 6 caracteres)</label>
+        <input id="criar-senha" type="password" required minlength="6" autocomplete="new-password" placeholder="Crie uma senha">
+        <label for="criar-senha2">Confirmar senha</label>
+        <input id="criar-senha2" type="password" required minlength="6" autocomplete="new-password" placeholder="Repita a senha">
+        <button class="btn btn-block" type="submit">Criar meu acesso</button>
+        <p class="muted">Cada pessoa cria o próprio acesso com e-mail e senha. Depois de entrar, você escolhe o espaço Pessoal (só os seus gastos) ou Casal (compartilhado com a outra pessoa).</p>
+      </form>
+      <p id="login-msg" role="status"></p>
+      <p class="muted"><a href="index.html">Voltar ao app sem entrar</a> (só funciona enquanto o login estiver desligado).</p>
+    </div>
+  </section>
+</main>
+<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<script src="config.js?v=30"></script>
+<script src="auth.js?v=30"></script>
+</body>
+</html>

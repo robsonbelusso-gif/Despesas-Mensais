@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sodotarp Finance — Admin</title>
+  <meta property="og:title" content="Sodotarp Finance — Admin">
+  <meta property="og:description" content="Assinaturas e pagamentos.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/admin.html">
+<link rel="stylesheet" href="styles.css?v=30">
+</head>
+<body data-page="admin">
+<header>
+  <h1>💰 Sodotarp Finance</h1>
+  <p id="app-subtitle">Robson &amp; Yanca — workspace Casal</p>
+</header>
+<nav class="topnav">
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
+    <button type="button" data-espaco="casal" class="active">💑 Casal</button>
+  </div>
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
+  </div>
+  <span class="sync-badge local" id="sync-badge">Só neste aparelho</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button>
+</nav>
+<main>
+  <p class="error-banner" id="error-banner" role="alert" hidden></p>
+  <section class="card">
+    <h2>Admin — usuários e assinaturas <button class="info-btn" type="button" data-info="Aqui você vê quem se cadastrou, se está no teste grátis, se já pagou e até quando o acesso vale. Você NÃO vê nenhum gasto, lançamento ou dado financeiro de ninguém — só e-mail, status e datas." aria-label="O que é isto?">i</button></h2>
+    <p class="muted" id="admin-resumo"></p>
+    <div id="admin-list"></div>
+    <p class="muted">Planos: Individual R$ 19,99/mês por usuário ou Casal R$ 29,90/mês para os dois, no Pix, com 30 dias grátis. Quando alguém paga e toca em “Já paguei”, aparece aqui o aviso “pagamento a confirmar” — confirme e o acesso libera por mais 30 dias. No plano Casal, basta um dos dois pagar: o outro ganha acesso automaticamente pelo espaço Casal compartilhado.</p>
+  </section>
+</main>
+<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<script src="config.js?v=30"></script>
+<script src="data.js?v=30"></script>
+<script src="store.js?v=30"></script>
+<script src="auth.js?v=30"></script>
+<script src="app.js?v=30"></script>
+</body>
+</html>
