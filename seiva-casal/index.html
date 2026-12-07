@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seiva Casal — Dashboard</title>
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body data-page="dashboard">
 <header>
@@ -23,6 +23,7 @@
     <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
     <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
     <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
   </div>
   <span class="sync-badge local" id="sync-badge">Só neste aparelho</span>
   <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button>
@@ -62,24 +63,24 @@
   </section>
 
   <section class="kpis">
-    <div class="kpi"><div class="label">Total gasto</div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
-    <div class="kpi"><div class="label">Robson</div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
-    <div class="kpi"><div class="label">Yanca</div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
-    <div class="kpi"><div class="label">Ticket médio</div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
-    <div class="kpi"><div class="label">Lançamentos novos neste app</div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
+    <div class="kpi"><div class="label">Total gasto <button class="info-btn" type="button" data-info="Soma de todos os gastos do período escolhido, no espaço atual (Pessoal ou Casal)." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
+    <div class="kpi"><div class="label">Robson <button class="info-btn" type="button" data-info="Quanto o Robson gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
+    <div class="kpi"><div class="label">Yanca <button class="info-btn" type="button" data-info="Quanto a Yanca gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
+    <div class="kpi"><div class="label">Ticket médio <button class="info-btn" type="button" data-info="Valor médio por lançamento no período: total gasto dividido pela quantidade de lançamentos." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
+    <div class="kpi"><div class="label">Lançamentos novos neste app <button class="info-btn" type="button" data-info="Gastos lançados direto neste app, sem contar a base histórica de 259 lançamentos." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
   </section>
 
   <section class="card">
-    <h2>Evolução mensal</h2>
+    <h2>Evolução mensal <button class="info-btn" type="button" data-info="Total gasto em cada mês. Toque numa barra para ver o valor do mês." aria-label="O que é isto?">i</button></h2>
     <div class="vbars" id="monthly-chart"></div>
   </section>
 
   <div class="grid2">
-    <section class="card"><h2>Por categoria</h2><div id="cat-chart"></div></section>
-    <section class="card"><h2>Por pagamento</h2><div id="pay-chart"></div></section>
-    <section class="card"><h2>Por cartão</h2><div id="card-chart"></div></section>
+    <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no período escolhido." aria-label="O que é isto?">i</button></h2><div id="cat-chart"></div></section>
+    <section class="card"><h2>Por pagamento <button class="info-btn" type="button" data-info="Quanto foi gasto por forma de pagamento (Pix, Crédito, Débito, Dinheiro) no período." aria-label="O que é isto?">i</button></h2><div id="pay-chart"></div></section>
+    <section class="card"><h2>Por cartão <button class="info-btn" type="button" data-info="Quanto foi gasto em cada cartão ou conta no período escolhido." aria-label="O que é isto?">i</button></h2><div id="card-chart"></div></section>
     <section class="card">
-      <h2 id="daily-title">Evolução diária</h2>
+      <h2 id="daily-title">Evolução diária <button class="info-btn" type="button" data-info="Gasto de cada dia do mês, separado por pessoa: verde é o Robson, laranja é a Yanca." aria-label="O que é isto?">i</button></h2>
       <p class="legend"><span class="dot-r"></span> Robson &nbsp; <span class="dot-y"></span> Yanca</p>
       <div class="vbars" id="daily-chart"></div>
     </section>
@@ -87,10 +88,10 @@
 
 </main>
 <footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
-<script src="config.js?v=11"></script>
-<script src="data.js?v=11"></script>
-<script src="store.js?v=11"></script>
-<script src="auth.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="config.js?v=13"></script>
+<script src="data.js?v=13"></script>
+<script src="store.js?v=13"></script>
+<script src="auth.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

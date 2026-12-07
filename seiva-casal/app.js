@@ -338,6 +338,7 @@ async function persistFixaAdd(fixa) {
     valor: Math.round(Number(fixa.valor) * 100) / 100,
     categoria: fixa.categoria || "Outros",
     dia: Math.min(31, Math.max(1, Number(fixa.dia) || 1)),
+    tipo: fixa.tipo === "recorrente" ? "recorrente" : "fixa",
   };
   fixas = [...fixas, item];
   const all = lsGet(LS_FIXAS_FALLBACK, []).filter((f) => (f.espaco || "casal") !== spaceTipo);
@@ -558,6 +559,50 @@ function fixaPagaNoMes(fixa, mes) {
       Math.abs(t.valor - fixa.valor) < 0.01,
   );
 }
+// Gasto "parecido" no mês: mesmo valor e mesma categoria, mesmo com
+// descrição diferente (ex.: o débito veio pela automação do banco).
+// Serve para não lançar a fixa duas vezes.
+function fixaSimilarNoMes(fixa, mes) {
+  return expenseTx(allTx()).find(
+    (t) =>
+      monthOfDate(t.data) === mes &&
+      t.categoria === fixa.categoria &&
+      Math.abs(t.valor - fixa.valor) < 0.01,
+  );
+}
+function fixaTipo(f) { return f.tipo === "recorrente" ? "recorrente" : "fixa"; }
+function criarGastoFixa(fixa, mes) {
+  const dia = Math.min(fixa.dia, daysInMonth(mes));
+  const ultimo = loadUltimoUso();
+  return {
+    data: `${mes}-${String(dia).padStart(2, "0")}`,
+    hora: new Date().toTimeString().slice(0, 5),
+    pessoa: ultimo.pessoa || "Robson",
+    origem: "App",
+    pagamento: "Débito",
+    local: fixa.descricao,
+    valor: fixa.valor,
+    cartao: "Não identificado",
+    categoria: fixa.categoria,
+    kind: "expense",
+    base: false,
+  };
+}
+// Recorrentes: lança sozinha no vencimento, quando o app abre, e só se
+// ainda não existir gasto igual no mês.
+async function processarFixasRecorrentes() {
+  const mes = currentMonth();
+  const hoje = Number(todayISO().slice(8, 10));
+  for (const fixa of fixas) {
+    if (fixaTipo(fixa) !== "recorrente") continue;
+    if (hoje < fixa.dia) continue;
+    if (fixaPagaNoMes(fixa, mes) || fixaSimilarNoMes(fixa, mes)) continue;
+    const tx = criarGastoFixa(fixa, mes);
+    const dup = allTx().find((t) => isPotentialDuplicate(tx, t));
+    if (dup) continue;
+    novos = await storeAdd(tx, novos);
+  }
+}
 
 function renderFixas() {
   const host = el("fixas-list");
@@ -573,11 +618,14 @@ function renderFixas() {
   setText("fixas-resumo", `${fixas.length} fixas · ${brl(total)}/mês · ${pagas} paga(s) neste mês`);
   host.innerHTML = fixas.map((f) => {
     const paga = fixaPagaNoMes(f, mes);
+    const tipo = fixaTipo(f);
     return `<div class="fixa-row">
-      <span class="fixa-desc">${f.descricao} <span class="muted">· ${f.categoria} · dia ${f.dia}</span></span>
+      <span class="fixa-desc">${f.descricao} <span class="muted">· ${f.categoria} · dia ${f.dia} · ${tipo === "recorrente" ? "Recorrente" : "Fixa"}</span></span>
       <span class="fixa-valor">${brl(f.valor)}</span>
       <span class="badge ${paga ? "badge-paga" : "badge-pendente"}">${paga ? "Paga ✓" : "Pendente"}</span>
-      <button class="btn-ghost btn-mini" data-lancar-fixa="${f.id}" type="button" ${paga ? "disabled" : ""}>Lançar agora</button>
+      ${tipo === "recorrente"
+        ? '<span class="muted">Lança sozinha</span>'
+        : `<button class="btn-ghost btn-mini" data-lancar-fixa="${f.id}" type="button" ${paga ? "disabled" : ""}>Lançar agora</button>`}
       <button class="btn-link" data-del-fixa="${f.id}" type="button">excluir</button>
     </div>`;
   }).join("");
@@ -585,21 +633,9 @@ function renderFixas() {
     btn.addEventListener("click", async () => {
       const fixa = fixas.find((f) => f.id === btn.dataset.lancarFixa);
       if (!fixa || fixaPagaNoMes(fixa, mes)) return;
-      const dia = Math.min(fixa.dia, daysInMonth(mes));
-      const ultimo = loadUltimoUso();
-      const tx = {
-        data: `${mes}-${String(dia).padStart(2, "0")}`,
-        hora: new Date().toTimeString().slice(0, 5),
-        pessoa: ultimo.pessoa || "Robson",
-        origem: "App",
-        pagamento: "Débito",
-        local: fixa.descricao,
-        valor: fixa.valor,
-        cartao: "Não identificado",
-        categoria: fixa.categoria,
-        kind: "expense",
-        base: false,
-      };
+      const similar = fixaSimilarNoMes(fixa, mes);
+      if (similar && !confirm(`Já existe um gasto de ${brl(similar.valor)} em ${similar.categoria} neste mês ("${similar.local}", ${formatISODate(similar.data)}). Lançar "${fixa.descricao}" mesmo assim?`)) return;
+      const tx = criarGastoFixa(fixa, mes);
       const dup = allTx().find((t) => isPotentialDuplicate(tx, t));
       if (dup) {
         setText("fixas-msg", `Já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)} — não lancei de novo.`);
@@ -640,6 +676,7 @@ function initFixas() {
       valor: Math.round(valor * 100) / 100,
       categoria: el("f-fixa-categoria").value,
       dia,
+      tipo: el("f-fixa-tipo")?.value === "recorrente" ? "recorrente" : "fixa",
     });
     setText("fixas-msg", `Despesa fixa "${descricao}" adicionada.`);
     form.reset();
@@ -953,6 +990,27 @@ function initFilters() {
 }
 
 /* ---------- Navegação ---------- */
+/* ---------- Botões "i" de informação ---------- */
+function initInfo() {
+  let modal = el("info-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.className = "info-modal";
+    modal.id = "info-modal";
+    modal.hidden = true;
+    modal.innerHTML = '<div class="info-modal-card"><p id="info-modal-text"></p><button class="btn" id="info-modal-fechar" type="button">Entendi</button></div>';
+    document.body.appendChild(modal);
+    modal.addEventListener("click", (e) => { if (e.target === modal || e.target.id === "info-modal-fechar") modal.hidden = true; });
+  }
+  document.querySelectorAll("[data-info]").forEach((b) => {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setText("info-modal-text", b.dataset.info || "");
+      modal.hidden = false;
+    });
+  });
+}
+
 function initNav() {
   const page = document.body.dataset.page || "dashboard";
   document.querySelectorAll("[data-nav]").forEach((a) => {
@@ -1003,8 +1061,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     showError("O arquivo de dados do app não carregou por completo — os lançamentos novos não vão aparecer. Atualize a página.");
   }
 
+  // 3b. Fixas recorrentes: lança sozinha no vencimento, se já passou do dia
+  // e ainda não existe gasto igual no mês. Aguarda antes de renderizar,
+  // para o gasto do mês já aparecer.
+  if (HAS_STORE) {
+    try { await processarFixasRecorrentes(); } catch (e) { console.warn("Falha ao processar fixas recorrentes:", e); }
+  }
+
   // 4. Inicializa cada parte com proteção individual e renderiza sempre.
   safe(initNav);
+  safe(initInfo);
   safe(initPeriodo);
   safe(initSpaceSwitch);
   safe(initFilters);

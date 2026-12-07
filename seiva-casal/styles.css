@@ -81,6 +81,11 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
 input, select { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; background: #fff; }
 button { cursor: pointer; }
+.info-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 4px; border: 1px solid var(--green); border-radius: 50%; background: #fff; color: var(--green-dark); font-size: .8rem; font-weight: 700; font-style: italic; line-height: 1; cursor: pointer; vertical-align: middle; padding: 0; }
+.info-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+.info-modal[hidden] { display: none; }
+.info-modal-card { background: var(--card); border-radius: 12px; padding: 20px; max-width: 420px; width: 100%; box-shadow: 0 8px 32px rgba(0,0,0,.25); }
+.info-modal-card p { margin: 0 0 16px; line-height: 1.5; }
 .periodo-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .periodo-btns button { padding: 10px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; min-height: 44px; }
 .periodo-btns button.active { background: var(--green); color: #fff; border-color: var(--green); }
