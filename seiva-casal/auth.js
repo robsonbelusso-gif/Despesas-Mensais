@@ -262,12 +262,10 @@ const Auth = {
     const code = String(codigo || "").trim().toUpperCase();
     if (!code) throw new Error("Informe o código de convite.");
     const client = await this.client();
-    const { data: ws, error } = await client
-      .from("workspaces")
-      .select("id,nome,codigo_convite")
-      .eq("codigo_convite", code)
-      .eq("tipo", "casal")
-      .single();
+    const { data: rows, error } = await client.rpc("find_workspace_by_code", {
+      p_codigo: code,
+    });
+    const ws = rows && rows.length ? rows[0] : null;
     if (error || !ws) throw new Error("Código de convite não encontrado.");
     const { error: memErr } = await client.from("workspace_members").insert({
       workspace_id: ws.id,
