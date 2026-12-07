@@ -12,9 +12,6 @@ const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const OCR_KEY = Deno.env.get("OCR_API_KEY") || "helloworld";
 const TG_SECRET = Deno.env.get("TELEGRAM_SECRET") || "";
-// Dono do app (uid do Robson): recebe no Telegram o aviso de "Já paguei".
-// Configurado como secret da função; sem ele, o aviso só não é enviado.
-const ADMIN_USER_ID = Deno.env.get("ADMIN_USER_ID") || "";
 const CATEGORIAS = ["Mercado", "Restaurante/Delivery", "Farmácia", "Combustível", "Outros"];
 
 async function tg(method: string, body: Record<string, unknown>) {
@@ -290,32 +287,6 @@ async function concluirLancamento(opts: { chatId: number; messageId?: number; pe
 serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
   const body = await req.json().catch(() => ({}));
-  // ---- notify-payment: o app avisa que um usuário tocou em "Já paguei" ----
-  // Não passa pela checagem do secret do Telegram (não é o Telegram quem
-  // chama): a autenticação aqui é o token de acesso do próprio usuário.
-  if (body && body.action === "notify-payment") {
-    const token = String(body.access_token || "");
-    if (!token) return new Response("unauthorized", { status: 401 });
-    const ur = await fetch(`${SB_URL}/auth/v1/user`, {
-      headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
-    });
-    const uj = await ur.json().catch(() => ({}));
-    if (!ur.ok || !uj || !uj.id) return new Response("unauthorized", { status: 401 });
-    const nome = String(uj.user_metadata?.nome || (uj.email ? String(uj.email).split("@")[0] : "") || "Usuário");
-    const email = String(uj.email || "");
-    const as = await sb(`assinaturas?user_id=eq.${uj.id}&select=plano_solicitado,plano`);
-    const arow = as.data?.[0];
-    const plano = String(arow?.plano_solicitado || arow?.plano || "individual");
-    const planoTexto = plano === "casal" ? "Casal — R$ 29,90/mês" : "Individual — R$ 19,99/mês";
-    if (ADMIN_USER_ID) {
-      const lk = await sb(`telegram_links?user_id=eq.${ADMIN_USER_ID}&select=chat_id`);
-      const chatId = lk.data?.[0]?.chat_id;
-      if (chatId) {
-        await tg("sendMessage", { chat_id: chatId, text: `💰 <b>Pagamento a confirmar</b>\n<b>${escHtml(nome)}</b> (${escHtml(email)}) informou que pagou o plano ${planoTexto}.\nConfira no extrato e libere o acesso no Admin do app.`, parse_mode: "HTML" });
-      }
-    }
-    return new Response("ok");
-  }
   if (TG_SECRET) {
     const sig = req.headers.get("x-telegram-bot-api-secret-token") || "";
     if (sig !== TG_SECRET) return new Response("unauthorized", { status: 401 });

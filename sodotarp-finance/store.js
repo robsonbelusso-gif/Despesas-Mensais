@@ -6,7 +6,10 @@
  *   1. SEM Supabase configurado (padrão): tudo fica no localStorage
  *      deste navegador. Espaço Casal usa a chave SEIVA_CASAL_NOVOS;
  *      espaço Pessoal usa chave própria. A base histórica de 259
- *      lançamentos NÃO passa por aqui: ela continua embutida em data.js.
+ *      lançamentos NÃO passa mais por data.js: ela vive na tabela
+ *      `lancamentos` do Supabase, com historico=true, e é carregada
+ *      aqui junto com os lançamentos novos (só quem é membro do
+ *      espaço Casal de Robson+Yanca a vê, via RLS).
  *   2. COM Supabase configurado (config.js com URL + anon key): os dados
  *      vivem nas tabelas `lancamentos`, `metas`, `despesas_fixas` e
  *      `cartoes` do projeto Supabase, filtrados por workspace_id. O
@@ -117,6 +120,7 @@ const Store = {
       cartao: tx.cartao || "Não identificado",
       categoria: tx.categoria || "Outros",
       kind: tx.kind || "expense",
+      historico: Boolean(tx.historico), // true = linha do histórico migrado (259); nunca mostra "excluir"
       base: false,
       espaco: tx.espaco || (this.space ? this.space.tipo : "casal"),
       workspace_id: tx.workspace_id || null,
@@ -212,6 +216,9 @@ const Store = {
   /* ---------- Conversão Supabase ---------- */
 
   _toRow(tx) {
+    // historico NÃO é enviado: linhas novas nascem com o default false
+    // do banco. Só a migração SQL marca historico=true — assim o app
+    // continua funcionando mesmo antes da coluna existir no banco.
     return {
       id: tx.id,
       workspace_id: tx.workspace_id || this.space.workspaceId,
@@ -244,6 +251,7 @@ const Store = {
       cartao: r.cartao,
       categoria: r.categoria,
       kind: r.kind || "expense",
+      historico: Boolean(r.historico),
     });
   },
 
@@ -538,7 +546,12 @@ const Store = {
     return next;
   },
 
+  // Apaga SÓ os lançamentos feitos no app. O histórico migrado
+  // (historico=true) nunca é apagado por aqui — nem no Supabase
+  // (filtro historico=false) nem no cache local — e a policy de delete
+  // do banco também barra apagar histórico. Devolve as linhas que ficam.
   async clear(currentList) {
+    const kept = (currentList || []).filter((t) => t.historico);
     if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
       try {
         const client = await this._ensureClient();
@@ -546,7 +559,7 @@ const Store = {
           .from(SUPABASE_TABLE)
           .delete()
           .eq("workspace_id", this.space.workspaceId)
-          .neq("id", "00000000-0000-0000-0000-000000000000");
+          .eq("historico", false);
         if (error) throw error;
         this._setStatus("sync");
       } catch (e) {
@@ -554,8 +567,8 @@ const Store = {
         this._setStatus("offline");
       }
     }
-    this.saveLocalNovos(this.space.tipo, []);
-    return [];
+    this.saveLocalNovos(this.space.tipo, kept);
+    return kept;
   },
 
   /* ---------- Metas mensais por categoria ---------- */
