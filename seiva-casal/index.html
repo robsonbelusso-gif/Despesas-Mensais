@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seiva Casal — Dashboard</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body data-page="dashboard">
 <header>
@@ -12,13 +12,37 @@
   <p>Robson &amp; Yanca — workspace Casal · versão simples (sem login)</p>
 </header>
 <nav class="topnav">
-  <a href="index.html" data-nav="dashboard">🏠 Dashboard</a>
-  <a href="lancamentos.html" data-nav="lancamentos">📋 Lançamentos</a>
-  <a href="lancar.html" data-nav="lancar">➕ Lançar gasto</a>
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
+    <button type="button" data-espaco="casal" class="active">💑 Casal</button>
+  </div>
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+  </div>
   <span class="sync-badge local" id="sync-badge">Só neste aparelho</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button>
 </nav>
 <main>
+  <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <p class="muted" id="base-note"></p>
+
+  <section class="card" id="casal-setup" hidden>
+    <h2>Espaço Casal</h2>
+    <p class="muted">Vocês dois veem os mesmos dados quando estão no mesmo espaço Casal. Crie o espaço aqui — ou entre com o código que a outra pessoa te passou.</p>
+    <div id="casal-setup-criar">
+      <div class="row"><div><label for="casal-setup-nome">Nome do espaço</label><input id="casal-setup-nome" value="Casal"></div></div>
+      <button class="btn" id="btn-criar-casal" type="button">Criar espaço Casal</button>
+    </div>
+    <div id="casal-setup-entrar">
+      <div class="row"><div><label for="casal-setup-codigo-input">Código de convite</label><input id="casal-setup-codigo-input" placeholder="Ex.: K7M2QX" style="text-transform:uppercase"></div></div>
+      <button class="btn" id="btn-entrar-casal" type="button">Entrar com o código</button>
+    </div>
+    <p id="casal-setup-codigo" class="muted"></p>
+    <p id="casal-setup-msg" role="status"></p>
+  </section>
 
   <section class="kpis">
     <div class="kpi"><div class="label">Total gasto</div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
@@ -43,11 +67,40 @@
       <div class="vbars" id="daily-chart"></div>
     </section>
   </div>
+
+  <section class="card">
+    <h2 id="metas-title">Metas do mês</h2>
+    <p class="muted" id="metas-resumo"></p>
+    <div id="metas-list"></div>
+    <div class="actions"><button class="btn" id="btn-salvar-metas" type="button">Salvar metas</button></div>
+    <p id="metas-msg" role="status"></p>
+    <p class="muted">Defina um teto por categoria para o mês. O app mostra quanto já gastou vs. a meta e avisa quando estourar. Deixe o campo vazio para remover a meta da categoria.</p>
+  </section>
+
+  <section class="card">
+    <h2 id="fixas-title">Despesas fixas</h2>
+    <p class="muted" id="fixas-resumo"></p>
+    <div id="fixas-list"></div>
+    <form id="fixa-form">
+      <div class="row">
+        <div><label for="f-fixa-desc">Descrição</label><input id="f-fixa-desc" placeholder="Ex.: Aluguel, Internet" required></div>
+        <div><label for="f-fixa-valor">Valor (R$)</label><input id="f-fixa-valor" inputmode="decimal" placeholder="0,00" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-fixa-categoria">Categoria</label><select id="f-fixa-categoria"></select></div>
+        <div><label for="f-fixa-dia">Dia do mês</label><input id="f-fixa-dia" type="number" min="1" max="31" placeholder="10" required></div>
+      </div>
+      <button class="btn" type="submit">Adicionar despesa fixa</button>
+    </form>
+    <p id="fixas-msg" role="status"></p>
+    <p class="muted">“Lançar agora” cria o gasto do mês com o valor da fixa (como Débito) e marca como paga. Se o gasto já existir no mês com o mesmo valor e descrição, ela já aparece como paga.</p>
+  </section>
 </main>
 <footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
-<script src="config.js"></script>
-<script src="data.js"></script>
-<script src="store.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=3"></script>
+<script src="data.js?v=3"></script>
+<script src="store.js?v=3"></script>
+<script src="auth.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
