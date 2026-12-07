@@ -2,6 +2,7 @@
   --bg: #f6f7f4; --card: #ffffff; --ink: #1c2b1f; --muted: #6b7a6e;
   --green: #2e7d4f; --green-dark: #1f5c39; --line: #e2e7e1; --accent: #e8f3ec;
   --robson: #2e7d4f; --yanca: #c98a2b;
+  --danger: #b3261e; --warn: #d97706;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
@@ -13,13 +14,55 @@ main { max-width: 1080px; margin: 0 auto; padding: 16px; }
 h2 { margin: 0 0 12px; font-size: 1.15rem; }
 h3 { margin: 0 0 8px; font-size: 1rem; }
 .muted { color: var(--muted); font-size: .9rem; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+#base-note { margin: 0 0 12px; }
+
+/* Navegação do topo: botões grandes, claros, com destaque forte na página atual.
+   A versão v2 tinha links pequenos sem estado ativo — era fácil não saber onde
+   se estava, e no celular a área de toque era pequena demais. */
+.topnav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #fff; border-bottom: 1px solid var(--line); padding: 10px 14px; position: sticky; top: 0; z-index: 10; }
+.space-switch { display: inline-flex; background: #eef2ee; border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 3px; }
+.space-switch button { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: .95rem; font-weight: 600; padding: 10px 16px; border-radius: 999px; cursor: pointer; min-height: 44px; }
+.space-switch button.active { background: var(--green); color: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+.page-nav { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+.nav-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 10px 18px; border-radius: 12px; border: 1.5px solid #c9d2c9; background: #fff; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 1rem; line-height: 1.2; }
+.nav-btn:hover { border-color: var(--green); }
+.nav-btn.active { background: var(--green); border-color: var(--green); color: #fff; box-shadow: 0 2px 8px rgba(46,125,79,.35); }
+.nav-ico { font-size: 1.15rem; }
+.nav-cta { border-color: var(--green); background: var(--accent); }
+.nav-cta.active { background: var(--green-dark); }
+.sync-badge { font-size: .8rem; font-weight: 700; padding: 6px 10px; border-radius: 999px; background: #eef2ee; color: var(--muted); white-space: nowrap; }
+.sync-badge.ok { background: var(--accent); color: var(--green-dark); }
+.sync-badge.erro, .sync-badge.offline { background: #fdecea; color: #8c1d18; }
+.nav-logout { border: 1.5px solid #c9d2c9; background: #fff; color: var(--ink); font: inherit; font-weight: 700; min-height: 44px; padding: 8px 14px; border-radius: 12px; cursor: pointer; }
+.nav-logout:hover { border-color: var(--danger); color: var(--danger); }
+@media (max-width: 640px) {
+  .page-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .nav-btn { white-space: nowrap; flex: 0 0 auto; }
+  .topnav { padding: 10px; }
+}
+
+/* Banner de erro visível: a v2 falhava em silêncio quando o JS não rendia
+   (os valores ficavam "—"). Agora qualquer falha de inicialização aparece
+   aqui, em vez de uma página em branco. */
+.error-banner { display: block; background: #fdecea; color: #7a1f18; border: 1.5px solid #f5c6c2; border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; font-weight: 600; }
+.error-banner[hidden] { display: none; }
+
+/* KPIs e grade */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
 .kpi .label { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .kpi .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
 .kpi .sub { font-size: .85rem; color: var(--muted); margin-top: 2px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+
+/* Gráficos de barras (renderizados por app.js: .hbar-row e .vbar) */
+.hbar-row { display: grid; grid-template-columns: 170px 1fr 150px; gap: 8px; align-items: center; margin: 6px 0; font-size: .9rem; }
+.hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { background: #eef2ee; border-radius: 6px; height: 14px; overflow: hidden; }
+.hbar-fill { height: 100%; background: var(--green); }
+.hbar-value { text-align: right; color: var(--muted); font-size: .82rem; }
+@media (max-width: 720px) { .hbar-row { grid-template-columns: 110px 1fr; } .hbar-value { grid-column: 1 / -1; text-align: left; } }
 .vbars { display: flex; align-items: flex-end; gap: 6px; height: 190px; padding-top: 24px; }
 .vbar { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .vbar-value { font-size: .68rem; white-space: nowrap; margin-bottom: 4px; }
@@ -31,30 +74,73 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 .legend { font-size: .85rem; color: var(--muted); }
 .dot-r, .dot-y { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .dot-r { background: var(--robson); } .dot-y { background: var(--yanca); }
-.hbar-row { display: grid; grid-template-columns: 170px 1fr 150px; gap: 8px; align-items: center; margin: 6px 0; font-size: .9rem; }
-.hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hbar-track { background: #eef2ee; border-radius: 6px; height: 14px; overflow: hidden; }
-.hbar-fill { height: 100%; background: var(--green); }
-.hbar-value { text-align: right; color: var(--muted); font-size: .82rem; }
-@media (max-width: 720px) { .hbar-row { grid-template-columns: 110px 1fr; } .hbar-value { grid-column: 1 / -1; text-align: left; } }
-form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
-@media (max-width: 720px) { form .row { grid-template-columns: 1fr; } }
+
+/* Formulários */
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+@media (max-width: 720px) { .row { grid-template-columns: 1fr; } }
 label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
 input, select { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; background: #fff; }
 button { cursor: pointer; }
-.btn { background: var(--green); color: #fff; border: none; padding: 12px 18px; border-radius: 8px; font-size: 1rem; }
+.btn { background: var(--green); color: #fff; border: none; padding: 12px 18px; border-radius: 8px; font-size: 1rem; min-height: 48px; }
 .btn:hover { background: var(--green-dark); }
-.btn-ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); padding: 10px 14px; border-radius: 8px; }
-.btn-link { background: none; border: none; color: #b3261e; text-decoration: underline; font-size: .85rem; padding: 0; }
+.btn-ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); padding: 10px 14px; border-radius: 8px; min-height: 44px; }
+.btn-ghost:hover { border-color: var(--green); }
+.btn-danger { background: var(--danger); color: #fff; border: 0; padding: 8px 12px; border-radius: 8px; font: inherit; cursor: pointer; }
+.btn-link { background: none; border: none; color: var(--danger); text-decoration: underline; font-size: .85rem; padding: 0; }
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: .9rem; margin: 10px 0; }
 .check input { width: auto; margin-top: 3px; }
-#form-msg { margin-top: 10px; font-size: .95rem; }
-.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+#form-msg, #fixas-msg, #metas-msg, #casal-setup-msg, #login-msg { font-weight: 600; margin-top: 10px; min-height: 1.2em; }
+#form-msg.ok, #fixas-msg.ok, #metas-msg.ok, #casal-setup-msg.ok, #login-msg.ok { color: var(--green-dark); }
+#form-msg.err, #fixas-msg.err, #metas-msg.err, #casal-setup-msg.err, #login-msg.err { color: var(--danger); }
+
+/* Filtros e tabelas */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.filters select, .filters input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; min-height: 44px; }
+.filters input { flex: 1; min-width: 160px; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-size: .8rem; text-transform: uppercase; }
-.num { text-align: right; white-space: nowrap; }
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .badge { background: var(--accent); color: var(--green-dark); border-radius: 6px; padding: 1px 6px; font-size: .75rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#recent-list .recent-item, .recent-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+#recent-list .recent-item:last-child, .recent-row:last-child { border-bottom: none; }
 footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16px; }
+
+/* Metas mensais: gasto vs. teto, com alerta quando estoura.
+   Estrutura real (app.js renderMetas): .meta-row > .meta-cat, .meta-vals,
+   .meta-track > .meta-fill (.over/.warn no próprio fill), .meta-edit > input. */
+.meta-row { display: grid; grid-template-columns: 150px 1fr; gap: 4px 10px; align-items: center; margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.meta-row:last-child { border-bottom: 0; }
+.meta-row .meta-cat { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-row .meta-vals { font-size: .9rem; text-align: right; font-variant-numeric: tabular-nums; }
+.meta-track { grid-column: 1 / -1; height: 14px; background: #eef2ee; border-radius: 999px; overflow: hidden; }
+.meta-track .meta-fill { height: 100%; background: var(--green); border-radius: 999px; }
+.meta-track .meta-fill.over { background: var(--danger); }
+.meta-track .meta-fill.warn { background: var(--warn); }
+.meta-edit { grid-column: 1 / -1; font-size: .85rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.meta-edit input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; width: 140px; }
+
+/* Despesas fixas: linha com descrição, valor, selo (paga/pendente) e ações.
+   Estrutura real (app.js renderFixas): .fixa-row > .fixa-desc, .fixa-valor,
+   .badge (.badge-paga/.badge-pendente), [data-lancar-fixa], [data-del-fixa]. */
+.fixa-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.fixa-row:last-child { border-bottom: 0; }
+.fixa-row .fixa-desc { font-weight: 600; flex: 1; min-width: 140px; }
+.fixa-row .fixa-valor { font-weight: 700; font-variant-numeric: tabular-nums; }
+.badge-paga { background: var(--accent); color: var(--green-dark); }
+.badge-pendente { background: #fdf3e3; color: #8a5a00; }
+.btn-mini { padding: 8px 12px; min-height: 40px; }
+
+/* Login: cartão centrado, abas Entrar / Criar acesso. */
+.auth-card { max-width: 480px; margin: 24px auto; }
+.tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.tab { flex: 1; border: 1.5px solid var(--line); background: #fff; font: inherit; font-weight: 700; min-height: 48px; padding: 10px; border-radius: 10px; cursor: pointer; }
+.tab.active { background: var(--green); border-color: var(--green); color: #fff; }
+.btn-block { width: 100%; }
+
+/* Cartão do espaço Casal no Dashboard. */
+#casal-setup .row { margin-bottom: 4px; }
+#casal-setup .btn { margin-right: 8px; }
+#casal-setup-codigo { font-weight: 700; color: var(--green-dark); }
