@@ -100,16 +100,42 @@ async function responderCategoria(chatId: number, dados: { valor: number; data: 
   await send(chatId, `Achei isto:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}\n\nEscolha a categoria para lançar:\n<i>Valor errado? Responda só com o valor certo (ex.: 85,41) que eu corrijo.</i>`, teclado);
 }
 
-// "45,90 Bono Mercado" → { valor, loja, categoria? }
+// "45,90 Bono Mercado" ou "gastei 30 reais no futebol" → { valor, loja, categoria? }
+const SINONIMOS: Record<string, string[]> = {
+  "Mercado": ["mercado", "supermercado", "super", "feira", "atacado", "hortifruti", "compra", "compras"],
+  "Restaurante/Delivery": ["restaurante", "lanche", "lanchonete", "pizza", "almoço", "almoco", "janta", "jantar", "delivery", "ifood", "marmita", "café", "cafe", "bar", "sorvete", "açaí", "acai"],
+  "Farmácia": ["farmácia", "farmacia", "remédio", "remedio", "medicamento", "drogaria"],
+  "Combustível": ["combustível", "combustivel", "gasolina", "diesel", "etanol", "álcool", "alcool", "posto"],
+  "Lazer": ["lazer", "futebol", "futsal", "cinema", "show", "festa", "jogo", "jogos", "parque", "viagem", "praia", "cerveja"],
+  "Casa": ["casa", "aluguel", "luz", "energia", "água", "agua", "internet", "condomínio", "condominio", "telefone", "conta", "contas"],
+  "Saúde/Bem-estar": ["saúde", "saude", "médico", "medico", "dentista", "academia", "consulta", "exame", "hospital"],
+  "Animais": ["pet", "cachorro", "gato", "ração", "racao", "veterinário", "veterinario", "banho", "tosa"],
+  "Manutenção Veicular": ["manutenção", "manutencao", "mecânico", "mecanico", "oficina", "pneu", "óleo", "oleo", "revisão", "revisao", "lavação", "lavacao", "carro"],
+  "Padaria": ["padaria", "pão", "pao", "bolo"],
+  "Pessoal": ["pessoal", "cabelo", "barbearia", "salão", "salao", "manicure", "corte"],
+  "Presente": ["presente"],
+  "Vestuário": ["vestuário", "vestuario", "roupa", "roupas", "calçado", "calcado", "sapato", "tênis", "tenis", "camiseta"],
+  "Outros": [],
+};
 function parseTexto(texto: string) {
   const m = texto.match(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d+\.\d{2}|\d+)/);
   if (!m) return null;
   const valor = brToNum(m[1]);
-  const resto = texto.replace(m[0], " ").replace(/\s+/g, " ").trim();
-  const TODAS = ["Casa", "Mercado", "Farmácia", "Lazer", "Animais", "Saúde/Bem-estar", "Combustível", "Manutenção Veicular", "Restaurante/Delivery", "Padaria", "Pessoal", "Presente", "Vestuário", "Outros"];
-  const cat = TODAS.find((c) => new RegExp(c.replace("/", "\\/"), "i").test(resto));
-  const loja = (cat ? resto.replace(new RegExp(cat.replace("/", "\\/"), "i"), "") : resto).replace(/\s+/g, " ").trim() || "Gasto manual";
-  return { valor, loja: loja.slice(0, 60), categoria: cat || null, data: new Date().toISOString().slice(0, 10) };
+  let resto = texto.replace(m[0], " ").toLowerCase().replace(/r\$/g, " ");
+  // tira palavras de preenchimento ("gastei 30 reais no futebol" → "futebol")
+  resto = resto.replace(/\b(gastei|gastou|gastos|paguei|pagou|comprei|comprou|custou|foi|reais|real|no|na|nos|nas|em|de|do|da|dos|das|com|por|o|a|os|as|um|uma|e|pra|para)\b/g, " ").replace(/\s+/g, " ").trim();
+  // categoria por nome exato ou sinônimo ("futebol" → Lazer)
+  let categoria: string | null = null;
+  let palavraCat = "";
+  for (const [cat, sins] of Object.entries(SINONIMOS)) {
+    const achado = sins.find((s) => new RegExp(`\\b${s}\\b`, "i").test(resto));
+    if (achado) { categoria = cat; palavraCat = achado; break; }
+    if (new RegExp(`\\b${cat.replace("/", "\\/")}\\b`, "i").test(resto)) { categoria = cat; palavraCat = cat; break; }
+  }
+  let loja = resto;
+  if (categoria && palavraCat) loja = resto.replace(new RegExp(`\\b${palavraCat.replace("/", "\\/")}\\b`, "i"), "").replace(/\s+/g, " ").trim();
+  if (!loja) loja = palavraCat ? palavraCat.charAt(0).toUpperCase() + palavraCat.slice(1) : "Gasto manual";
+  return { valor, loja: loja.slice(0, 60), categoria, data: new Date().toISOString().slice(0, 10) };
 }
 
 async function nomeUsuario(userId: string): Promise<string> {
@@ -153,7 +179,7 @@ serve(async (req) => {
       return new Response("ok");
     }
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> mande o valor e onde foi, ex.: <code>45,90 Bono Mercado</code>\n\nDepois você escolhe a categoria e eu lanço no seu Sodotarp Finance.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria e eu lanço no seu Sodotarp Finance.");
       return new Response("ok");
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
