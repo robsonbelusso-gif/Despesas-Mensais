@@ -49,7 +49,8 @@ function extrair(texto: string) {
   const data = dataM ? `${dataM[3]}-${dataM[2]}-${dataM[1]}` : new Date().toISOString().slice(0, 10);
   const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2})/g;
   // Valor: prefere o VALOR A PAGAR (o que saiu do bolso, já com descontos);
-  // senão o VALOR TOTAL; nunca o VALOR PAGO (dinheiro entregue) nem o TROCO.
+  // senão TOTAL menos DESCONTOS; senão o VALOR TOTAL; nunca o VALOR PAGO
+  // (dinheiro entregue) nem o TROCO.
   let valor = 0;
   const aPagarLinha = linhas.find((l) => /valor\s*a\s*pagar/i.test(l));
   const aPagarM = aPagarLinha ? [...aPagarLinha.matchAll(numRe)] : [];
@@ -57,7 +58,12 @@ function extrair(texto: string) {
   if (!valor) {
     const totalLinha = linhas.find((l) => /valor\s*total/i.test(l) && !/pago/i.test(l));
     const totalM = totalLinha ? [...totalLinha.matchAll(numRe)] : [];
-    if (totalM.length) valor = brToNum(totalM[totalM.length - 1][1]);
+    const total = totalM.length ? brToNum(totalM[totalM.length - 1][1]) : 0;
+    const descLinha = linhas.find((l) => /desconto/i.test(l));
+    const descM = descLinha ? [...descLinha.matchAll(numRe)] : [];
+    const desconto = descM.length ? brToNum(descM[descM.length - 1][1]) : 0;
+    if (total && desconto && total - desconto > 0) valor = +(total - desconto).toFixed(2);
+    else if (total) valor = total;
   }
   if (!valor) {
     const totalM2 = texto.match(/TOTAL\s*(?:A\s*PAGAR|R\$)?[^0-9]{0,25}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
@@ -94,7 +100,7 @@ async function ocrFoto(bytes: Uint8Array): Promise<string> {
   const r = await fetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
   const j = await r.json().catch(() => ({}));
   const texto = j?.ParsedResults?.[0]?.ParsedText || "";
-  console.log("[tg] ocr: http =", r.status, "exit =", j?.OCRExitCode, "erro =", JSON.stringify(j?.ErrorMessage || j?.ErrorDetails || null)?.slice(0, 300), "chars =", texto.length);
+  console.log("[tg] ocr: http =", r.status, "exit =", j?.OCRExitCode, "erro =", JSON.stringify(j?.ErrorMessage || j?.ErrorDetails || null)?.slice(0, 300), "chars =", texto.length, "texto =", texto.slice(0, 600).replace(/\n/g, " | "));
   return texto;
 }
 
