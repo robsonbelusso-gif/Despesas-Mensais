@@ -1,103 +1,326 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seiva Casal — Robson &amp; Yanca</title>
-<link rel="stylesheet" href="styles.css">
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="color-scheme" content="light dark"/>
+<link rel="icon" href="data:,"/>
+<title>Despesas Mensais</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --blue:#0038d0; --blue-dark:#00248a; --blue-mid:#1a56db; --teal:#0e9f8a;
+  --bg:#eef1f6; --surface:#ffffff; --surface2:#f6f8fc; --ink:#101828; --muted:#5b6b82; --line:#dde3ec;
+  --bar:#0038d0; --bar2:#2f7de1; --bar3:#0e9f8a; --warn-bg:#fff7e6; --warn-line:#f0d48a; --warn-ink:#7a5a00;
+  --radius:14px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0b1220; --surface:#131e33; --surface2:#182740; --ink:#eef2f8; --muted:#9db0c8; --line:#263650; --bar:#4d86ff; --bar2:#5aa0f2; --warn-bg:#2a2410; --warn-line:#6b5a1e; --warn-ink:#f0d48a; }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Manrope",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
+button,select,input{font:inherit;min-height:44px}
+.topbar{background:linear-gradient(90deg,var(--blue-dark),var(--blue));color:#fff;padding:18px 16px 14px}
+.topbar-inner{max-width:1180px;margin:0 auto}
+.topbar h1{margin:0;font-size:clamp(22px,4vw,32px);font-weight:800;letter-spacing:.02em;font-style:italic}
+.topbar p{margin:4px 0 0;opacity:.92;font-size:14px;max-width:70ch}
+.badge{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700;margin-top:8px}
+.wrap{max-width:1180px;margin:0 auto;padding:14px 14px 40px}
+.tabs{display:flex;gap:8px;margin:2px 0 12px}
+.tab{flex:1;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:10px;font-weight:800;cursor:pointer;min-height:48px}
+.tab[aria-selected="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.filters{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:820px){.filters{grid-template-columns:repeat(3,1fr)}}
+.filters label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);display:block}
+.filters select{width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);padding:8px}
+.btn-clear{align-self:end;border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+@media(min-width:820px){.kpis{grid-template-columns:repeat(3,1fr)}}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 12px;text-align:center}
+.kpi .lbl{font-size:12.5px;font-weight:700;color:var(--muted)}
+.kpi .val{font-size:clamp(19px,2.6vw,26px);font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.kpi.hero{background:var(--blue);border-color:var(--blue);color:#fff}
+.kpi.hero .lbl,.kpi.hero .sub{color:#dbe6ff}
+.grid{display:grid;gap:12px;margin-top:12px}
+@media(min-width:720px){.grid.two{grid-template-columns:1.5fr 1fr}.grid.two-eq{grid-template-columns:1fr 1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.card h2{margin:0 0 4px;font-size:16px}
+.card .hint{font-size:13px;color:var(--muted);margin:0 0 10px}
+.barrow{display:grid;grid-template-columns:118px 1fr auto;gap:8px;align-items:center;padding:4px 0;font-size:13.5px}
+.barrow .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;font-weight:600}
+.barrow .track{height:20px;background:var(--surface2);border-radius:4px;overflow:hidden}
+.barrow .fill{height:100%;background:var(--bar);border-radius:4px;min-width:2px}
+.barrow .fill.alt{background:var(--bar2)}
+.barrow .amt{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.barrow .pct{color:var(--muted);font-weight:600;font-size:12.5px}
+.months{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.month-box{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 6px}
+.month-box.active{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.month-box .m{font-weight:800;font-size:13px;color:var(--muted)}
+.month-box .v{font-weight:800;font-size:15px;margin-top:2px;font-variant-numeric:tabular-nums}
+.month-box .c{font-size:12px;color:var(--muted)}
+.daily{display:flex;align-items:flex-end;gap:3px;height:150px;border-bottom:1px solid var(--line);padding-top:8px;overflow:hidden}
+.daily .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.daily .bar{width:100%;max-width:26px;background:var(--bar);min-height:0}
+.daily .bar.robson{background:var(--bar);border-radius:0}
+.daily .bar.yanca{background:var(--teal);border-radius:3px 3px 0 0}
+.daily .bar.solo{border-radius:3px 3px 0 0}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;font-weight:700;margin:0 0 6px}
+.legend .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.month-box .p{font-size:12.5px;margin-top:3px;font-weight:600}
+.month-box .p .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.daily-labels{display:flex;gap:3px;margin-top:4px}
+.daily-labels span{flex:1;text-align:center;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:8px 8px;border-bottom:2px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700;background:var(--surface2);border:1px solid var(--line);white-space:nowrap}
+.searchrow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.searchrow input{flex:1;min-width:200px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);padding:9px 12px}
+.warn{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);border-radius:var(--radius);padding:12px 14px;font-size:14px}
+.warn b{color:inherit}
+ul.clean{margin:6px 0 0;padding-left:18px}
+.foot{font-size:13px;color:var(--muted);margin-top:14px}
+.hidden{display:none!important}
+@media(max-width:640px){
+  .months{grid-template-columns:repeat(2,1fr)}
+  .barrow{grid-template-columns:92px 1fr auto}
+  table thead{display:none}
+  table,tbody,tr,td{display:block;width:100%}
+  tr{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:6px 4px;background:var(--surface)}
+  td{border:none;padding:3px 8px}
+  td.num{text-align:left;font-size:16px;font-weight:800}
+  .daily-labels span{font-size:8.5px}
+}
+/* Margens seguras: em celular deitado o notch não cobre o conteúdo */
+.topbar{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+.wrap{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+/* ===== Celular deitado (paisagem): usa a largura extra, lado a lado ===== */
+@media (orientation: landscape) and (max-width:1024px){
+  .filters{grid-template-columns:repeat(3,1fr)}
+  .kpis{grid-template-columns:repeat(3,1fr)}
+  .months{grid-template-columns:repeat(4,1fr)}
+}
+/* Paisagem tem pouca altura: cabeçalho e gráficos mais compactos */
+@media (orientation: landscape) and (max-height:540px){
+  .topbar{padding-top:10px;padding-bottom:8px}
+  .topbar h1{font-size:22px}
+  .topbar p{font-size:12.5px;margin-top:2px}
+  .badge{margin-top:5px}
+  .wrap{padding-top:10px}
+  .tab{min-height:42px;padding:7px}
+  .card{padding:12px}
+  .daily{height:110px}
+}
+/* Deitado, a tabela de lançamentos volta a ser tabela; em pé, segue em cartões */
+@media (orientation: landscape) and (max-width:900px){
+  table{display:table}
+  table thead{display:table-header-group}
+  table tbody{display:table-row-group}
+  table tr{display:table-row;border:none;border-radius:0;margin:0;padding:0;background:transparent}
+  table td{display:table-cell;border-bottom:1px solid var(--line);padding:6px;font-size:12.5px}
+  table td.num{text-align:right;font-size:13px;font-weight:700}
+}
+</style>
 </head>
 <body>
-<header>
-  <h1>🌱 Seiva Casal</h1>
-  <p>Robson &amp; Yanca — workspace Casal · versão simples (sem login, sem servidor)</p>
+<header class="topbar">
+  <div class="topbar-inner">
+    <h1>DESPESAS MENSAIS</h1>
+    <p>Painel no mesmo modelo do seu Power BI — indicadores e lançamentos detalhados do casal. Período de <b>12/09/2026 a 06/12/2026</b>.</p>
+    <span class="badge">Agora com os dois: Robson (118) + Yanca (141) = 259 lançamentos · R$ 34.591,34</span>
+  </div>
 </header>
-<main>
-  <p class="muted" id="base-note"></p>
 
-  <section class="kpis">
-    <div class="kpi"><div class="label">Total gasto</div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
-    <div class="kpi"><div class="label">Robson</div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
-    <div class="kpi"><div class="label">Yanca</div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
-    <div class="kpi"><div class="label">Ticket médio</div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
-    <div class="kpi"><div class="label">Lançamentos novos neste app</div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
+<div class="wrap">
+  <nav class="tabs" role="tablist" aria-label="Páginas do painel">
+    <button class="tab" id="tab-ind" role="tab" aria-selected="true">📊 Indicadores</button>
+    <button class="tab" id="tab-lan" role="tab" aria-selected="false">🧾 Lançamentos</button>
+  </nav>
+
+  <section class="filters" aria-label="Filtros">
+    <div><label for="f-mes">Mês</label>
+      <select id="f-mes"><option value="">Todos</option><option value="09/2026">Set/26</option><option value="10/2026">Out/26</option><option value="11/2026">Nov/26</option><option value="12/2026">Dez/26 (até dia 06)</option></select></div>
+    <div><label for="f-pessoa">Pessoa</label>
+      <select id="f-pessoa"><option value="">Todos</option><option value="Robson">Robson</option><option value="Yanca">Yanca</option></select></div>
+    <div><label for="f-cat">Categoria</label><select id="f-cat"><option value="">Todas</option></select></div>
+    <div><label for="f-pay">Pagamento</label><select id="f-pay"><option value="">Todos</option></select></div>
+    <div><label for="f-card">Cartão</label><select id="f-card"><option value="">Todos</option></select></div>
+    <div><label for="f-local">Local</label><select id="f-local"><option value="">Todos</option></select></div>
+    <button class="btn-clear" id="btn-clear" type="button">Limpar filtros</button>
   </section>
 
-  <section class="card">
-    <h2>➕ Lançar gasto</h2>
-    <form id="gasto-form">
-      <div class="row">
-        <div><label for="f-pessoa">Quem gastou</label>
-          <select id="f-pessoa"><option>Robson</option><option>Yanca</option></select></div>
-        <div><label for="f-valor">Valor (R$) — ex.: 45,90</label>
-          <input id="f-valor" inputmode="decimal" placeholder="45,90" required></div>
-      </div>
-      <div class="row">
-        <div><label for="f-local">Local / descrição</label>
-          <input id="f-local" placeholder="Ex.: Mercado, Padaria, Uber" required></div>
-        <div><label for="f-data">Data do gasto</label>
-          <input id="f-data" type="date" required></div>
-      </div>
-      <div class="row">
-        <div><label for="f-pagamento">Forma de pagamento</label>
-          <select id="f-pagamento"><option>Pix</option><option>Débito</option><option>Crédito</option><option>Cartão</option><option>Dinheiro</option></select></div>
-        <div><label for="f-cartao">Cartão / conta</label>
-          <select id="f-cartao"></select></div>
-      </div>
-      <div class="row">
-        <div><label for="f-categoria">Categoria</label>
-          <select id="f-categoria"></select></div>
-        <div></div>
-      </div>
-      <label class="check"><input type="checkbox" id="f-interna">
-        <span>É transferência interna entre contas nossas (não é despesa — regra do Seiva: não entra no total)</span></label>
-      <button class="btn" type="submit">Lançar gasto</button>
-      <p id="form-msg" role="status"></p>
-    </form>
-  </section>
+  <!-- ===== PÁGINA 1: INDICADORES ===== -->
+  <div id="page-ind">
+    <section class="kpis" aria-label="Totais">
+      <div class="kpi hero"><div class="lbl">Total no filtro</div><div class="val" id="k-total">—</div><div class="sub" id="k-total-sub">—</div></div>
+      <div class="kpi"><div class="lbl">Gastos pelo Robson</div><div class="val" id="k-robson">—</div><div class="sub" id="k-robson-sub">—</div></div>
+      <div class="kpi"><div class="lbl">Gastos pela Yanca</div><div class="val" id="k-yanca">—</div><div class="sub" id="k-yanca-sub">—</div></div>
+      <div class="kpi"><div class="lbl">Ticket médio</div><div class="val" id="k-ticket">—</div><div class="sub">por lançamento</div></div>
+      <div class="kpi"><div class="lbl">Lançamentos</div><div class="val" id="k-count">—</div><div class="sub" id="k-count-sub">—</div></div>
+      <div class="kpi"><div class="lbl">Categorias</div><div class="val" id="k-cats">—</div><div class="sub">no filtro atual</div></div>
+    </section>
 
-  <section class="card">
-    <h2>Evolução mensal</h2>
-    <div class="vbars" id="monthly-chart"></div>
-  </section>
+    <div class="grid two">
+      <section class="card"><h2>Gastos por Categoria</h2><p class="hint">Do maior para o menor, com a fatia de cada uma no total filtrado.</p><div id="chart-cat"></div></section>
+      <div class="grid">
+        <section class="card"><h2>Gastos por Forma de Pagamento</h2><p class="hint">Do maior para o menor no filtro atual. No total geral, Crédito concentra R$ 23.867,85 (69,00%).</p><div id="chart-pay"></div></section>
+        <section class="card"><h2>Gastos por Cartão</h2><p class="hint">Como no seu BI: o Sicoob Mastercard Gold Plus é o cartão da conta conjunta, por isso aparece somado como “Sicoob Conjunta”; o Sicredi Mastercard Gold aparece como “Sicredi Yanca”. “Não se aplica” = sem cartão (Pix, dinheiro e compras lançadas sem cartão) e “Sem cartão informado” = lançamentos antigos de setembro sem esse dado.</p><p class="hint" id="card-ident" style="font-weight:700;color:var(--ink)"></p><div id="chart-card"></div></section>
+      </div>
+    </div>
 
-  <div class="grid2">
-    <section class="card"><h2>Por categoria</h2><div id="cat-chart"></div></section>
-    <section class="card"><h2>Por pagamento</h2><div id="pay-chart"></div></section>
-    <section class="card"><h2>Por cartão</h2><div id="card-chart"></div></section>
-    <section class="card">
-      <h2 id="daily-title">Evolução diária</h2>
-      <p class="legend"><span class="dot-r"></span> Robson &nbsp; <span class="dot-y"></span> Yanca</p>
-      <div class="vbars" id="daily-chart"></div>
+    <div class="grid two-eq">
+      <section class="card"><h2>Evolução Mensal dos Gastos</h2><p class="hint">Totais completos do casal, conferindo com o seu Power BI: Set R$ 8.691,35 · Out R$ 6.538,25 · Nov R$ 15.164,87 (Robson R$ 9.409,72 + Yanca R$ 5.755,15, ticket R$ 187,22). Dezembro é parcial, até 06/12.</p><div class="months" id="chart-month"></div></section>
+      <section class="card"><h2>Maiores gastos do filtro</h2><p class="hint">Os 5 lançamentos mais caros no período selecionado, com quem gastou.</p><div id="top-list"></div></section>
+    </div>
+
+    <section class="card" style="margin-top:12px"><h2>Evolução Diária de Gastos</h2><p class="legend"><span><span class="dot" style="background:var(--bar)"></span>Robson</span><span><span class="dot" style="background:var(--teal)"></span>Yanca</span></p><p class="hint" id="daily-hint">Barras empilhadas por pessoa, como no seu BI. Passe o dedo/mouse sobre a barra para ver os valores.</p><div class="daily" id="chart-daily"></div><div class="daily-labels" id="chart-daily-labels"></div></section>
+
+    <section class="warn" style="margin-top:12px"><b>Pontos para conferir na base (já tratados aqui):</b>
+      <ul class="clean">
+        <li><b>43 lançamentos sem categoria</b> (R$ 6.579,80) — 13 do Robson (R$ 2.396,38) e 30 da Yanca (R$ 4.183,42), quase todos de 12/09 — aparecem como “Sem categoria” até vocês classificarem. É o mesmo tratamento nos dois CSVs: sem cartão no arquivo, o cartão aparece como “—”.</li>
+        <li><b>Novembro confere exatamente com o Power BI:</b> total R$ 15.164,87, Robson R$ 9.409,72 (62,05%), Yanca R$ 5.755,15 (37,95%), ticket R$ 187,22 e 12 categorias. No gráfico por cartão do BI, Sicoob Conjunta (R$ 5.649,85) soma o Gold Plus com os lançamentos “Conjunta”, e Sicredi Yanca (R$ 1.979,52) soma o Sicredi Gold com os “Sicredi Yanca” — este painel faz a mesma soma.</li>
+        <li>Grafia unificada: “Restaurante/Delivey” virou <b>Restaurante/Delivery</b>.</li>
+        <li><b>6 lançamentos “Teste”</b> continuam na lista, como estão nos CSVs: Robson 2 × R$ 0,01 e Yanca 2 × R$ 0,01 (18 e 19/09), mais 2 × R$ 1,00 da Yanca em 11/10 — total R$ 2,04.</li>
+        <li><b>Casa, 12/09 — R$ 1.625,00 no Pix:</b> um lançamento do Robson (19:09) e um da Yanca (19:10). Confirmado por vocês: cada um pagou R$ 1.625,00, não é duplicidade. Mantidos os dois.</li>
+        <li><b>Clacir Kinner, 30/11 às 18:59 (Robson):</b> dois lançamentos no mesmo minuto — R$ 80,00 no Pix e R$ 200,00 em dinheiro. Mantidos os dois; confira se não é duplicidade.</li>
+      </ul>
     </section>
   </div>
 
-  <section class="card">
-    <h2>Lançamentos</h2>
-    <div class="filters">
-      <select id="f-mes"></select>
-      <select id="f-pessoa"><option value="todos">Robson e Yanca</option><option value="Robson">Robson</option><option value="Yanca">Yanca</option></select>
-      <select id="f-categoria-f"></select>
-      <select id="f-pagamento-f"></select>
-      <select id="f-cartao-f"></select>
-      <input id="f-busca" type="search" placeholder="Buscar por local…">
-    </div>
-    <p class="muted" id="list-count"></p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Data</th><th>Local</th><th>Quem</th><th>Categoria</th><th>Pagto.</th><th>Cartão</th><th class="num">Valor</th><th></th></tr></thead>
-        <tbody id="tx-body"></tbody>
+  <!-- ===== PÁGINA 2: LANÇAMENTOS ===== -->
+  <div id="page-lan" class="hidden">
+    <section class="card">
+      <h2>Lançamentos detalhados</h2>
+      <p class="hint">Todos os lançamentos do filtro atual — Robson e Yanca — do mais recente para o mais antigo. Use os filtros acima (inclusive Pessoa e Local) ou a busca para achar um local, uma categoria ou um valor.</p>
+      <div class="searchrow">
+        <input id="q" type="search" placeholder="Buscar por local, descrição, categoria, cartão…" aria-label="Buscar lançamentos"/>
+        <select id="sort" aria-label="Ordenar lançamentos" style="border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);padding:8px">
+          <option value="date-desc">Mais recentes primeiro</option>
+          <option value="date-asc">Mais antigos primeiro</option>
+          <option value="val-desc">Maior valor primeiro</option>
+          <option value="val-asc">Menor valor primeiro</option>
+        </select>
+      </div>
+      <p class="hint" id="lan-summary" style="font-weight:700;color:var(--ink)"></p>
+      <div style="overflow-x:auto">
+      <table aria-label="Tabela de lançamentos">
+        <thead><tr><th>Data</th><th>Pessoa</th><th>Local / Descrição</th><th>Categoria</th><th>Pagamento</th><th>Cartão</th><th>Origem</th><th class="num">Valor</th></tr></thead>
+        <tbody id="tbody"></tbody>
       </table>
-    </div>
-    <div class="actions">
-      <button class="btn-ghost" id="btn-export-novos" type="button">Exportar lançamentos novos (CSV)</button>
-      <button class="btn-ghost" id="btn-export-todos" type="button">Exportar tudo (CSV)</button>
-      <button class="btn-ghost" id="btn-limpar-novos" type="button">Apagar lançamentos novos</button>
-    </div>
-    <p class="muted">Os lançamentos novos ficam salvos só neste navegador (localStorage). A base histórica de 259 lançamentos não pode ser editada nem apagada por aqui. Exporte o CSV dos novos lançamentos para juntar com os arquivos limpos no fim do mês.</p>
-  </section>
-</main>
-<footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sem login, sem servidor</footer>
-<script src="data.js"></script>
-<script src="app.js"></script>
+      </div>
+      <p class="foot" id="lan-foot"></p>
+    </section>
+  </div>
+
+  <p class="foot">Fontes: <b>gastos_robson.csv</b> (118 lançamentos, R$ 18.718,42) e <b>gastos_yanca.csv</b> (141 lançamentos, R$ 15.872,92), enviados em 06/12/2026 (pasta FinancasBI). Total: 259 lançamentos, R$ 34.591,34, de 12/09/2026 a 06/12/2026 — a Yanca vai até 05/12 e o Robson até 06/12. Valores em reais.</p>
+</div>
+
+<script>
+var DATA = [{"d": "12/09/2026", "t": "17:33", "person": "Robson", "desc": "Presente", "cat": "Sem categoria", "pay": "Pix", "card": "—", "orig": "Manual", "val": 80.0}, {"d": "12/09/2026", "t": "17:34", "person": "Robson", "desc": "Padaria", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 20.0}, {"d": "12/09/2026", "t": "17:34", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 39.0}, {"d": "12/09/2026", "t": "17:34", "person": "Yanca", "desc": "Delivery", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 24.0}, {"d": "12/09/2026", "t": "17:34", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 88.0}, {"d": "12/09/2026", "t": "17:34", "person": "Yanca", "desc": "Casa", "cat": "Sem categoria", "pay": "Pix", "card": "—", "orig": "Manual", "val": 23.0}, {"d": "12/09/2026", "t": "17:35", "person": "Robson", "desc": "Padaria", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 12.0}, {"d": "12/09/2026", "t": "17:35", "person": "Robson", "desc": "Banco", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 200.0}, {"d": "12/09/2026", "t": "17:35", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 110.0}, {"d": "12/09/2026", "t": "17:35", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 210.0}, {"d": "12/09/2026", "t": "17:35", "person": "Yanca", "desc": "Pessoais", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 13.0}, {"d": "12/09/2026", "t": "17:35", "person": "Yanca", "desc": "Pessoais", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 30.0}, {"d": "12/09/2026", "t": "17:36", "person": "Robson", "desc": "Delivery", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 168.0}, {"d": "12/09/2026", "t": "17:36", "person": "Robson", "desc": "Padaria", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 15.0}, {"d": "12/09/2026", "t": "17:36", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 50.0}, {"d": "12/09/2026", "t": "17:36", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 124.0}, {"d": "12/09/2026", "t": "17:36", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 28.0}, {"d": "12/09/2026", "t": "17:36", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 27.0}, {"d": "12/09/2026", "t": "17:36", "person": "Yanca", "desc": "Presente", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 150.0}, {"d": "12/09/2026", "t": "17:37", "person": "Robson", "desc": "Mercado", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 17.0}, {"d": "12/09/2026", "t": "17:37", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Pix", "card": "—", "orig": "Manual", "val": 80.0}, {"d": "12/09/2026", "t": "17:37", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 81.0}, {"d": "12/09/2026", "t": "17:37", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 23.0}, {"d": "12/09/2026", "t": "17:37", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 67.0}, {"d": "12/09/2026", "t": "17:37", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 210.0}, {"d": "12/09/2026", "t": "17:37", "person": "Yanca", "desc": "Lavanderia", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 18.0}, {"d": "12/09/2026", "t": "17:38", "person": "Robson", "desc": "Barbearia", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 55.0}, {"d": "12/09/2026", "t": "17:38", "person": "Robson", "desc": "Farmácia", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 3.0}, {"d": "12/09/2026", "t": "17:38", "person": "Yanca", "desc": "Manicure", "cat": "Sem categoria", "pay": "Pix", "card": "—", "orig": "Manual", "val": 120.0}, {"d": "12/09/2026", "t": "17:38", "person": "Yanca", "desc": "Mercado", "cat": "Sem categoria", "pay": "Débito", "card": "—", "orig": "Manual", "val": 22.25}, {"d": "12/09/2026", "t": "18:39", "person": "Yanca", "desc": "Animais", "cat": "Sem categoria", "pay": "Crédito", "card": "—", "orig": "Manual", "val": 279.84}, {"d": "12/09/2026", "t": "18:39", "person": "Yanca", "desc": "Animais", "cat": "Sem categoria", "pay": "Dinheiro", "card": "—", "orig": "Manual", "val": 148.0}, {"d": "12/09/2026", "t": "19:09", "person": "Robson", "desc": "Casa", "cat": "Sem categoria", "pay": "Pix", "card": "—", "orig": "Manual", "val": 1625.0}, {"d": "12/09/2026", "t": "19:10", "person": "Yanca", "desc": "Casa", "cat": "Sem categoria", "pay": "Pix", "card": "—", "orig": "Manual", "val": 1625.0}, {"d": "12/09/2026", "t": "22:01", "person": "Yanca", "desc": "Terreos Restaurante Lt", "cat": "Sem categoria", "pay": "Cartão", "card": "—", "orig": "Apple Pay", "val": 147.0}, {"d": "12/09/2026", "t": "22:10", "person": "Robson", "desc": "Foppa E Zanella Ltda", "cat": "Sem categoria", "pay": "Cartão", "card": "—", "orig": "Apple Pay", "val": 12.8}, {"d": "15/09/2026", "t": "11:10", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Sem categoria", "pay": "Cartão", "card": "—", "orig": "Apple Pay", "val": 93.07}, {"d": "15/09/2026", "t": "11:14", "person": "Yanca", "desc": "Evel Produtos Naturais", "cat": "Sem categoria", "pay": "Cartão", "card": "—", "orig": "Apple Pay", "val": 14.8}, {"d": "15/09/2026", "t": "13:30", "person": "Robson", "desc": "Top Sport Comercio De", "cat": "Sem categoria", "pay": "Cartão", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 170.01}, {"d": "15/09/2026", "t": "19:22", "person": "Robson", "desc": "Vipi Supermercados E B", "cat": "Sem categoria", "pay": "Débito", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 18.57}, {"d": "16/09/2026", "t": "19:14", "person": "Yanca", "desc": "Academia", "cat": "Sem categoria", "pay": "Pix", "card": "—", "orig": "Manual", "val": 80.0}, {"d": "17/09/2026", "t": "09:14", "person": "Yanca", "desc": "Whey", "cat": "Sem categoria", "pay": "Pix", "card": "—", "orig": "Manual", "val": 60.0}, {"d": "17/09/2026", "t": "10:39", "person": "Yanca", "desc": "Atacarejo", "cat": "Sem categoria", "pay": "Crédito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 198.46}, {"d": "18/09/2026", "t": "11:58", "person": "Robson", "desc": "Auriverde 53", "cat": "Mercado", "pay": "Débito", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 9.79}, {"d": "18/09/2026", "t": "12:31", "person": "Robson", "desc": "Teste", "cat": "Pessoal", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 0.01}, {"d": "18/09/2026", "t": "13:16", "person": "Yanca", "desc": "Teste", "cat": "Pessoal", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 0.01}, {"d": "18/09/2026", "t": "14:09", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 296.28}, {"d": "19/09/2026", "t": "14:15", "person": "Robson", "desc": "Teste", "cat": "Outros", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 0.01}, {"d": "19/09/2026", "t": "14:18", "person": "Yanca", "desc": "Teste", "cat": "Outros", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 0.01}, {"d": "19/09/2026", "t": "21:47", "person": "Robson", "desc": "Restaurante Alcaponi", "cat": "Restaurante/Delivery", "pay": "Débito", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 155.0}, {"d": "19/09/2026", "t": "22:03", "person": "Robson", "desc": "Posto Maximo", "cat": "Combustível", "pay": "Crédito", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 200.0}, {"d": "21/09/2026", "t": "12:12", "person": "Robson", "desc": "Farmacia Sao Joao", "cat": "Farmácia", "pay": "Débito", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 99.18}, {"d": "21/09/2026", "t": "13:20", "person": "Robson", "desc": "Amazon", "cat": "Saúde/Bem-estar", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 268.15}, {"d": "22/09/2026", "t": "10:24", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Débito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 10.98}, {"d": "22/09/2026", "t": "10:28", "person": "Yanca", "desc": "Evel Produtos Naturais", "cat": "Mercado", "pay": "Débito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 23.38}, {"d": "22/09/2026", "t": "13:34", "person": "Robson", "desc": "Deco", "cat": "Casa", "pay": "Débito", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 27.9}, {"d": "22/09/2026", "t": "20:31", "person": "Yanca", "desc": "Whey", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 120.0}, {"d": "23/09/2026", "t": "18:16", "person": "Robson", "desc": "Lavação Capricho", "cat": "Manutenção Veicular", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 120.0}, {"d": "24/09/2026", "t": "13:03", "person": "Yanca", "desc": "Mercado", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 128.0}, {"d": "25/09/2026", "t": "08:14", "person": "Yanca", "desc": "Atacarejo", "cat": "Mercado", "pay": "Crédito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 36.31}, {"d": "25/09/2026", "t": "13:47", "person": "Yanca", "desc": "Bono", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 110.0}, {"d": "25/09/2026", "t": "18:37", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Débito", "card": "Não se aplica", "orig": "Manual", "val": 16.56}, {"d": "26/09/2026", "t": "09:10", "person": "Yanca", "desc": "Auriverde", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 316.0}, {"d": "26/09/2026", "t": "09:30", "person": "Yanca", "desc": "Agregar", "cat": "Mercado", "pay": "Débito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 17.0}, {"d": "26/09/2026", "t": "11:29", "person": "Yanca", "desc": "Unha", "cat": "Saúde/Bem-estar", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 8.0}, {"d": "26/09/2026", "t": "17:35", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Débito", "card": "Não se aplica", "orig": "Manual", "val": 47.0}, {"d": "27/09/2026", "t": "09:33", "person": "Yanca", "desc": "Diamante 2", "cat": "Padaria", "pay": "Débito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 7.5}, {"d": "28/09/2026", "t": "09:57", "person": "Yanca", "desc": "Água", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 4.0}, {"d": "28/09/2026", "t": "12:10", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Débito", "card": "Não se aplica", "orig": "Manual", "val": 9.48}, {"d": "29/09/2026", "t": "08:25", "person": "Robson", "desc": "Almoço Guris", "cat": "Lazer", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 41.0}, {"d": "30/09/2026", "t": "11:27", "person": "Yanca", "desc": "Morangos", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 40.0}, {"d": "01/10/2026", "t": "07:06", "person": "Robson", "desc": "Bolfe", "cat": "Padaria", "pay": "Débito", "card": "Não se aplica", "orig": "Manual", "val": 9.0}, {"d": "01/10/2026", "t": "12:41", "person": "Yanca", "desc": "Bono", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 148.0}, {"d": "01/10/2026", "t": "12:42", "person": "Yanca", "desc": "Ével", "cat": "Saúde/Bem-estar", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 20.0}, {"d": "01/10/2026", "t": "18:14", "person": "Yanca", "desc": "Criativa", "cat": "Casa", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 112.0}, {"d": "01/10/2026", "t": "18:15", "person": "Yanca", "desc": "Auriverde", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 249.0}, {"d": "02/10/2026", "t": "18:18", "person": "Robson", "desc": "Olímpio", "cat": "Padaria", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 18.0}, {"d": "03/10/2026", "t": "10:29", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 41.43}, {"d": "03/10/2026", "t": "11:06", "person": "Yanca", "desc": "Unha", "cat": "Saúde/Bem-estar", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 58.0}, {"d": "03/10/2026", "t": "19:47", "person": "Robson", "desc": "Mps Comercio De Combus", "cat": "Combustível", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 100.0}, {"d": "03/10/2026", "t": "21:17", "person": "Robson", "desc": "Churrascaria Do Alemao", "cat": "Restaurante/Delivery", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 170.0}, {"d": "04/10/2026", "t": "15:56", "person": "Robson", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 153.76}, {"d": "05/10/2026", "t": "06:54", "person": "Yanca", "desc": "Academia", "cat": "Saúde/Bem-estar", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 80.0}, {"d": "05/10/2026", "t": "12:50", "person": "Robson", "desc": "Amazon", "cat": "Animais", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 43.8}, {"d": "05/10/2026", "t": "12:52", "person": "Yanca", "desc": "Pix Ajudar Cachorro", "cat": "Outros", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 20.0}, {"d": "06/10/2026", "t": "12:26", "person": "Yanca", "desc": "Bono", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 70.0}, {"d": "07/10/2026", "t": "10:54", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 30.97}, {"d": "07/10/2026", "t": "21:18", "person": "Yanca", "desc": "Água", "cat": "Outros", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 3.0}, {"d": "07/10/2026", "t": "21:25", "person": "Yanca", "desc": "Morangos", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 20.0}, {"d": "08/10/2026", "t": "08:22", "person": "Robson", "desc": "Bolfe", "cat": "Padaria", "pay": "Débito", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 5.94}, {"d": "08/10/2026", "t": "10:49", "person": "Yanca", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 112.0}, {"d": "08/10/2026", "t": "12:01", "person": "Robson", "desc": "Auriverde", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 71.84}, {"d": "08/10/2026", "t": "12:09", "person": "Robson", "desc": "Posto Máximo", "cat": "Restaurante/Delivery", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 59.8}, {"d": "08/10/2026", "t": "21:54", "person": "Robson", "desc": "Alberi Spier", "cat": "Lazer", "pay": "Crédito", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 45.0}, {"d": "09/10/2026", "t": "10:02", "person": "Robson", "desc": "Janta Programa Nascer", "cat": "Lazer", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 39.36}, {"d": "10/10/2026", "t": "08:38", "person": "Yanca", "desc": "Casa do agricultor", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 42.0}, {"d": "10/10/2026", "t": "08:55", "person": "Yanca", "desc": "Diamante", "cat": "Padaria", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 10.0}, {"d": "10/10/2026", "t": "09:13", "person": "Yanca", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 91.0}, {"d": "10/10/2026", "t": "09:41", "person": "Yanca", "desc": "Ével", "cat": "Mercado", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 23.0}, {"d": "10/10/2026", "t": "10:39", "person": "Robson", "desc": "Fidalga", "cat": "Saúde/Bem-estar", "pay": "Crédito", "card": "Não se aplica", "orig": "Manual", "val": 60.0}, {"d": "10/10/2026", "t": "11:09", "person": "Robson", "desc": "Auriverde", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 189.19}, {"d": "10/10/2026", "t": "19:07", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 29.95}, {"d": "10/10/2026", "t": "19:20", "person": "Robson", "desc": "Diamante 2", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 5.98}, {"d": "11/10/2026", "t": "15:22", "person": "Yanca", "desc": "Teste", "cat": "Outros", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 1.0}, {"d": "11/10/2026", "t": "15:22", "person": "Yanca", "desc": "Teste", "cat": "Outros", "pay": "Débito", "card": "Sicredi Yanca", "orig": "Manual", "val": 1.0}, {"d": "12/10/2026", "t": "11:14", "person": "Robson", "desc": "Adiqplu*juares Ferreir", "cat": "Saúde/Bem-estar", "pay": "Crédito", "card": "Sicoobcard Mastercard Classico", "orig": "Apple Pay", "val": 15.0}, {"d": "12/10/2026", "t": "11:28", "person": "Robson", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 60.43}, {"d": "12/10/2026", "t": "15:07", "person": "Robson", "desc": "Amazon", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Robson", "orig": "Manual", "val": 84.89}, {"d": "12/10/2026", "t": "16:43", "person": "Robson", "desc": "Auto Posto Diamante II", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 25.0}, {"d": "14/10/2026", "t": "09:04", "person": "Robson", "desc": "Pix Marketplace, CNPJ 10.573.521/0001-91.", "cat": "Pessoal", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 113.99}, {"d": "14/10/2026", "t": "19:44", "person": "Robson", "desc": "Hta Academia, CNPJ 17.019.797/0001-71.", "cat": "Saúde/Bem-estar", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 80.0}, {"d": "14/10/2026", "t": "20:23", "person": "Robson", "desc": "Clamed Farmacias, CNPJ 84.683.481/0001-77.", "cat": "Farmácia", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 54.9}, {"d": "15/10/2026", "t": "09:31", "person": "Robson", "desc": "Caixa Economica Federal, CNPJ 00.360.305/0001-04.", "cat": "Pessoal", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 18.0}, {"d": "15/10/2026", "t": "20:23", "person": "Yanca", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 19.0}, {"d": "16/10/2026", "t": "12:13", "person": "Robson", "desc": "Máximo", "cat": "Combustível", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 100.0}, {"d": "16/10/2026", "t": "17:41", "person": "Yanca", "desc": "Casa agricultura", "cat": "Mercado", "pay": "Débito", "card": "Sicredi Yanca", "orig": "Manual", "val": 23.0}, {"d": "16/10/2026", "t": "18:59", "person": "Yanca", "desc": "Auriverde", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 344.0}, {"d": "16/10/2026", "t": "19:29", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 76.8}, {"d": "17/10/2026", "t": "08:23", "person": "Yanca", "desc": "Otica Flor De Liz Ltda", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 34.9}, {"d": "17/10/2026", "t": "21:26", "person": "Robson", "desc": "Dom Cleo", "cat": "Restaurante/Delivery", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 149.0}, {"d": "20/10/2026", "t": "19:27", "person": "Yanca", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 25.0}, {"d": "20/10/2026", "t": "22:36", "person": "Robson", "desc": "Lari Roque Willms", "cat": "Lazer", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 28.0}, {"d": "21/10/2026", "t": "18:34", "person": "Robson", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 101.11}, {"d": "21/10/2026", "t": "21:27", "person": "Yanca", "desc": "Varanda Burger Coffee", "cat": "Restaurante/Delivery", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 68.0}, {"d": "22/10/2026", "t": "08:56", "person": "Yanca", "desc": "Água", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 4.0}, {"d": "22/10/2026", "t": "12:05", "person": "Robson", "desc": "Clamed Farmacias, CNPJ 84.683.481/0001-77.", "cat": "Farmácia", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 64.14}, {"d": "23/10/2026", "t": "13:57", "person": "Yanca", "desc": "Auriverde 53", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 196.91}, {"d": "23/10/2026", "t": "16:16", "person": "Yanca", "desc": "Unha", "cat": "Pessoal", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 90.0}, {"d": "23/10/2026", "t": "16:25", "person": "Yanca", "desc": "Pão Olímpio", "cat": "Padaria", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 13.5}, {"d": "23/10/2026", "t": "17:06", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 352.93}, {"d": "23/10/2026", "t": "21:59", "person": "Robson", "desc": "Dom Cléo Pizzaria e Hamburgueria", "cat": "Restaurante/Delivery", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 122.0}, {"d": "24/10/2026", "t": "08:57", "person": "Robson", "desc": "Super Auriverde", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 139.81}, {"d": "24/10/2026", "t": "08:58", "person": "Yanca", "desc": "Viva mais", "cat": "Presente", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 137.0}, {"d": "24/10/2026", "t": "09:17", "person": "Yanca", "desc": "Tumeleiro", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 178.0}, {"d": "24/10/2026", "t": "09:45", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 39.28}, {"d": "24/10/2026", "t": "09:51", "person": "Yanca", "desc": "Evel Produtos Naturais", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 50.38}, {"d": "24/10/2026", "t": "10:04", "person": "Yanca", "desc": "Casa do agricultor", "cat": "Mercado", "pay": "Débito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 79.0}, {"d": "25/10/2026", "t": "10:41", "person": "Robson", "desc": "Máximo", "cat": "Combustível", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 193.0}, {"d": "25/10/2026", "t": "11:02", "person": "Robson", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 29.42}, {"d": "26/10/2026", "t": "10:04", "person": "Yanca", "desc": "Inscrição Prova PMSC", "cat": "Outros", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 200.0}, {"d": "26/10/2026", "t": "16:20", "person": "Robson", "desc": "Jose Francisco Muller", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 58.0}, {"d": "26/10/2026", "t": "17:16", "person": "Robson", "desc": "Caixa Economica Federal, CNPJ 00.360.305/0001-04.", "cat": "Outros", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 6.0}, {"d": "27/10/2026", "t": "08:17", "person": "Robson", "desc": "Oeste Cores Ltda", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 194.0}, {"d": "27/10/2026", "t": "08:20", "person": "Robson", "desc": "Panificadora Bolfe", "cat": "Padaria", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 7.36}, {"d": "27/10/2026", "t": "20:08", "person": "Yanca", "desc": "Padel", "cat": "Outros", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 20.0}, {"d": "29/10/2026", "t": "10:28", "person": "Yanca", "desc": "Bem Popular Brasil", "cat": "Farmácia", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 24.99}, {"d": "29/10/2026", "t": "13:17", "person": "Robson", "desc": "Amazon", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 56.12}, {"d": "29/10/2026", "t": "17:06", "person": "Yanca", "desc": "Ével", "cat": "Mercado", "pay": "Débito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 41.0}, {"d": "29/10/2026", "t": "17:07", "person": "Yanca", "desc": "Morangos", "cat": "Mercado", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 40.0}, {"d": "30/10/2026", "t": "13:56", "person": "Robson", "desc": "Shoppe", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 79.9}, {"d": "30/10/2026", "t": "19:34", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 376.47}, {"d": "31/10/2026", "t": "09:34", "person": "Yanca", "desc": "Criativa", "cat": "Presente", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 48.0}, {"d": "31/10/2026", "t": "09:34", "person": "Yanca", "desc": "Mercadinho", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 29.0}, {"d": "31/10/2026", "t": "20:34", "person": "Robson", "desc": "Dom Cleo Pizzaria", "cat": "Restaurante/Delivery", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 113.0}, {"d": "02/11/2026", "t": "10:56", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 56.39}, {"d": "03/11/2026", "t": "21:22", "person": "Robson", "desc": "Lari", "cat": "Lazer", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 14.0}, {"d": "04/11/2026", "t": "16:45", "person": "Yanca", "desc": "Morangos", "cat": "Mercado", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 20.0}, {"d": "04/11/2026", "t": "16:45", "person": "Yanca", "desc": "Boleto Seguro Sicredi", "cat": "Pessoal", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 26.5}, {"d": "06/11/2026", "t": "10:47", "person": "Robson", "desc": "Eletronica A&b, CNPJ 80.105.596/0001-23.", "cat": "Casa", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 70.0}, {"d": "06/11/2026", "t": "18:04", "person": "Yanca", "desc": "Lojao Do Sul - Maravil", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 45.0}, {"d": "06/11/2026", "t": "18:49", "person": "Robson", "desc": "Super Auriverde", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 203.48}, {"d": "06/11/2026", "t": "19:49", "person": "Robson", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 330.24}, {"d": "07/11/2026", "t": "08:17", "person": "Robson", "desc": "64.786.187 Leticia Panzenhagen De Oliveira, CNPJ 64.786.187/0001-83.", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 3.0}, {"d": "07/11/2026", "t": "08:28", "person": "Yanca", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 19.0}, {"d": "07/11/2026", "t": "08:28", "person": "Yanca", "desc": "Dona Lara", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 120.0}, {"d": "07/11/2026", "t": "10:16", "person": "Robson", "desc": "Kachava", "cat": "Saúde/Bem-estar", "pay": "Crédito", "card": "Sicoob Robson", "orig": "Manual", "val": 60.0}, {"d": "07/11/2026", "t": "10:18", "person": "Robson", "desc": "Casa do Agricultor", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 17.0}, {"d": "07/11/2026", "t": "10:46", "person": "Robson", "desc": "Loja dona", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 24.0}, {"d": "07/11/2026", "t": "14:16", "person": "Robson", "desc": "Criativa", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 109.92}, {"d": "08/11/2026", "t": "11:49", "person": "Robson", "desc": "Brasa Frango", "cat": "Restaurante/Delivery", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 60.0}, {"d": "08/11/2026", "t": "20:54", "person": "Robson", "desc": "Mercado Livre", "cat": "Casa", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 24.12}, {"d": "09/11/2026", "t": "21:52", "person": "Robson", "desc": "Celesc Distribuicao S.a, CNPJ 08.336.783/0001-90.", "cat": "Casa", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 229.7}, {"d": "09/11/2026", "t": "23:23", "person": "Robson", "desc": "Petlove", "cat": "Animais", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 296.1}, {"d": "10/11/2026", "t": "12:14", "person": "Yanca", "desc": "Morangos", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 40.0}, {"d": "10/11/2026", "t": "17:31", "person": "Robson", "desc": "Mercado Livre", "cat": "Pessoal", "pay": "Crédito", "card": "Merc. Pago Robson", "orig": "Manual", "val": 550.0}, {"d": "10/11/2026", "t": "17:49", "person": "Robson", "desc": "Mercado Livre", "cat": "Casa", "pay": "Crédito", "card": "Merc. Pago Robson", "orig": "Manual", "val": 493.91}, {"d": "10/11/2026", "t": "21:44", "person": "Yanca", "desc": "Padel", "cat": "Lazer", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 37.5}, {"d": "11/11/2026", "t": "09:47", "person": "Robson", "desc": "Lari", "cat": "Lazer", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 32.0}, {"d": "11/11/2026", "t": "10:41", "person": "Yanca", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 36.0}, {"d": "11/11/2026", "t": "13:48", "person": "Robson", "desc": "Pix Marketplace, CNPJ 10.573.521/0001-91.", "cat": "Casa", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 19.49}, {"d": "11/11/2026", "t": "14:09", "person": "Robson", "desc": "Mercado Livre", "cat": "Casa", "pay": "Crédito", "card": "Merc. Pago Robson", "orig": "Manual", "val": 3271.44}, {"d": "11/11/2026", "t": "18:25", "person": "Robson", "desc": "Posto Máximo", "cat": "Combustível", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 95.0}, {"d": "12/11/2026", "t": "21:23", "person": "Robson", "desc": "Pix Marketplace, CNPJ 10.573.521/0001-91.", "cat": "Animais", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 19.39}, {"d": "13/11/2026", "t": "08:08", "person": "Robson", "desc": "Relojoias", "cat": "Pessoal", "pay": "Débito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 15.0}, {"d": "13/11/2026", "t": "09:38", "person": "Yanca", "desc": "Rancho Oeste", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 87.0}, {"d": "13/11/2026", "t": "14:08", "person": "Yanca", "desc": "Lojao do Sul", "cat": "Casa", "pay": "Crédito", "card": "Sicredi Yanca", "orig": "Manual", "val": 135.0}, {"d": "13/11/2026", "t": "16:54", "person": "Yanca", "desc": "Jantar dançante", "cat": "Lazer", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 110.0}, {"d": "13/11/2026", "t": "16:55", "person": "Yanca", "desc": "Pizza beneficente", "cat": "Lazer", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 34.0}, {"d": "13/11/2026", "t": "18:56", "person": "Yanca", "desc": "Auriverde 53", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 284.34}, {"d": "13/11/2026", "t": "19:44", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 352.03}, {"d": "13/11/2026", "t": "19:54", "person": "Yanca", "desc": "Evel Produtos Naturais", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 49.67}, {"d": "14/11/2026", "t": "08:32", "person": "Yanca", "desc": "Taruma Alimentos", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 113.51}, {"d": "14/11/2026", "t": "08:41", "person": "Robson", "desc": "Atacarejo", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 30.34}, {"d": "15/11/2026", "t": "01:33", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 137.76}, {"d": "15/11/2026", "t": "01:52", "person": "Yanca", "desc": "Unha", "cat": "Saúde/Bem-estar", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 81.0}, {"d": "15/11/2026", "t": "14:06", "person": "Robson", "desc": "Pay2m Solucoes Financeiras Ltda, CNPJ 50.226.014/0001-04. Pagamento PIX.", "cat": "Outros", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 9.35}, {"d": "16/11/2026", "t": "20:43", "person": "Yanca", "desc": "Manteiga", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 14.0}, {"d": "16/11/2026", "t": "20:44", "person": "Yanca", "desc": "Tilápia", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 80.0}, {"d": "17/11/2026", "t": "10:56", "person": "Yanca", "desc": "Farmácia", "cat": "Farmácia", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 37.0}, {"d": "17/11/2026", "t": "21:36", "person": "Yanca", "desc": "Padel", "cat": "Lazer", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 37.5}, {"d": "18/11/2026", "t": "15:47", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 56.75}, {"d": "18/11/2026", "t": "15:53", "person": "Yanca", "desc": "Evel Produtos Naturais", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 32.72}, {"d": "18/11/2026", "t": "17:18", "person": "Robson", "desc": "Mercado Livre", "cat": "Casa", "pay": "Crédito", "card": "Merc. Pago Robson", "orig": "Manual", "val": 61.0}, {"d": "19/11/2026", "t": "09:22", "person": "Yanca", "desc": "Morangos", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 40.0}, {"d": "19/11/2026", "t": "09:22", "person": "Yanca", "desc": "Whey", "cat": "Saúde/Bem-estar", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 80.0}, {"d": "19/11/2026", "t": "13:53", "person": "Yanca", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 323.0}, {"d": "19/11/2026", "t": "14:21", "person": "Yanca", "desc": "Super Auriverde", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 249.66}, {"d": "19/11/2026", "t": "22:43", "person": "Yanca", "desc": "TG", "cat": "Farmácia", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 262.0}, {"d": "21/11/2026", "t": "14:05", "person": "Robson", "desc": "L T Schultz Ltda, CNPJ 64.540.455/0001-82.", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 129.0}, {"d": "21/11/2026", "t": "14:09", "person": "Yanca", "desc": "Mercado Gabriel", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 542.0}, {"d": "21/11/2026", "t": "15:28", "person": "Yanca", "desc": "D. L. Cosmeticos", "cat": "Farmácia", "pay": "Crédito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 350.98}, {"d": "21/11/2026", "t": "15:36", "person": "Yanca", "desc": "Bonno FreeShop", "cat": "Mercado", "pay": "Crédito", "card": "Sicredi Yanca", "orig": "Manual", "val": 353.0}, {"d": "21/11/2026", "t": "16:26", "person": "Yanca", "desc": "Global Supply Duty Fre", "cat": "Mercado", "pay": "Crédito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 329.45}, {"d": "21/11/2026", "t": "16:58", "person": "Yanca", "desc": "Liberty Dutty Free", "cat": "Mercado", "pay": "Crédito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 428.09}, {"d": "22/11/2026", "t": "15:59", "person": "Robson", "desc": "Jantar Dançante", "cat": "Lazer", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 93.0}, {"d": "22/11/2026", "t": "20:00", "person": "Robson", "desc": "Pay2m Solucoes Financeiras Ltda, CNPJ 50.226.014/0001-04. Pagamento PIX.", "cat": "Lazer", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 24.0}, {"d": "23/11/2026", "t": "18:05", "person": "Robson", "desc": "Agropecuaria Verdes Campos Ltda, CNPJ 07.554.334/0001-56.", "cat": "Casa", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 18.0}, {"d": "24/11/2026", "t": "21:41", "person": "Yanca", "desc": "Padel", "cat": "Lazer", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 38.0}, {"d": "25/11/2026", "t": "13:35", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Débito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 5.49}, {"d": "25/11/2026", "t": "18:13", "person": "Robson", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Débito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 10.68}, {"d": "26/11/2026", "t": "09:32", "person": "Robson", "desc": "Mercado Livre", "cat": "Casa", "pay": "Crédito", "card": "Merc. Pago Robson", "orig": "Manual", "val": 129.6}, {"d": "26/11/2026", "t": "17:47", "person": "Robson", "desc": "Marcelo Rissi", "cat": "Manutenção", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 70.0}, {"d": "26/11/2026", "t": "19:04", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 63.96}, {"d": "27/11/2026", "t": "15:27", "person": "Yanca", "desc": "Mercado livre", "cat": "Pessoal", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 152.0}, {"d": "27/11/2026", "t": "15:27", "person": "Yanca", "desc": "Mercado livre", "cat": "Pessoal", "pay": "Crédito", "card": "Sicredi Yanca", "orig": "Manual", "val": 166.0}, {"d": "28/11/2026", "t": "08:54", "person": "Robson", "desc": "Loja Maravilha", "cat": "Casa", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 1999.01}, {"d": "28/11/2026", "t": "09:08", "person": "Robson", "desc": "Panificadora Bolfe", "cat": "Padaria", "pay": "Débito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 13.3}, {"d": "28/11/2026", "t": "11:18", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 60.5}, {"d": "28/11/2026", "t": "15:12", "person": "Yanca", "desc": "Pott", "cat": "Casa", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 280.0}, {"d": "28/11/2026", "t": "15:59", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 283.0}, {"d": "28/11/2026", "t": "16:04", "person": "Yanca", "desc": "Ével", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 26.0}, {"d": "29/11/2026", "t": "16:54", "person": "Robson", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 67.0}, {"d": "29/11/2026", "t": "22:30", "person": "Yanca", "desc": "Mercado livre (brindes, velas)", "cat": "Casa", "pay": "Crédito", "card": "Sicredi Yanca", "orig": "Manual", "val": 217.0}, {"d": "30/11/2026", "t": "18:59", "person": "Robson", "desc": "Clacir Kinner", "cat": "Casa", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 80.0}, {"d": "30/11/2026", "t": "18:59", "person": "Robson", "desc": "Clacir Kinner", "cat": "Casa", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 200.0}, {"d": "01/12/2026", "t": "13:24", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 18.96}, {"d": "01/12/2026", "t": "17:51", "person": "Yanca", "desc": "Café", "cat": "Padaria", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 66.0}, {"d": "01/12/2026", "t": "21:35", "person": "Yanca", "desc": "Vox Padel", "cat": "Lazer", "pay": "Débito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 37.5}, {"d": "01/12/2026", "t": "22:10", "person": "Robson", "desc": "Lari", "cat": "Lazer", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 30.0}, {"d": "02/12/2026", "t": "07:56", "person": "Robson", "desc": "Posto Máximo", "cat": "Combustível", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 95.65}, {"d": "02/12/2026", "t": "09:31", "person": "Robson", "desc": "Jose Francisco Muller", "cat": "Mercado", "pay": "Pix", "card": "Não se aplica", "orig": "Notificação", "val": 85.0}, {"d": "02/12/2026", "t": "12:16", "person": "Robson", "desc": "Auriverde 53", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 31.94}, {"d": "02/12/2026", "t": "13:15", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 22.48}, {"d": "02/12/2026", "t": "13:18", "person": "Yanca", "desc": "Evel Produtos Naturais", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 7.83}, {"d": "03/12/2026", "t": "08:04", "person": "Robson", "desc": "Panificadora Bolfe", "cat": "Padaria", "pay": "Débito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 5.47}, {"d": "03/12/2026", "t": "12:15", "person": "Robson", "desc": "Super Auriverde", "cat": "Mercado", "pay": "Débito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 18.36}, {"d": "03/12/2026", "t": "17:12", "person": "Robson", "desc": "Meurer", "cat": "Manutenção Veicular", "pay": "Crédito", "card": "Sicoob Robson", "orig": "Manual", "val": 2187.0}, {"d": "03/12/2026", "t": "17:56", "person": "Robson", "desc": "Top Sport Comercio De", "cat": "Vestuário", "pay": "Crédito", "card": "Cartão C6 Standard Mastercard", "orig": "Apple Pay", "val": 206.9}, {"d": "03/12/2026", "t": "19:07", "person": "Yanca", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 62.0}, {"d": "04/12/2026", "t": "08:49", "person": "Robson", "desc": "Pott", "cat": "Casa", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 62.0}, {"d": "04/12/2026", "t": "13:29", "person": "Robson", "desc": "Rosi modas", "cat": "Presente", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 53.0}, {"d": "04/12/2026", "t": "16:41", "person": "Yanca", "desc": "Unha", "cat": "Saúde/Bem-estar", "pay": "Dinheiro", "card": "Não se aplica", "orig": "Manual", "val": 120.0}, {"d": "04/12/2026", "t": "16:42", "person": "Yanca", "desc": "Auriverde", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 124.0}, {"d": "04/12/2026", "t": "16:42", "person": "Yanca", "desc": "Mercadinho", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 40.0}, {"d": "04/12/2026", "t": "16:42", "person": "Yanca", "desc": "Bonno", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 129.0}, {"d": "04/12/2026", "t": "18:19", "person": "Yanca", "desc": "Vipi Supermercados E B", "cat": "Mercado", "pay": "Crédito", "card": "Sicoob Mastercard Gold Plus", "orig": "Apple Pay", "val": 30.78}, {"d": "05/12/2026", "t": "16:16", "person": "Yanca", "desc": "Salao De Beleza Belo L", "cat": "Pessoal", "pay": "Crédito", "card": "Sicredi Mastercard Gold", "orig": "Apple Pay", "val": 600.0}, {"d": "05/12/2026", "t": "17:23", "person": "Yanca", "desc": "Fotos Crossfit", "cat": "Pessoal", "pay": "Pix", "card": "Não se aplica", "orig": "Manual", "val": 33.0}, {"d": "06/12/2026", "t": "14:57", "person": "Robson", "desc": "Dom Cleo", "cat": "Restaurante/Delivery", "pay": "Crédito", "card": "Sicoob Conjunta", "orig": "Manual", "val": 130.0}];
+var fmt = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+var fmtPct = function(x){ return x.toFixed(2).replace('.',',')+'%'; };
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function uniq(key){ var s={},out=[]; DATA.forEach(function(r){ if(!s[r[key]]){s[r[key]]=1;out.push(r[key]);} }); return out.sort(); }
+function fillSelect(id, vals){ var el=document.getElementById(id); vals.forEach(function(v){ var o=document.createElement('option'); o.value=v; o.textContent=v; el.appendChild(o); }); }
+fillSelect('f-cat', uniq('cat')); fillSelect('f-pay', uniq('pay')); fillSelect('f-card', uniq('card')); fillSelect('f-local', uniq('desc'));
+function monthKey(d){ return d.slice(3); }
+function filtered(){
+  var m=document.getElementById('f-mes').value, pe=document.getElementById('f-pessoa').value, c=document.getElementById('f-cat').value, p=document.getElementById('f-pay').value, k=document.getElementById('f-card').value, l=document.getElementById('f-local').value;
+  return DATA.filter(function(r){ return (!m||monthKey(r.d)===m)&&(!pe||r.person===pe)&&(!c||r.cat===c)&&(!p||r.pay===p)&&(!k||r.card===k)&&(!l||r.desc===l); });
+}
+function cardGroup(r){ if(r.card==='Sicoob Mastercard Gold Plus') return 'Sicoob Conjunta'; if(r.card==='Sicredi Mastercard Gold') return 'Sicredi Yanca'; if(r.card==='—') return 'Sem cartão informado'; return r.card; }
+function groupCard(rows){ var m={}; rows.forEach(function(r){ var k=cardGroup(r); m[k]=(m[k]||0)+r.val; }); return Object.keys(m).map(function(k){return [k,m[k]];}).sort(function(a,b){return b[1]-a[1];}); }
+function groupSum(rows,key){ var m={}; rows.forEach(function(r){ m[r[key]]=(m[r[key]]||0)+r.val; }); return Object.keys(m).map(function(k){return [k,m[k]];}).sort(function(a,b){return b[1]-a[1];}); }
+function bars(elId, pairs, total, alt){
+  var el=document.getElementById(elId); if(!pairs.length){ el.innerHTML='<p class="hint">Nenhum lançamento neste filtro.</p>'; return; }
+  var max=pairs[0][1];
+  el.innerHTML=pairs.map(function(pr){
+    var pct= total? pr[1]/total*100:0; var w= max? Math.max(2, pr[1]/max*100):0;
+    return '<div class="barrow"><span class="name" title="'+esc(pr[0])+'">'+esc(pr[0])+'</span><span class="track"><span class="fill'+(alt?' alt':'')+'" style="display:block;width:'+w+'%"></span></span><span class="amt">'+fmt.format(pr[1])+' <span class="pct">'+fmtPct(pct)+'</span></span></div>';
+  }).join('');
+}
+function render(){
+  var rows=filtered();
+  var total=rows.reduce(function(s,r){return s+r.val;},0);
+  var allTotal=DATA.reduce(function(s,r){return s+r.val;},0);
+  document.getElementById('k-total').textContent=fmt.format(total);
+  document.getElementById('k-total-sub').textContent= rows.length===DATA.length ? '12/09 a 06/12/2026 · tudo' : fmtPct(allTotal? total/allTotal*100:0)+' do total geral';
+  var robRows=rows.filter(function(r){return r.person==='Robson';}), yanRows=rows.filter(function(r){return r.person==='Yanca';});
+  var robTotal=robRows.reduce(function(s,r){return s+r.val;},0), yanTotal=yanRows.reduce(function(s,r){return s+r.val;},0);
+  document.getElementById('k-robson').textContent=fmt.format(robTotal);
+  document.getElementById('k-robson-sub').textContent=(total?fmtPct(robTotal/total*100):'—')+' do total no filtro · '+robRows.length+' lançamentos';
+  document.getElementById('k-yanca').textContent=fmt.format(yanTotal);
+  document.getElementById('k-yanca-sub').textContent=(total?fmtPct(yanTotal/total*100):'—')+' do total no filtro · '+yanRows.length+' lançamentos';
+  document.getElementById('k-ticket').textContent= rows.length? fmt.format(total/rows.length):'—';
+  document.getElementById('k-count').textContent= rows.length;
+  document.getElementById('k-count-sub').textContent= 'de '+DATA.length+' no total';
+  var cats={}; rows.forEach(function(r){cats[r.cat]=1;}); document.getElementById('k-cats').textContent=Object.keys(cats).length;
+  bars('chart-cat', groupSum(rows,'cat'), total, false);
+  bars('chart-pay', groupSum(rows,'pay'), total, true);
+  bars('chart-card', groupCard(rows), total, false);
+  var identTotal=rows.filter(function(r){return r.card!=='—';}).reduce(function(s,r){return s+r.val;},0);
+  document.getElementById('card-ident').textContent='Cartão identificado: '+(total?fmtPct(identTotal/total*100):'—')+' do total no filtro';
+  // monthly (always from full DATA, highlight filter)
+  var msel=document.getElementById('f-mes').value;
+  var months=[['09/2026','Set/26'],['10/2026','Out/26'],['11/2026','Nov/26'],['12/2026','Dez/26*']];
+  document.getElementById('chart-month').innerHTML=months.map(function(mo){
+    var sub=DATA.filter(function(r){return monthKey(r.d)===mo[0];});
+    var t=sub.reduce(function(s,r){return s+r.val;},0);
+    var sr=sub.filter(function(r){return r.person==='Robson';}), sy=sub.filter(function(r){return r.person==='Yanca';});
+    var tr=sr.reduce(function(s,r){return s+r.val;},0), ty=sy.reduce(function(s,r){return s+r.val;},0);
+    return '<div class="month-box'+(msel===mo[0]?' active':'')+'"><div class="m">'+mo[1]+'</div><div class="v">'+fmt.format(t)+'</div><div class="p"><span class="dot" style="background:var(--bar)"></span>Robson '+fmt.format(tr)+' ('+sr.length+')</div><div class="p"><span class="dot" style="background:var(--teal)"></span>Yanca '+fmt.format(ty)+' ('+sy.length+')</div><div class="c">'+sub.length+' lançamentos · ticket '+fmt.format(sub.length?t/sub.length:0)+'</div></div>';
+  }).join('') + '<p class="hint" style="grid-column:1/-1;text-align:left;margin:2px 0 0">* Dezembro parcial, até dia 06 (Yanca até 05/12). Totais mensais completos, independente do filtro de mês.</p>';
+  // top 5
+  var top=rows.slice().sort(function(a,b){return b.val-a.val;}).slice(0,5);
+  document.getElementById('top-list').innerHTML= top.length? top.map(function(r){
+    return '<div class="barrow" style="grid-template-columns:1fr auto"><span class="name" style="text-align:left">'+esc(r.desc)+' <span class="pct">'+r.d+' · '+esc(r.person)+' · '+esc(r.cat)+'</span></span><span class="amt">'+fmt.format(r.val)+'</span></div>';
+  }).join('') : '<p class="hint">Nenhum lançamento neste filtro.</p>';
+  // daily (stacked per person, like the BI: Robson dark blue below, Yanca teal on top)
+  var byDay={}, byDayR={}, byDayY={};
+  rows.forEach(function(r){ byDay[r.d]=(byDay[r.d]||0)+r.val; if(r.person==='Yanca'){ byDayY[r.d]=(byDayY[r.d]||0)+r.val; } else { byDayR[r.d]=(byDayR[r.d]||0)+r.val; } });
+  var days=Object.keys(byDay).sort(function(a,b){ var pa=a.split('/'),pb=b.split('/'); return new Date(pb[2],pb[1]-1,pb[0])-new Date(pa[2],pa[1]-1,pa[0]); }).reverse();
+  var maxD=0; days.forEach(function(d){ if(byDay[d]>maxD) maxD=byDay[d]; });
+  document.getElementById('chart-daily').innerHTML= days.map(function(d){
+    var vr=byDayR[d]||0, vy=byDayY[d]||0;
+    var hr=maxD&&vr? Math.max(1.2, vr/maxD*100):0, hy=maxD&&vy? Math.max(1.2, vy/maxD*100):0;
+    var title=d+': total '+fmt.format(byDay[d])+' · Robson '+fmt.format(vr)+' · Yanca '+fmt.format(vy);
+    var segY=vy? '<div class="bar yanca'+(vr?'':' solo')+'" style="height:'+hy+'%" title="'+title+'"></div>':'';
+    var segR=vr? '<div class="bar robson'+(vy?'':' solo')+'" style="height:'+hr+'%" title="'+title+'"></div>':'';
+    return '<div class="col">'+segY+segR+'</div>';
+  }).join('') || '<p class="hint">Sem dados.</p>';
+  document.getElementById('chart-daily-labels').innerHTML= days.map(function(d){ return '<span>'+d.slice(0,5)+'</span>'; }).join('');
+  var peakDay=days.reduce(function(best,d){ return (!best||byDay[d]>byDay[best])?d:best; }, null);
+  document.getElementById('daily-hint').textContent= peakDay? ('Dia de maior gasto no filtro: '+peakDay+' — '+fmt.format(byDay[peakDay])+' (Robson '+fmt.format(byDayR[peakDay]||0)+' · Yanca '+fmt.format(byDayY[peakDay]||0)+'). Barras empilhadas por pessoa.') : 'Sem lançamentos neste filtro.';
+  renderTable(rows);
+}
+function renderTable(baseRows){
+  var q=(document.getElementById('q').value||'').toLowerCase();
+  var sort=document.getElementById('sort').value;
+  var rows=baseRows.filter(function(r){ if(!q) return true; var hay=(r.desc+' '+r.person+' '+r.cat+' '+r.pay+' '+r.card+' '+r.orig+' '+r.d).toLowerCase(); return hay.indexOf(q)>-1; });
+  function dateVal(r){ var p=r.d.split('/'); return new Date(p[2],p[1]-1,p[0], parseInt((r.t||'00:00').split(':')[0]), parseInt((r.t||'00:00').split(':')[1])); }
+  rows.sort(function(a,b){ if(sort==='date-desc') return dateVal(b)-dateVal(a); if(sort==='date-asc') return dateVal(a)-dateVal(b); if(sort==='val-desc') return b.val-a.val; return a.val-b.val; });
+  var tot=rows.reduce(function(s,r){return s+r.val;},0);
+  var totR=rows.filter(function(r){return r.person==='Robson';}).reduce(function(s,r){return s+r.val;},0);
+  var totY=rows.filter(function(r){return r.person==='Yanca';}).reduce(function(s,r){return s+r.val;},0);
+  document.getElementById('lan-summary').textContent= rows.length+' lançamento(s) · soma '+fmt.format(tot)+' · Robson '+fmt.format(totR)+' · Yanca '+fmt.format(totY)+(q?' · busca: “'+document.getElementById('q').value+'”':'');
+  document.getElementById('tbody').innerHTML= rows.map(function(r){
+    return '<tr><td style="white-space:nowrap"><b>'+r.d+'</b><br><span style="color:var(--muted)">'+r.t+'</span></td><td><span class="pill">'+esc(r.person)+'</span></td><td><b>'+esc(r.desc)+'</b></td><td><span class="pill">'+esc(r.cat)+'</span></td><td>'+esc(r.pay)+'</td><td>'+esc(r.card)+'</td><td>'+esc(r.orig)+'</td><td class="num">'+fmt.format(r.val)+'</td></tr>';
+  }).join('') || '<tr><td colspan="8">Nenhum lançamento encontrado com esse filtro/busca.</td></tr>';
+  document.getElementById('lan-foot').textContent='Soma dos lançamentos exibidos: '+fmt.format(tot)+' (Robson '+fmt.format(totR)+' · Yanca '+fmt.format(totY)+'). Origem “Notificação” = captura automática por Pix; “Apple Pay” = pagamento pelo iPhone; “Manual” = lançado à mão.';
+}
+['f-mes','f-pessoa','f-cat','f-pay','f-card','f-local'].forEach(function(id){ document.getElementById(id).addEventListener('change', render); });
+document.getElementById('q').addEventListener('input', render);
+document.getElementById('sort').addEventListener('change', render);
+document.getElementById('btn-clear').addEventListener('click', function(){ ['f-mes','f-pessoa','f-cat','f-pay','f-card','f-local'].forEach(function(id){ document.getElementById(id).value=''; }); document.getElementById('q').value=''; render(); });
+var tabInd=document.getElementById('tab-ind'), tabLan=document.getElementById('tab-lan');
+function showPage(lan){ tabInd.setAttribute('aria-selected', lan?'false':'true'); tabLan.setAttribute('aria-selected', lan?'true':'false'); document.getElementById('page-ind').classList.toggle('hidden', lan); document.getElementById('page-lan').classList.toggle('hidden', !lan); window.scrollTo({top:0,behavior:'smooth'}); }
+tabInd.addEventListener('click', function(){ showPage(false); });
+tabLan.addEventListener('click', function(){ showPage(true); });
+render();
+</script>
 </body>
 </html>

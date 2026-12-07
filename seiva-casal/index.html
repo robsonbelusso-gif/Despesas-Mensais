@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seiva Casal — Robson &amp; Yanca</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>🌱 Seiva Casal</h1>
+  <p>Robson &amp; Yanca — workspace Casal · versão simples (sem login, sem servidor)</p>
+</header>
+<main>
+  <p class="muted" id="base-note"></p>
+
+  <section class="kpis">
+    <div class="kpi"><div class="label">Total gasto</div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
+    <div class="kpi"><div class="label">Robson</div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
+    <div class="kpi"><div class="label">Yanca</div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
+    <div class="kpi"><div class="label">Ticket médio</div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
+    <div class="kpi"><div class="label">Lançamentos novos neste app</div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>➕ Lançar gasto</h2>
+    <form id="gasto-form">
+      <div class="row">
+        <div><label for="f-pessoa">Quem gastou</label>
+          <select id="f-pessoa"><option>Robson</option><option>Yanca</option></select></div>
+        <div><label for="f-valor">Valor (R$) — ex.: 45,90</label>
+          <input id="f-valor" inputmode="decimal" placeholder="45,90" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-local">Local / descrição</label>
+          <input id="f-local" placeholder="Ex.: Mercado, Padaria, Uber" required></div>
+        <div><label for="f-data">Data do gasto</label>
+          <input id="f-data" type="date" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-pagamento">Forma de pagamento</label>
+          <select id="f-pagamento"><option>Pix</option><option>Débito</option><option>Crédito</option><option>Cartão</option><option>Dinheiro</option></select></div>
+        <div><label for="f-cartao">Cartão / conta</label>
+          <select id="f-cartao"></select></div>
+      </div>
+      <div class="row">
+        <div><label for="f-categoria">Categoria</label>
+          <select id="f-categoria"></select></div>
+        <div></div>
+      </div>
+      <label class="check"><input type="checkbox" id="f-interna">
+        <span>É transferência interna entre contas nossas (não é despesa — regra do Seiva: não entra no total)</span></label>
+      <button class="btn" type="submit">Lançar gasto</button>
+      <p id="form-msg" role="status"></p>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Evolução mensal</h2>
+    <div class="vbars" id="monthly-chart"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card"><h2>Por categoria</h2><div id="cat-chart"></div></section>
+    <section class="card"><h2>Por pagamento</h2><div id="pay-chart"></div></section>
+    <section class="card"><h2>Por cartão</h2><div id="card-chart"></div></section>
+    <section class="card">
+      <h2 id="daily-title">Evolução diária</h2>
+      <p class="legend"><span class="dot-r"></span> Robson &nbsp; <span class="dot-y"></span> Yanca</p>
+      <div class="vbars" id="daily-chart"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Lançamentos</h2>
+    <div class="filters">
+      <select id="f-mes"></select>
+      <select id="f-pessoa"><option value="todos">Robson e Yanca</option><option value="Robson">Robson</option><option value="Yanca">Yanca</option></select>
+      <select id="f-categoria-f"></select>
+      <select id="f-pagamento-f"></select>
+      <select id="f-cartao-f"></select>
+      <input id="f-busca" type="search" placeholder="Buscar por local…">
+    </div>
+    <p class="muted" id="list-count"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Data</th><th>Local</th><th>Quem</th><th>Categoria</th><th>Pagto.</th><th>Cartão</th><th class="num">Valor</th><th></th></tr></thead>
+        <tbody id="tx-body"></tbody>
+      </table>
+    </div>
+    <div class="actions">
+      <button class="btn-ghost" id="btn-export-novos" type="button">Exportar lançamentos novos (CSV)</button>
+      <button class="btn-ghost" id="btn-export-todos" type="button">Exportar tudo (CSV)</button>
+      <button class="btn-ghost" id="btn-limpar-novos" type="button">Apagar lançamentos novos</button>
+    </div>
+    <p class="muted">Os lançamentos novos ficam salvos só neste navegador (localStorage). A base histórica de 259 lançamentos não pode ser editada nem apagada por aqui. Exporte o CSV dos novos lançamentos para juntar com os arquivos limpos no fim do mês.</p>
+  </section>
+</main>
+<footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sem login, sem servidor</footer>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
