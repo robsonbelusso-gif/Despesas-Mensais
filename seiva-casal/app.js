@@ -45,7 +45,7 @@
  */
 
 const CATEGORIAS = ["Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros"];
-const CARTOES = ["Pix/Dinheiro","Sicoob Conjunta","Sicoob Robson","Sicoob Mastercard Gold Plus","Sicoobcard Mastercard Classico","Merc. Pago Robson","Sicredi Yanca","Sicredi Mastercard Gold","Cartão C6 Standard Mastercard","Não identificado","Não se aplica"];
+const CARTOES = ["Pix/Dinheiro","Sicoob Conjunta","Sicoob Robson","Merc. Pago Robson","Merc. Pago Yanca","Sicredi Yanca","Nubank Yanca","Cartão C6 Standard Mastercard","C6 Yanca","Não identificado","Não se aplica"];
 const PAGAMENTOS = ["Pix","Débito","Crédito","Cartão","Dinheiro"];
 const LS_ULTIMO_USO = "seiva-casal-ultimo-uso-v1";
 const LS_METAS_FALLBACK = "seiva-casal-metas-v1";
