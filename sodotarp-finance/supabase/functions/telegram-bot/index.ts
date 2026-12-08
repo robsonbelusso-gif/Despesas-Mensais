@@ -83,6 +83,12 @@ function extrair(texto: string) {
   if (data === hojeISO && !hora && emiM && emiM[4] && emiM[1] === hojeISO.slice(8, 10) && emiM[2] === hojeISO.slice(5, 7)) {
     hora = `${emiM[4]}:${emiM[5]}`;
   }
+  // Hora no futuro é leitura errada do OCR (ex.: minuto lido errado
+  // para depois de agora) — descarta a hora em vez de salvar errado.
+  if (hora && data === hojeISO) {
+    const agora = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Sao_Paulo", hour12: false }).slice(0, 5);
+    if (hora > agora) hora = "";
+  }
   const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2})/g;
   // Valor: prefere o VALOR A PAGAR (o que saiu do bolso, já com descontos);
   // senão TOTAL menos DESCONTOS; senão o VALOR TOTAL; nunca o VALOR PAGO
@@ -155,8 +161,9 @@ async function responderCategoria(chatId: number, dados: { valor: number; data: 
   };
   const valorFmt = dados.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const dataFmt = dados.data.split("-").reverse().join("/");
+  const horaFmt = dados.hora ? ` às ${dados.hora}` : "";
   const pagLinha = dados.pagamentoCerto && dados.pagamento ? `\nPagamento: ${dados.pagamento}` : "";
-  await send(chatId, `Achei isto:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}${pagLinha}\n\nEscolha a categoria para lançar:\n<i>Valor errado? Responda só com o valor certo (ex.: 85,41) que eu corrijo.</i>`, teclado);
+  await send(chatId, `Achei isto:\n<b>${dados.loja}</b>\nValor: <b>${valorFmt}</b>\nData: ${dataFmt}${horaFmt}${pagLinha}\n\nEscolha a categoria para lançar:\n<i>Valor ou hora errados? Responda só com o valor certo (ex.: 85,41) ou com a hora certa (ex.: 20:25) que eu corrijo.</i>`, teclado);
 }
 
 // "45,90 Bono Mercado" ou "gastei 30 reais no futebol" → { valor, loja, categoria? }
@@ -345,13 +352,13 @@ serve(async (req) => {
           await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
         } else {
           await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
-          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço.");
+          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço.");
         }
       }
       return new Response("ok");
     }
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja e data.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
       return new Response("ok");
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
@@ -370,6 +377,18 @@ serve(async (req) => {
         const prow = pend.data?.[0];
         if (prow && new Date(prow.expira) > new Date()) {
           const d = { ...prow.dados, valor: brToNum(mNum[1]) };
+          await sb(`telegram_pendentes?id=eq.${prow.id}`, "PATCH", { dados: d });
+          await responderCategoria(chatId, d, prow.id);
+          return new Response("ok");
+        }
+      }
+      // Correção de hora de uma leitura pendente: só a hora, ex.: "20:25".
+      const mHora = msg.text.trim().match(/^(\d{1,2})[:h](\d{2})$/);
+      if (mHora && +mHora[1] <= 23 && +mHora[2] <= 59) {
+        const pend = await sb(`telegram_pendentes?chat_id=eq.${chatId}&order=created_at.desc&limit=1&select=*`);
+        const prow = pend.data?.[0];
+        if (prow && new Date(prow.expira) > new Date()) {
+          const d = { ...prow.dados, hora: `${mHora[1].padStart(2, "0")}:${mHora[2]}` };
           await sb(`telegram_pendentes?id=eq.${prow.id}`, "PATCH", { dados: d });
           await responderCategoria(chatId, d, prow.id);
           return new Response("ok");
