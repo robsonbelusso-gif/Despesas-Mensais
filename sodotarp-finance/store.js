@@ -639,11 +639,14 @@ const Store = {
   /* ---------- Metas mensais por categoria ---------- */
 
   async setMeta(categoria, valor) {
+    // Apagar = null/undefined ou valor inválido/negativo. Zero é meta válida
+    // (não gastar nada na categoria); campo vazio chega como NaN e apaga.
+    const apagar = valor === null || valor === undefined;
     const v = Number(valor);
     const tipo = this.space.tipo;
     const all = this.loadLocalMetas();
     if (!all[tipo]) all[tipo] = {};
-    if (!Number.isFinite(v) || v <= 0) {
+    if (apagar || !Number.isFinite(v) || v < 0) {
       delete all[tipo][categoria];
     } else {
       all[tipo][categoria] = Math.round(v * 100) / 100;
@@ -653,7 +656,7 @@ const Store = {
     if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
       try {
         const client = await this._ensureClient();
-        if (!Number.isFinite(v) || v <= 0) {
+        if (apagar || !Number.isFinite(v) || v < 0) {
           await client
             .from(SUPABASE_METAS)
             .delete()

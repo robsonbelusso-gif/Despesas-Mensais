@@ -308,7 +308,7 @@ async function persistMeta(categoria, valor) {
   }
   const all = lsGet(LS_METAS_FALLBACK, {});
   if (!all[spaceTipo]) all[spaceTipo] = {};
-  if (!Number.isFinite(valor) || valor <= 0) delete all[spaceTipo][categoria];
+  if (valor === null || valor === undefined || !Number.isFinite(valor) || valor < 0) delete all[spaceTipo][categoria];
   else all[spaceTipo][categoria] = Math.round(valor * 100) / 100;
   metas = all[spaceTipo];
   lsSet(LS_METAS_FALLBACK, all);
@@ -589,7 +589,7 @@ function renderMetas() {
   setText("metas-title", `Metas do mês — ${monthName(mes)}`);
   const totalGasto = [...gastoPorCat.values()].reduce((s, v) => s + v, 0);
   const totalMeta = Object.values(metas).reduce((s, v) => s + v, 0);
-  setText("metas-resumo", `Gasto no mês: ${brl(totalGasto)} · Metas somadas: ${totalMeta ? brl(totalMeta) : "—"}`);
+  setText("metas-resumo", `Gasto no mês: ${brl(totalGasto)} · Metas somadas: ${Object.keys(metas).length ? brl(totalMeta) : "—"}`);
   if (!cats.length) {
     host.innerHTML = '<p class="muted">Nenhum gasto neste mês ainda. Defina um teto por categoria abaixo.</p>';
     return;
@@ -597,25 +597,27 @@ function renderMetas() {
   host.innerHTML = cats.map((cat) => {
     const gasto = gastoPorCat.get(cat) || 0;
     const teto = metas[cat];
-    const pct = teto ? Math.round((gasto / teto) * 100) : null;
+    // Zero é meta válida (não gastar nada): só falta meta quando é null/undefined.
+    const temMeta = teto !== undefined && teto !== null;
+    const pct = !temMeta ? null : teto === 0 ? (gasto > 0 ? 101 : 0) : Math.round((gasto / teto) * 100);
     const cls = pct === null ? "" : pct > 100 ? "over" : pct >= 80 ? "warn" : "";
-    const status = teto
-      ? pct > 100
+    const status = !temMeta
+      ? "sem meta definida"
+      : pct > 100
         ? `⚠ estourou em ${brl(gasto - teto)}`
-        : `${pct}% da meta`
-      : "sem meta definida";
+        : `${pct}% da meta`;
     return `<div class="meta-row">
       <span class="meta-cat">${cat}</span>
-      <span class="meta-vals">${brl(gasto)}${teto ? ` de ${brl(teto)} · ${status}` : ` · ${status}`}</span>
-      <div class="meta-track"><div class="meta-fill ${cls}" style="width:${teto ? Math.min(100, pct) : 0}%"></div></div>
-      <label class="meta-edit">Teto R$ <input type="number" min="0" step="0.01" inputmode="decimal" class="meta-input" data-cat="${cat}" value="${teto || ""}" placeholder="ex.: 1500"></label>
-      ${teto ? `<button class="btn-link" data-del-meta="${cat}" type="button">excluir</button>` : ""}
+      <span class="meta-vals">${brl(gasto)}${temMeta ? ` de ${brl(teto)} · ${status}` : ` · ${status}`}</span>
+      <div class="meta-track"><div class="meta-fill ${cls}" style="width:${temMeta ? Math.min(100, pct) : 0}%"></div></div>
+      <label class="meta-edit">Teto R$ <input type="number" min="0" step="0.01" inputmode="decimal" class="meta-input" data-cat="${cat}" value="${temMeta ? teto : ""}" placeholder="ex.: 1500"></label>
+      ${temMeta ? `<button class="btn-link" data-del-meta="${cat}" type="button">excluir</button>` : ""}
     </div>`;
   }).join("");
   host.querySelectorAll("[data-del-meta]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       if (confirm(`Excluir a meta de ${btn.dataset.delMeta}?`)) {
-        await persistMeta(btn.dataset.delMeta, 0);
+        await persistMeta(btn.dataset.delMeta, null);
         render();
       }
     });
