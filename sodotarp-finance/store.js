@@ -162,6 +162,7 @@ const Store = {
       categoria: tx.categoria || "Outros",
       kind: tx.kind || "expense",
       historico: Boolean(tx.historico), // true = linha do histórico migrado (259); nunca mostra "excluir"
+      criado_em: tx.criado_em || tx.created_at || "", // do banco; ordena o mais recente primeiro quando não há hora
       base: false,
       espaco: tx.espaco || (this.space ? this.space.tipo : "casal"),
       workspace_id: tx.workspace_id || null,
@@ -293,6 +294,7 @@ const Store = {
       categoria: r.categoria,
       kind: r.kind || "expense",
       historico: Boolean(r.historico),
+      criado_em: r.created_at || "",
     });
   },
 
@@ -630,6 +632,31 @@ const Store = {
         this._setStatus("sync");
       } catch (e) {
         console.warn("Não foi possível apagar no Supabase, apagado só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    this.saveLocalNovos(this.space.tipo, next);
+    return next;
+  },
+
+  // Atualiza um lançamento feito no app (editar). O histórico nunca chega
+  // aqui — não há botão de editar para ele — e a policy do banco também
+  // barra alterar histórico. Devolve a lista atualizada.
+  async update(id, patch, currentList) {
+    const next = (currentList || []).map((t) => (t.id === id ? { ...t, ...patch } : t));
+    const item = next.find((t) => t.id === id);
+    if (item && !item.historico && this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client
+          .from(SUPABASE_TABLE)
+          .update(this._toRow({ ...item, workspace_id: this.space.workspaceId }))
+          .eq("id", id)
+          .eq("workspace_id", this.space.workspaceId);
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível atualizar no Supabase, atualizado só aqui:", e);
         this._setStatus("offline");
       }
     }

@@ -296,6 +296,12 @@ async function storeRemove(id, list) {
   lsSet("seiva-casal-novos-v1", next);
   return next;
 }
+async function storeUpdate(id, patch, list) {
+  if (HAS_STORE) return Store.update(id, patch, list);
+  const next = list.map((t) => (t.id === id ? { ...t, ...patch } : t));
+  lsSet("seiva-casal-novos-v1", next);
+  return next;
+}
 async function storeClear() {
   if (HAS_STORE) return Store.clear(novos);
   lsSet("seiva-casal-novos-v1", []);
@@ -529,22 +535,42 @@ function renderDaily(all) {
   }).join("");
 }
 
+// Momento do lançamento para ordenar (mais recente primeiro): a hora lida
+// (nota fiscal/bot) ou, sem hora, a hora em que foi criado no banco. Sem
+// isso, um lançamento sem hora caía abaixo de um com hora no mesmo dia,
+// mesmo tendo sido feito depois. O histórico (com hora) não muda de ordem.
+function txMomento(t) {
+  const h = String(t.hora || "").trim();
+  if (/^\d{2}:\d{2}/.test(h)) return `${t.data} ${h.slice(0, 5)}`;
+  const c = String(t.criado_em || "");
+  if (c.slice(0, 10) === t.data && /T\d{2}:\d{2}/.test(c)) return `${t.data} ${c.slice(11, 16)}`;
+  return `${t.data} 00:00`;
+}
+function sortTxDesc(a, b) {
+  return txMomento(b).localeCompare(txMomento(a)) || String(b.criado_em || "").localeCompare(String(a.criado_em || ""));
+}
+
 function renderList() {
   const body = el("tx-body");
   if (!body) return;
-  const list = filteredTx().slice().sort((a, b) => (b.data + (b.hora || "")).localeCompare(a.data + (a.hora || "")));
+  const list = filteredTx().slice().sort(sortTxDesc);
   setText("list-count", `${list.length} lançamentos · ${brl(list.reduce((s, t) => s + t.valor, 0))}`);
   body.innerHTML = list.map((t) => `
     <tr>
-      <td>${formatISODate(t.data)}${t.hora ? `<br><span class="muted">${t.hora}</span>` : ""}</td>
-      <td>${t.local}${isFixo(t) ? ' <span class="badge badge-fixo">fixo</span>' : ""}${t.historico ? "" : ' <span class="badge">novo</span>'}</td>
-      <td>${t.pessoa}</td>
-      <td>${t.categoria}</td>
-      <td>${t.pagamento}</td>
-      <td>${t.cartao}</td>
-      <td class="num">${brl(t.valor)}</td>
-      <td>${t.historico ? "" : `<button class="btn-link" data-del="${t.id}" title="Excluir este lançamento novo">excluir</button>`}</td>
+      <td data-label="Data">${formatISODate(t.data)}${t.hora ? `<br><span class="muted">${t.hora}</span>` : ""}</td>
+      <td data-label="Local">${t.local}${isFixo(t) ? ' <span class="badge badge-fixo">fixo</span>' : ""}${t.historico ? "" : ' <span class="badge">novo</span>'}</td>
+      <td data-label="Quem">${t.pessoa}</td>
+      <td data-label="Categoria">${t.categoria}</td>
+      <td data-label="Pagto.">${t.pagamento}</td>
+      <td data-label="Cartão">${t.cartao}</td>
+      <td class="num" data-label="Valor">${brl(t.valor)}</td>
+      <td class="tx-actions">${t.historico ? "" : `<button class="btn-link" data-edit="${t.id}" title="Editar este lançamento">editar</button> <button class="btn-link" data-del="${t.id}" title="Excluir este lançamento novo">excluir</button>`}</td>
     </tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum lançamento com esses filtros.</td></tr>`;
+  document.querySelectorAll("[data-edit]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      location.href = `lancar.html?edit=${encodeURIComponent(btn.dataset.edit)}`;
+    });
+  });
   document.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       if (confirm("Excluir este lançamento novo? A base histórica não pode ser alterada.")) {
@@ -558,12 +584,17 @@ function renderList() {
 function renderRecentNovos() {
   const host = el("recent-list");
   if (!host) return;
-  const recent = [...novos].filter((t) => !t.historico).sort((a, b) => (b.data + (b.hora || "")).localeCompare(a.data + (a.hora || ""))).slice(0, 5);
+  const recent = [...novos].filter((t) => !t.historico).sort(sortTxDesc).slice(0, 5);
   host.innerHTML = recent.length ? recent.map((t) => `
     <div class="recent-row">
       <span>${formatISODate(t.data)} · ${t.local} · ${t.pessoa} · ${brl(t.valor)}</span>
-      <button class="btn-link" data-del="${t.id}">excluir</button>
+      <span><button class="btn-link" data-edit="${t.id}">editar</button> <button class="btn-link" data-del="${t.id}">excluir</button></span>
     </div>`).join("") : '<p class="muted">Nenhum lançamento novo ainda.</p>';
+  host.querySelectorAll("[data-edit]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      location.href = `lancar.html?edit=${encodeURIComponent(btn.dataset.edit)}`;
+    });
+  });
   host.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       if (confirm("Excluir este lançamento novo?")) {
@@ -907,11 +938,11 @@ function renderReport() {
   if (body) {
     body.innerHTML = top.map((t) => `
       <tr>
-        <td>${formatISODate(t.data)}</td>
-        <td>${t.local}</td>
-        <td>${t.pessoa}</td>
-        <td>${t.categoria}</td>
-        <td class="num">${brl(t.valor)}</td>
+        <td data-label="Data">${formatISODate(t.data)}</td>
+        <td data-label="Local">${t.local}</td>
+        <td data-label="Quem">${t.pessoa}</td>
+        <td data-label="Categoria">${t.categoria}</td>
+        <td class="num" data-label="Valor">${brl(t.valor)}</td>
       </tr>`).join("") || `<tr><td colspan="5" class="muted">Nenhum lançamento neste mês.</td></tr>`;
   }
 }
@@ -1472,6 +1503,24 @@ function initForm() {
   if (ultimo.cartao && cartoesAtivos().includes(ultimo.cartao)) el("f-cartao").value = ultimo.cartao;
   if (ultimo.categoria && CATEGORIAS.includes(ultimo.categoria)) el("f-categoria").value = ultimo.categoria;
 
+  // Modo edição (?edit=<id>): pré-preenche o formulário com o lançamento
+  // e o submit atualiza em vez de criar um novo. Só vale para lançamentos
+  // feitos no app — o histórico não tem botão de editar.
+  const editId = new URLSearchParams(location.search).get("edit") || "";
+  const editTx = editId ? novos.find((t) => t.id === editId && !t.historico) : null;
+  if (editTx) {
+    el("f-valor").value = String(editTx.valor).replace(".", ",");
+    el("f-local").value = editTx.local;
+    el("f-data").value = editTx.data;
+    if ([...el("f-pessoa").options].some((o) => o.value === editTx.pessoa)) el("f-pessoa").value = editTx.pessoa;
+    if (PAGAMENTOS.includes(editTx.pagamento)) el("f-pagamento").value = editTx.pagamento;
+    if (cartoesAtivos().includes(editTx.cartao)) el("f-cartao").value = editTx.cartao;
+    if (CATEGORIAS.includes(editTx.categoria)) el("f-categoria").value = editTx.categoria;
+    const btnSubmit = form.querySelector('button[type="submit"]');
+    if (btnSubmit) btnSubmit.textContent = "Salvar edição";
+    setText("form-msg", `Editando: ${editTx.local} — ${brl(editTx.valor)} (${formatISODate(editTx.data)}).`);
+  }
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     setText("form-msg", "");
@@ -1487,31 +1536,39 @@ function initForm() {
     // Regra do Seiva (movement-semantics): transferência interna não é despesa.
     const kind = classifyMovement({ rail: railOf(pagamento), direction: "out", verifiedInternal: interna });
     const tx = {
-      data, hora: new Date().toTimeString().slice(0, 5),
+      data, hora: editTx ? (editTx.hora || "") : new Date().toTimeString().slice(0, 5),
       pessoa: el("f-pessoa").value, origem: "App",
       pagamento, local, valor: Math.round(valor * 100) / 100,
       cartao: pagamento === "Pix" || pagamento === "Dinheiro" ? "Não se aplica" : el("f-cartao").value,
       categoria: el("f-categoria").value, kind, base: false,
     };
+    // Na edição, só os campos do formulário mudam: a hora original, a origem
+    // (App/Telegram) e o id ficam como estavam.
+    const patch = editTx
+      ? { data: tx.data, hora: tx.hora, pessoa: tx.pessoa, pagamento: tx.pagamento, local: tx.local, valor: tx.valor, cartao: tx.cartao, categoria: tx.categoria, kind: tx.kind }
+      : tx;
+    const salvar = editTx ? (t) => storeUpdate(editId, t, novos) : (t) => storeAdd(t, novos);
 
     // Lembra as escolhas para o próximo lançamento rápido.
     saveUltimoUso({ pessoa: tx.pessoa, pagamento: tx.pagamento, cartao: tx.cartao, categoria: tx.categoria });
 
     if (kind === "internal_transfer") {
       setText("form-msg", "Transferência interna registrada, mas não entra no total de despesas. Ela fica guardada para conferência futura.");
-      novos = await storeAdd(tx, novos);
+      novos = await salvar(patch);
+      if (editTx) { location.href = "lancamentos.html"; return; }
       render();
       form.reset();
       el("f-data").value = todayISO();
       return;
     }
     // Regra do Seiva (duplicate-candidate): avisar, nunca mesclar sozinho.
-    const dup = allTx().find((t) => isPotentialDuplicate(tx, t));
+    const dup = allTx().find((t) => t.id !== editId && isPotentialDuplicate(tx, t));
     if (dup && !confirm(`Possível duplicata: já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)} (${dup.pessoa}).\n\nLançar mesmo assim?`)) {
       setText("form-msg", `Não lancei de novo: já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)}.`);
       return;
     }
-    novos = await storeAdd(tx, novos);
+    novos = await salvar(patch);
+    if (editTx) { setText("form-msg", "Lançamento atualizado."); location.href = "lancamentos.html"; return; }
     render();
     setText("form-msg", `Gasto lançado: ${brl(tx.valor)} — ${tx.local} (${tx.pessoa}, ${formatISODate(tx.data)}).`);
     form.reset();
