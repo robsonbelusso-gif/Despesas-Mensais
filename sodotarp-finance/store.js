@@ -362,18 +362,18 @@ const Store = {
       const client = await this._ensureClient();
       const { data, error } = await client
         .from(SUPABASE_METAS)
-        .select("categoria,valor")
+        .select("categoria,teto")
         .eq("workspace_id", space.workspaceId);
       if (error) throw error;
       const remote = {};
       (data || []).forEach((r) => {
-        remote[r.categoria] = Number(r.valor);
+        remote[r.categoria] = Number(r.teto);
       });
       if (Object.keys(remote).length === 0 && Object.keys(local).length > 0) {
         const rows = Object.entries(local).map(([categoria, valor]) => ({
           workspace_id: space.workspaceId,
           categoria,
-          valor,
+          teto: valor,
         }));
         const { error: upErr } = await client.from(SUPABASE_METAS).upsert(rows);
         if (upErr) throw upErr;
@@ -664,7 +664,7 @@ const Store = {
             .eq("categoria", categoria);
         } else {
           const { error } = await client.from(SUPABASE_METAS).upsert(
-            { workspace_id: this.space.workspaceId, categoria, valor: this.metas[categoria] },
+            { workspace_id: this.space.workspaceId, categoria, teto: this.metas[categoria] },
             { onConflict: "workspace_id,categoria" },
           );
           if (error) throw error;
