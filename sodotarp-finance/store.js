@@ -35,6 +35,7 @@ const LS_KEY_METAS = "seiva-casal-metas-v1"; // { casal: {Categoria: valor}, pes
 const LS_KEY_FIXAS = "seiva-casal-fixas-v1"; // [{id, espaco, descricao, valor, categoria, dia}]
 const LS_KEY_CARTOES = "seiva-casal-cartoes-v1"; // [{id, espaco, nome, banco, pessoa}]
 const LS_KEY_ESPACO = "seiva-casal-espaco-v1"; // 'casal' | 'pessoal'
+const SS_KEY_ESPACO = LS_KEY_ESPACO; // mesma chave no sessionStorage (sobrevive à navegação na mesma aba mesmo se o localStorage falhar)
 const SUPABASE_TABLE = "lancamentos";
 const SUPABASE_METAS = "metas";
 const SUPABASE_FIXAS = "despesas_fixas";
@@ -80,10 +81,23 @@ const Store = {
 
   /* ---------- Espaço atual ---------- */
 
+  // Lê sessionStorage primeiro (mesma aba, sobrevive à navegação mesmo
+  // se o localStorage falhar), depois localStorage. Se só o sessionStorage
+  // tiver a escolha, tenta curar o localStorage para as próximas abas.
   _savedSpaceTipo() {
+    const valido = (t) => (t === "pessoal" || t === "casal" ? t : null);
+    try {
+      const s = valido(sessionStorage.getItem(SS_KEY_ESPACO));
+      if (s) {
+        try {
+          if (localStorage.getItem(LS_KEY_ESPACO) !== s) localStorage.setItem(LS_KEY_ESPACO, s);
+        } catch (e) { /* segue com o sessionStorage */ }
+        return s;
+      }
+    } catch (e) { /* sem sessionStorage, tenta o localStorage */ }
     try {
       const t = localStorage.getItem(LS_KEY_ESPACO);
-      return t === "pessoal" || t === "casal" ? t : "casal";
+      return valido(t) || "casal";
     } catch {
       return "casal";
     }
@@ -95,16 +109,28 @@ const Store = {
   // a conta, quando o Pessoal já existe.
   _hasSavedSpaceTipo() {
     try {
-      return localStorage.getItem(LS_KEY_ESPACO) !== null;
+      if (localStorage.getItem(LS_KEY_ESPACO) !== null) return true;
+    } catch (e) { /* tenta o sessionStorage */ }
+    try {
+      return sessionStorage.getItem(SS_KEY_ESPACO) !== null;
     } catch {
       return false;
     }
   },
 
+  // Grava nos dois armazenamentos e confere a leitura: se o localStorage
+  // falhar (ex.: bloqueado no iPhone), o sessionStorage segura a escolha
+  // na navegação entre páginas da mesma aba.
   _saveSpaceTipo(tipo) {
     try {
       localStorage.setItem(LS_KEY_ESPACO, tipo);
     } catch (e) { /* sem localStorage, segue */ }
+    try {
+      sessionStorage.setItem(SS_KEY_ESPACO, tipo);
+    } catch (e) { /* sem sessionStorage, segue */ }
+    if (this._savedSpaceTipo() !== tipo) {
+      console.warn("Espaço não ficou salvo neste aparelho; vai voltar ao padrão ao trocar de aba.");
+    }
   },
 
   _localSpace(tipo) {
