@@ -1155,21 +1155,27 @@ async function mostrarAvisoPagamentos() {
   } catch (e) {
     return;
   }
+  const owners = cfgAssinatura().owners || [];
   const n = rows.filter((r) => r.pagamento_pendente).length;
-  if (!n) return;
+  const novos = rows.filter((r) => !owners.includes(r.user_id) && r.created_at && Date.now() - new Date(r.created_at).getTime() < 7 * 24 * 60 * 60 * 1000).length;
+  const total = n + novos;
+  if (!total) return;
   const adminBtn = document.querySelector('[data-nav="admin"]');
   if (adminBtn && !adminBtn.querySelector(".admin-badge")) {
     const b = document.createElement("span");
     b.className = "admin-badge";
-    b.textContent = String(n);
+    b.textContent = String(total);
     adminBtn.appendChild(b);
   }
   const main = document.querySelector("main");
   if (!main || document.getElementById("pagamento-banner")) return;
+  const partes = [];
+  if (novos) partes.push(`<b>🆕 ${novos} cadastro(s) novo(s)</b>`);
+  if (n) partes.push(`<b>💰 ${n} pagamento(s) aguardando confirmação</b>`);
   const div = document.createElement("div");
   div.id = "pagamento-banner";
   div.className = "trial-banner trial-banner-urgente";
-  div.innerHTML = `<b>💰 ${n} pagamento(s) aguardando confirmação</b> — confira no extrato e libere no Admin. <a class="btn btn-small" href="admin.html">Abrir Admin</a>`;
+  div.innerHTML = `${partes.join(" · ")} — veja no Admin. <a class="btn btn-small" href="admin.html">Abrir Admin</a>`;
   main.prepend(div);
 }
 function mostrarPaywall() {
@@ -1344,12 +1350,16 @@ function renderAdmin() {
       const rows = data || [];
       const pendentes = rows.filter((r) => r.pagamento_pendente).length;
       const ativos = rows.filter((r) => r.status === "ativa" || (r.status === "trial" && new Date(r.trial_fim) > new Date())).length;
-      setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado · ${pendentes} pagamento(s) aguardando confirmação`);
+      const owners = cfgAssinatura().owners || [];
+      const eNovo = (r) => !owners.includes(r.user_id) && r.created_at && Date.now() - new Date(r.created_at).getTime() < 7 * 24 * 60 * 60 * 1000;
+      const novos = rows.filter(eNovo).length;
+      setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado · ${pendentes} pagamento(s) aguardando confirmação${novos ? ` · ${novos} novo(s)` : ""}`);
       host.innerHTML = rows.map((r) => {
         const pendente = r.pagamento_pendente ? ` <span class="badge badge-pendente">pagamento a confirmar${r.plano_solicitado ? ` (${r.plano_solicitado})` : ""}</span>` : "";
-        const dono = cfgAssinatura().owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
+        const dono = owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
+        const novo = eNovo(r) ? ' <span class="badge badge-fixo">🆕 Novo</span>' : "";
         return `<div class="admin-row">
-          <div><b>${r.email || "(sem e-mail)"}</b>${dono}${pendente}<br>
+          <div><b>${r.email || "(sem e-mail)"}</b>${dono}${novo}${pendente}<br>
           <span class="muted">Plano: ${r.plano || "individual"} · Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}<br>Identificador Pix: <b>${("SODOTARP" + String(r.user_id).replace(/-/g, "").slice(0, 8)).toUpperCase()}</b> — confira este código no extrato do banco</span></div>
           <div class="admin-actions">
             ${r.pagamento_pendente ? `<button class="btn" data-confirm="${r.user_id}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
