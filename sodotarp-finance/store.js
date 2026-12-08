@@ -89,6 +89,18 @@ const Store = {
     }
   },
 
+  // O usuário já escolheu um espaço alguma vez? Sem escolha salva, o
+  // padrão é Casal — mas só faz sentido se o Casal existir; senão o
+  // app abria no Casal vazio (só com o convite) para quem acabou de criar
+  // a conta, quando o Pessoal já existe.
+  _hasSavedSpaceTipo() {
+    try {
+      return localStorage.getItem(LS_KEY_ESPACO) !== null;
+    } catch {
+      return false;
+    }
+  },
+
   _saveSpaceTipo(tipo) {
     try {
       localStorage.setItem(LS_KEY_ESPACO, tipo);
@@ -515,7 +527,13 @@ const Store = {
       this.uid = null;
     }
 
-    const tipo = this._savedSpaceTipo();
+    const tipoSalvo = this._savedSpaceTipo();
+    const temCasal = this.spaces.some(
+      (s) => s.tipo === "casal" && s.workspaceId && !String(s.workspaceId).startsWith("local-")
+    );
+    // Sem escolha salva e sem Casal criado, abre no Pessoal (que sempre
+    // existe) em vez do Casal vazio. Com escolha salva, respeita ela.
+    const tipo = this._hasSavedSpaceTipo() ? tipoSalvo : temCasal ? tipoSalvo : "pessoal";
     this.space =
       this.spaces.find((s) => s.tipo === tipo) ||
       this.spaces.find((s) => s.tipo === "casal") ||
