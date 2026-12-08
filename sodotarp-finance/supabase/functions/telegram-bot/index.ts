@@ -12,7 +12,7 @@ const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const OCR_KEY = Deno.env.get("OCR_API_KEY") || "helloworld";
 const TG_SECRET = Deno.env.get("TELEGRAM_SECRET") || "";
-const CATEGORIAS = ["Mercado", "Restaurante/Delivery", "Farmácia", "Combustível", "Outros"];
+const CATEGORIAS = ["Mercado", "Restaurante/Delivery", "Farmácia", "Combustível", "Casa", "Lazer", "Animais", "Saúde/Bem-estar", "Manutenção Veicular", "Padaria", "Pessoal", "Presente", "Vestuário", "Outros"];
 
 async function tg(method: string, body: Record<string, unknown>) {
   const r = await fetch(`https://api.telegram.org/bot${TG}/${method}`, {
@@ -152,7 +152,7 @@ async function ocrFoto(bytes: Uint8Array): Promise<string> {
 async function responderCategoria(chatId: number, dados: { valor: number; data: string; hora?: string; loja: string; pagamento?: string; pagamentoCerto?: boolean }, pendId: string) {
   const teclado = {
     inline_keyboard: [
-      ...[0, 1, 2, 3, 4].map((i) => [{ text: CATEGORIAS[i], callback_data: `cat:${pendId}:${CATEGORIAS[i]}` }]).reduce((acc: unknown[][], row: unknown[], i: number) => {
+      ...CATEGORIAS.map((c) => [{ text: c, callback_data: `cat:${pendId}:${c}` }]).reduce((acc: unknown[][], row: unknown[], i: number) => {
         if (i % 2 === 0) acc.push(row); else acc[acc.length - 1].push(row[0]);
         return acc;
       }, []),
@@ -447,9 +447,13 @@ serve(async (req) => {
     const cb = update.callback_query;
     if (cb?.data) {
       const [acao, pendId, terceiro] = cb.data.split(":");
+      console.log("[tg] callback:", acao, "pend =", String(pendId).slice(0, 8), "opt =", terceiro);
+      // Responde o botão na hora para ele nunca ficar girando: o resto
+      // do trabalho continua depois, e se algo falhar o erro fica no log.
+      await tg("answerCallbackQuery", { callback_query_id: cb.id });
       const pend = await sb(`telegram_pendentes?id=eq.${pendId}&select=*`);
       const row = pend.data?.[0];
-      if (!row) { await tg("answerCallbackQuery", { callback_query_id: cb.id, text: "Expirou. Envie a foto de novo." }); return new Response("ok"); }
+      if (!row) { await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Expirou. Envie a foto de novo.", parse_mode: "HTML" }); return new Response("ok"); }
       if (acao === "cancel") {
         await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
         await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Cancelado — nada foi lançado.", parse_mode: "HTML" });
@@ -475,6 +479,7 @@ serve(async (req) => {
       if (acao === "car") {
         const lista = Array.isArray(row.dados.cartoes) && row.dados.cartoes.length ? row.dados.cartoes : CARTOES_BOT;
         const cartao = terceiro === "nao" ? "Não identificado" : (lista[Number(terceiro)] || "Não identificado");
+        console.log("[tg] callback car: cartao =", cartao);
         const d = { ...row.dados, cartao };
         await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
         await proximoPasso({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria: d.categoria });
@@ -501,7 +506,7 @@ serve(async (req) => {
       }
     }
   } catch (e) {
-    console.error(e);
+    console.error("[tg] erro:", e);
   }
   return new Response("ok");
 });
