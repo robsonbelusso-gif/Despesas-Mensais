@@ -43,8 +43,11 @@ const SUPABASE_CDN =
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
 
 const Store = {
-  // "local" = só neste aparelho · "sync" = sincronizado · "offline" = sem conexão (modo local)
-  status: "local",
+  // "loading" = carregando (antes de saber) · "local" = só neste aparelho
+  // "sync" = sincronizado · "offline" = sem conexão (modo local).
+  // Começa "loading": mostrar "Só neste aparelho" antes de carregar
+  // fazia o selo piscar a cada abertura de página.
+  status: "loading",
   configured: false,
   client: null,
   uid: null,
@@ -306,12 +309,26 @@ const Store = {
       const remote = (data || []).map((r) => this._fromRow(r));
       if (remote.length === 0 && local.length > 0) {
         // Primeira sincronização deste espaço: sobe o que estava só aqui.
-        const { error: upErr } = await client
-          .from(SUPABASE_TABLE)
-          .insert(local.map((t) => this._toRow({ ...t, workspace_id: space.workspaceId })));
-        if (upErr) throw upErr;
+        // Mas antes confere se essas linhas já existem no banco: uma cópia
+        // local pode ser de um lançamento que mudou de espaço (bot, outro
+        // aparelho) ou foi apagado — essa cópia NÃO volta para o banco e
+        // sai do cache local, senão o lançamento aparece nos dois espaços.
+        const ids = local.map((t) => t.id).filter(Boolean);
+        const existentes = new Set();
+        if (ids.length) {
+          const { data: ex } = await client.from(SUPABASE_TABLE).select("id").in("id", ids);
+          (ex || []).forEach((r) => existentes.add(r.id));
+        }
+        const novos = local.filter((t) => !existentes.has(t.id));
+        if (novos.length) {
+          const { error: upErr } = await client
+            .from(SUPABASE_TABLE)
+            .insert(novos.map((t) => this._toRow({ ...t, workspace_id: space.workspaceId })));
+          if (upErr) throw upErr;
+        }
+        this.saveLocalNovos(space.tipo, novos);
         this._setStatus("sync");
-        return local;
+        return novos;
       }
       this.saveLocalNovos(space.tipo, remote);
       this._setStatus("sync");
@@ -383,17 +400,31 @@ const Store = {
         workspace_id: r.workspace_id,
       }));
       if (remote.length === 0 && local.length > 0) {
-        const rows = local.map((f) => ({
-          id: f.id,
-          workspace_id: space.workspaceId,
-          descricao: f.descricao,
-          valor: f.valor,
-          categoria: f.categoria,
-          dia: f.dia,
-        }));
-        const { error: upErr } = await client.from(SUPABASE_FIXAS).insert(rows);
-        if (upErr) throw upErr;
-        return local;
+        // Só sobe o que é novo de verdade: uma cópia local de uma fixa
+        // que já existe no banco (mudou de espaço ou foi apagada) não
+        // volta para o banco e sai do cache local.
+        const ids = local.map((f) => f.id).filter(Boolean);
+        const existentes = new Set();
+        if (ids.length) {
+          const { data: ex } = await client.from(SUPABASE_FIXAS).select("id").in("id", ids);
+          (ex || []).forEach((r) => existentes.add(r.id));
+        }
+        const novas = local.filter((f) => !existentes.has(f.id));
+        if (novas.length) {
+          const rows = novas.map((f) => ({
+            id: f.id,
+            workspace_id: space.workspaceId,
+            descricao: f.descricao,
+            valor: f.valor,
+            categoria: f.categoria,
+            dia: f.dia,
+          }));
+          const { error: upErr } = await client.from(SUPABASE_FIXAS).insert(rows);
+          if (upErr) throw upErr;
+        }
+        const others = localAll.filter((f) => (f.espaco || "casal") !== space.tipo);
+        this.saveLocalFixas([...others, ...novas]);
+        return novas;
       }
       const others = localAll.filter((f) => (f.espaco || "casal") !== space.tipo);
       this.saveLocalFixas([...others, ...remote]);
@@ -427,17 +458,31 @@ const Store = {
         workspace_id: r.workspace_id,
       }));
       if (remote.length === 0 && local.length > 0) {
-        const rows = local.map((c) => ({
-          id: c.id,
-          workspace_id: space.workspaceId,
-          user_id: this.uid,
-          nome: c.nome,
-          banco: c.banco,
-          pessoa: c.pessoa,
-        }));
-        const { error: upErr } = await client.from(SUPABASE_CARTOES).insert(rows);
-        if (upErr) throw upErr;
-        return local;
+        // Só sobe o que é novo de verdade: uma cópia local de um cartão
+        // que já existe no banco (mudou de espaço ou foi apagado) não
+        // volta para o banco e sai do cache local.
+        const ids = local.map((c) => c.id).filter(Boolean);
+        const existentes = new Set();
+        if (ids.length) {
+          const { data: ex } = await client.from(SUPABASE_CARTOES).select("id").in("id", ids);
+          (ex || []).forEach((r) => existentes.add(r.id));
+        }
+        const novos = local.filter((c) => !existentes.has(c.id));
+        if (novos.length) {
+          const rows = novos.map((c) => ({
+            id: c.id,
+            workspace_id: space.workspaceId,
+            user_id: this.uid,
+            nome: c.nome,
+            banco: c.banco,
+            pessoa: c.pessoa,
+          }));
+          const { error: upErr } = await client.from(SUPABASE_CARTOES).insert(rows);
+          if (upErr) throw upErr;
+        }
+        const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
+        this.saveLocalCartoes([...others, ...novos]);
+        return novos;
       }
       const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
       this.saveLocalCartoes([...others, ...remote]);
@@ -480,7 +525,9 @@ const Store = {
     this.metas = await this._loadMetasFor(this.space);
     this.fixas = await this._loadFixasFor(this.space);
     this.cartoes = await this._loadCartoesFor(this.space);
-    if (!this._authOn()) this._setStatus("local");
+    // Se nenhum carregamento definiu o estado (ex.: espaços locais),
+    // resolve aqui — nunca deixa o selo preso em "carregando".
+    if (this.status === "loading") this._setStatus(this._authOn() ? "offline" : "local");
     return this.novos;
   },
 

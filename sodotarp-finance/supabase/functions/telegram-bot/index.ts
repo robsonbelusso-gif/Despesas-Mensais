@@ -78,6 +78,11 @@ function extrair(texto: string) {
       break;
     }
   }
+  // Se a Emissão veio com o ano lido errado mas dia/mês são os de hoje,
+  // o horário dela ainda vale — usa hoje com o horário da nota.
+  if (data === hojeISO && !hora && emiM && emiM[4] && emiM[1] === hojeISO.slice(8, 10) && emiM[2] === hojeISO.slice(5, 7)) {
+    hora = `${emiM[4]}:${emiM[5]}`;
+  }
   const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2})/g;
   // Valor: prefere o VALOR A PAGAR (o que saiu do bolso, já com descontos);
   // senão TOTAL menos DESCONTOS; senão o VALOR TOTAL; nunca o VALOR PAGO

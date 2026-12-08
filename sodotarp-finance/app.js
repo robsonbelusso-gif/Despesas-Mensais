@@ -391,6 +391,7 @@ function renderSyncBadge() {
   if (!badge) return;
   const status = HAS_STORE ? Store.status : "local";
   const labels = {
+    loading: "Sincronizando…",
     local: "Só neste aparelho",
     sync: "Sincronizado ✓",
     offline: "Sem conexão — salvo só aqui",
