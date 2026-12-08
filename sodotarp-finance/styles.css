@@ -187,9 +187,19 @@ button { cursor: pointer; }
 .filters select, .filters input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; min-height: 44px; }
 .filters input { flex: 1; min-width: 160px; }
 .table-wrap { overflow-x: auto; }
-/* No celular a tabela rola para o lado: a última coluna (excluir) fica fixa na borda. */
+/* No celular a tabela vira cartões: um cartão por lançamento, sem rolar
+   para o lado. Cada campo mostra seu rótulo (data-label no HTML). */
 @media (max-width: 720px) {
-  .table-wrap table th:last-child, .table-wrap table td:last-child { position: sticky; right: 0; background: var(--card); box-shadow: -1px 0 0 var(--line); }
+  .table-wrap { overflow-x: visible; }
+  .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
+  .table-wrap thead { display: none; }
+  .table-wrap tr { border: 1px solid var(--line); border-radius: 12px; padding: 2px 12px; margin-bottom: 10px; background: var(--card); }
+  .table-wrap td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--line); padding: 7px 0; }
+  .table-wrap td:last-child { border-bottom: 0; }
+  .table-wrap td::before { content: attr(data-label); font-weight: 700; color: var(--muted); font-size: .8rem; text-transform: uppercase; flex-shrink: 0; }
+  .table-wrap td.tx-actions { justify-content: flex-end; }
+  .table-wrap td.tx-actions::before { content: none; }
+  .table-wrap td.num { font-weight: 700; font-size: 1rem; }
 }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
