@@ -1,7 +1,9 @@
-// Sodotarp Finance — Bot do Telegram (v68)
+// Sodotarp Finance — Bot do Telegram (v70)
 // Recebe a foto da notinha, lê com OCR, pede a categoria, o pagamento
 // (só se a nota não disser) e o cartão/conta (se foi no cartão), pergunta
-// o espaço (Pessoal ou Casal) e lança no app.
+// o espaço (Pessoal ou Casal) e lança no app. Depois de lançar, pergunta
+// "É um gasto do dia ou uma conta do mês?" — se for conta do mês, entra
+// no fluxo de Contas (espaço → fixa/parcelada → parcelas → vencimento).
 // Regras de digitação: o gasto precisa de valor + descrição. Só o número
 // não lança nada — o bot pergunta a descrição. Frases de correção
 // ("o valor correto é", "pago") são ignoradas na descrição.
@@ -507,14 +509,13 @@ async function concluirLancamento(opts: { chatId: number; messageId?: number; pe
       else await send(opts.chatId, texto);
       return;
     }
-    // Sem baixa: oferece levar o gasto para Contas (cadastrar a conta).
+    // Sem baixa: pergunta se é gasto do dia ou conta do mês.
     // Sem espaço Casal, só oferece o Pessoal.
     const d = { ...opts.dados, categoria: opts.categoria, user_id: opts.userId, lancadoEm: opts.userId, levarContas: true };
     await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "PATCH", { dados: d });
-    const texto = `✅ Lançado no seu Pessoal: <b>${escHtml(opts.dados.loja)}</b> — ${valorFmt} (${opts.categoria}).\n\nLevar este gasto para Contas (fixa ou parcelada)?`;
+    const texto = `✅ Lançado no seu Pessoal: <b>${escHtml(opts.dados.loja)}</b> — ${valorFmt} (${opts.categoria}).\n\nÉ um gasto do dia ou uma conta do mês?`;
     const teclado = { inline_keyboard: [
-      [{ text: "👤 Pessoal", callback_data: `ctc:${opts.pendId}:pessoal` }],
-      [{ text: "Não, só o gasto", callback_data: `ctc:${opts.pendId}:nao` }],
+      [{ text: "🛒 Gasto do dia", callback_data: `gdc:${opts.pendId}:dia` }, { text: "🧾 Conta do mês", callback_data: `gdc:${opts.pendId}:conta` }],
     ]};
     if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
     else await send(opts.chatId, texto, teclado);
@@ -549,7 +550,7 @@ serve(async (req) => {
       const chatId = msg.chat.id;
       console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
-        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, você ainda pode levar o gasto para Contas e cadastrar a conta (fixa ou parcelada).");
+        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
         console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
@@ -564,7 +565,7 @@ serve(async (req) => {
       return new Response("ok");
     }
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, você ainda pode levar o gasto para Contas e cadastrar a conta (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
       return new Response("ok");
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
@@ -787,21 +788,46 @@ serve(async (req) => {
             await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
             await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n🧾 Conta <b>${escHtml(baixa.descricao)}</b> marcada como paga.`, parse_mode: "HTML" });
           } else {
-            // Sem baixa: oferece levar o gasto para Contas (cadastrar a conta).
+            // Sem baixa: pergunta se é gasto do dia ou conta do mês.
             const novo = { ...d, user_id: row.user_id, lancadoEm: ws, levarContas: true };
             await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: novo });
             const teclado = { inline_keyboard: [
-              [{ text: "👤 Pessoal", callback_data: `ctc:${pendId}:pessoal` }, { text: "👥 Casal", callback_data: `ctc:${pendId}:casal` }],
-              [{ text: "Não, só o gasto", callback_data: `ctc:${pendId}:nao` }],
+              [{ text: "🛒 Gasto do dia", callback_data: `gdc:${pendId}:dia` }, { text: "🧾 Conta do mês", callback_data: `gdc:${pendId}:conta` }],
             ]};
-            await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n\nLevar este gasto para Contas (fixa ou parcelada)?`, parse_mode: "HTML", reply_markup: teclado });
+            await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n\nÉ um gasto do dia ou uma conta do mês?`, parse_mode: "HTML", reply_markup: teclado });
           }
         }
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
+      if (acao === "gdc") {
+        // Nova pergunta pós-lançamento: gasto do dia ou conta do mês?
+        const escolha = terceiro; // "dia" ou "conta"
+        const d = row.dados;
+        if (escolha === "dia") {
+          await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+          const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+          const onde = d.lancadoEm === d.user_id ? "no seu Pessoal" : "no espaço Casal";
+          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}). Você pode mudar a categoria ou o pagamento no app.`, parse_mode: "HTML" });
+          console.log("[tg] gdc: gasto do dia, pend =", pendId);
+          await tg("answerCallbackQuery", { callback_query_id: cb.id });
+          return new Response("ok");
+        }
+        // "conta": entra no fluxo de Contas existente — escolhe o espaço.
+        const casal = await casalWorkspaceId(row.user_id);
+        const botoesEspaco = casal
+          ? [[{ text: "👤 Pessoal", callback_data: `ctc:${pendId}:pessoal` }, { text: "👥 Casal", callback_data: `ctc:${pendId}:casal` }]]
+          : [[{ text: "👤 Pessoal", callback_data: `ctc:${pendId}:pessoal` }]];
+        const teclado = { inline_keyboard: [...botoesEspaco, [{ text: "❌ Cancelar", callback_data: `cancel:${pendId}` }]] };
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `Conta do mês:\n${textoContaResumo(d)}\n\nEm qual espaço fica a conta?`, parse_mode: "HTML", reply_markup: teclado });
+        console.log("[tg] gdc: conta do mês, pend =", pendId, "casal =", !!casal);
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
       if (acao === "ctc") {
         // "Levar para Contas": escolhe o espaço da conta (ou dispensa).
+        // (O "não" abaixo só chega de mensagens antigas, de antes da
+        // pergunta "gasto do dia ou conta do mês" — mantido por segurança.)
         const escolha = terceiro; // "pessoal", "casal" ou "nao"
         const d = row.dados;
         if (escolha === "nao") {
