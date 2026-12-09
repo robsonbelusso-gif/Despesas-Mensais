@@ -34,12 +34,18 @@ const LS_KEY_PESSOAL = "seiva-casal-pessoal-v1";
 const LS_KEY_METAS = "seiva-casal-metas-v1"; // { casal: {Categoria: valor}, pessoal: {...} }
 const LS_KEY_FIXAS = "seiva-casal-fixas-v1"; // [{id, espaco, descricao, valor, categoria, dia}]
 const LS_KEY_CARTOES = "seiva-casal-cartoes-v1"; // [{id, espaco, nome, banco, pessoa}]
+const LS_KEY_CONTAS = "seiva-casal-contas-v1"; // [{...conta, espaco}]
+const LS_KEY_CONTAS_PAG = "seiva-casal-contas-pag-v1"; // [{conta_id, mes, pago_em, espaco}]
+const LS_KEY_ENTRADAS = "seiva-casal-entradas-v1"; // [{...entrada, espaco}]
 const LS_KEY_ESPACO = "seiva-casal-espaco-v1"; // 'casal' | 'pessoal'
 const SS_KEY_ESPACO = LS_KEY_ESPACO; // mesma chave no sessionStorage (sobrevive à navegação na mesma aba mesmo se o localStorage falhar)
 const SUPABASE_TABLE = "lancamentos";
 const SUPABASE_METAS = "metas";
 const SUPABASE_FIXAS = "despesas_fixas";
 const SUPABASE_CARTOES = "cartoes";
+const SUPABASE_CONTAS = "contas";
+const SUPABASE_CONTAS_PAG = "contas_pagamentos";
+const SUPABASE_ENTRADAS = "entradas";
 const SUPABASE_CDN =
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
 
@@ -58,6 +64,10 @@ const Store = {
   metas: {},
   fixas: [],
   cartoes: [],
+  contas: [], // [{id, descricao, classe, categoria, conta_pagamento, banco, dia, valor_total, parcelas, parcela_atual, valor_parcela, split_user_id, split_pct, inicio_mes, ativa}] do espaço atual
+  contasPag: [], // [{conta_id, mes, pago_em}] baixas do espaço atual
+  entradas: [], // [{id, descricao, valor, dia, pessoa}] entradas do espaço atual
+  contasPorEspaco: null, // { pessoal: {contas, pagamentos, entradas}, casal: {...} } — carregado sob demanda pela aba Contas
   _onStatus: [],
 
   onStatusChange(fn) {
@@ -252,6 +262,118 @@ const Store = {
       localStorage.setItem(LS_KEY_CARTOES, JSON.stringify(arr));
     } catch (e) {
       console.warn("Não foi possível salvar cartões no localStorage", e);
+    }
+  },
+
+  /* ---------- Contas (aba Contas): normalização + localStorage ---------- */
+
+  // Parcela do mês `mes` (YYYY-MM): meses desde inicio_mes + 1. Sem
+  // inicio_mes, a conta vale desde sempre e a parcela é a atual.
+  _parcelaNoMes(conta, mes) {
+    if (!conta || conta.categoria !== "Parcelado") return null;
+    const inicio = conta.inicio_mes || mes;
+    const [y1, m1] = inicio.split("-").map(Number);
+    const [y2, m2] = mes.split("-").map(Number);
+    return (y2 - y1) * 12 + (m2 - m1) + 1;
+  },
+
+  _mesAtual() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  },
+
+  normalizeConta(c) {
+    const parcelas = Math.max(1, Number(c.parcelas) || 1);
+    const valorTotal = Math.round(Number(c.valor_total ?? c.valorTotal ?? c.valor) * 100) / 100;
+    const valorParcela = Number(c.valor_parcela ?? c.valorParcela);
+    return {
+      id: c.id || this.newId(),
+      espaco: c.espaco || (this.space ? this.space.tipo : "casal"),
+      workspace_id: c.workspace_id || null,
+      user_id: c.user_id || null,
+      descricao: String(c.descricao || "").trim(),
+      classe: ["Fixa", "Variável", "Extra"].includes(c.classe) ? c.classe : "Fixa",
+      categoria: c.categoria === "Parcelado" ? "Parcelado" : "Única",
+      conta_pagamento: String(c.conta_pagamento || c.conta || "Conta Conjunta").trim(),
+      banco: String(c.banco || "").trim(),
+      dia: Math.min(31, Math.max(1, Number(c.dia ?? c.dia_vencimento) || 1)),
+      valor_total: valorTotal,
+      parcelas,
+      parcela_atual: Math.min(parcelas, Math.max(1, Number(c.parcela_atual) || 1)),
+      valor_parcela: Number.isFinite(valorParcela) && valorParcela > 0
+        ? Math.round(valorParcela * 100) / 100
+        : Math.round((valorTotal / parcelas) * 100) / 100,
+      split_user_id: c.split_user_id || null,
+      split_pct: Math.min(100, Math.max(0, Number(c.split_pct) ?? 50)),
+      inicio_mes: c.inicio_mes || null,
+      ativa: c.ativa !== false,
+    };
+  },
+
+  normalizeEntrada(e) {
+    return {
+      id: e.id || this.newId(),
+      espaco: e.espaco || (this.space ? this.space.tipo : "casal"),
+      workspace_id: e.workspace_id || null,
+      user_id: e.user_id || null,
+      descricao: String(e.descricao || "").trim(),
+      valor: Math.round(Number(e.valor) * 100) / 100,
+      dia: e.dia === null || e.dia === undefined || e.dia === "" ? null : Math.min(31, Math.max(1, Number(e.dia) || 1)),
+      pessoa: String(e.pessoa || "").trim(),
+    };
+  },
+
+  loadLocalContas() {
+    try {
+      const raw = localStorage.getItem(LS_KEY_CONTAS);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.map((c) => this.normalizeConta(c)) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  saveLocalContas(arr) {
+    try {
+      localStorage.setItem(LS_KEY_CONTAS, JSON.stringify(arr));
+    } catch (e) {
+      console.warn("Não foi possível salvar contas no localStorage", e);
+    }
+  },
+
+  loadLocalContasPag() {
+    try {
+      const raw = localStorage.getItem(LS_KEY_CONTAS_PAG);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  },
+
+  saveLocalContasPag(arr) {
+    try {
+      localStorage.setItem(LS_KEY_CONTAS_PAG, JSON.stringify(arr));
+    } catch (e) {
+      console.warn("Não foi possível salvar baixas no localStorage", e);
+    }
+  },
+
+  loadLocalEntradas() {
+    try {
+      const raw = localStorage.getItem(LS_KEY_ENTRADAS);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.map((e) => this.normalizeEntrada(e)) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  saveLocalEntradas(arr) {
+    try {
+      localStorage.setItem(LS_KEY_ENTRADAS, JSON.stringify(arr));
+    } catch (e) {
+      console.warn("Não foi possível salvar entradas no localStorage", e);
     }
   },
 
@@ -533,6 +655,180 @@ const Store = {
     }
   },
 
+  /* ---------- Contas, baixas e entradas (aba Contas) ---------- */
+
+  // Carrega o pacote completo de um espaço: contas + baixas + entradas.
+  // Segue o mesmo padrão das fixas/cartões: Supabase quando configurado,
+  // localStorage como cache/offline, e subida única do que estava só local
+  // (só o que é novo de verdade, conferindo os ids no banco).
+  async _loadContasBundleFor(space) {
+    const localAll = this.loadLocalContas();
+    const local = localAll.filter((c) => (c.espaco || "casal") === space.tipo);
+    const localPagAll = this.loadLocalContasPag();
+    const localPag = localPagAll.filter((p) => (p.espaco || "casal") === space.tipo);
+    const localEntAll = this.loadLocalEntradas();
+    const localEnt = localEntAll.filter((e) => (e.espaco || "casal") === space.tipo);
+    const vazio = { contas: local, pagamentos: localPag, entradas: localEnt };
+    if (!this._authOn() || !space.workspaceId || String(space.workspaceId).startsWith("local-")) {
+      return vazio;
+    }
+    try {
+      const client = await this._ensureClient();
+      // --- contas ---
+      const { data, error } = await client
+        .from(SUPABASE_CONTAS)
+        .select("*")
+        .eq("workspace_id", space.workspaceId)
+        .order("dia_vencimento", { ascending: true });
+      if (error) throw error;
+      let remote = (data || []).map((r) => this.normalizeConta({
+        id: r.id, espaco: space.tipo, workspace_id: r.workspace_id, user_id: r.user_id,
+        descricao: r.descricao, classe: r.classe, categoria: r.categoria,
+        conta_pagamento: r.conta_pagamento, banco: r.banco, dia: r.dia_vencimento,
+        valor_total: Number(r.valor_total), parcelas: Number(r.parcelas),
+        parcela_atual: Number(r.parcela_atual), valor_parcela: Number(r.valor_parcela),
+        split_user_id: r.split_user_id, split_pct: Number(r.split_pct),
+        inicio_mes: r.inicio_mes, ativa: r.ativa !== false,
+      }));
+      if (remote.length === 0 && local.length > 0) {
+        const ids = local.map((c) => c.id).filter(Boolean);
+        const existentes = new Set();
+        if (ids.length) {
+          const { data: ex } = await client.from(SUPABASE_CONTAS).select("id").in("id", ids);
+          (ex || []).forEach((r) => existentes.add(r.id));
+        }
+        const novas = local.filter((c) => !existentes.has(c.id));
+        if (novas.length) {
+          const rows = novas.map((c) => this._contaToRow(c, space.workspaceId));
+          const { error: upErr } = await client.from(SUPABASE_CONTAS).insert(rows);
+          if (upErr) throw upErr;
+        }
+        const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
+        this.saveLocalContas([...others, ...novas]);
+        remote = novas;
+      } else {
+        const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
+        this.saveLocalContas([...others, ...remote]);
+      }
+      // Parcela atual sempre reflete o mês atual (derivada de inicio_mes);
+      // se o mês virou, atualiza a linha no banco para não ficar defasada.
+      const mesAtual = this._mesAtual();
+      for (const c of remote) {
+        if (c.categoria !== "Parcelado" || !c.ativa) continue;
+        const esperada = Math.min(c.parcelas, Math.max(1, this._parcelaNoMes(c, mesAtual) || 1));
+        if (esperada !== c.parcela_atual) {
+          c.parcela_atual = esperada;
+          try {
+            await client.from(SUPABASE_CONTAS).update({ parcela_atual: esperada }).eq("id", c.id);
+          } catch (e) { console.warn("Não foi possível atualizar a parcela atual:", e); }
+          const all = this.loadLocalContas();
+          const idx = all.findIndex((x) => x.id === c.id);
+          if (idx >= 0) { all[idx].parcela_atual = esperada; this.saveLocalContas(all); }
+        }
+      }
+      // --- baixas (só das contas deste espaço) ---
+      const ids = remote.map((c) => c.id);
+      let pagamentos = [];
+      if (ids.length) {
+        const { data: pag, error: pagErr } = await client
+          .from(SUPABASE_CONTAS_PAG)
+          .select("conta_id,mes,pago_em")
+          .in("conta_id", ids);
+        if (pagErr) throw pagErr;
+        pagamentos = (pag || []).map((p) => ({ conta_id: p.conta_id, mes: p.mes, pago_em: p.pago_em, espaco: space.tipo }));
+        if (pagamentos.length === 0 && localPag.length > 0) {
+          const subidas = localPag.filter((p) => ids.includes(p.conta_id));
+          const rows = subidas.map((p) => ({ conta_id: p.conta_id, mes: p.mes }));
+          if (rows.length) {
+            const { error: upErr } = await client.from(SUPABASE_CONTAS_PAG).upsert(rows, { onConflict: "conta_id,mes" });
+            if (upErr) throw upErr;
+          }
+          const others = localPagAll.filter((p) => (p.espaco || "casal") !== space.tipo);
+          this.saveLocalContasPag([...others, ...subidas]);
+          pagamentos = subidas;
+        } else {
+          const others = localPagAll.filter((p) => (p.espaco || "casal") !== space.tipo);
+          this.saveLocalContasPag([...others, ...pagamentos]);
+        }
+      }
+      // --- entradas ---
+      const { data: ent, error: entErr } = await client
+        .from(SUPABASE_ENTRADAS)
+        .select("*")
+        .eq("workspace_id", space.workspaceId)
+        .order("descricao", { ascending: true });
+      if (entErr) throw entErr;
+      let entradas = (ent || []).map((r) => this.normalizeEntrada({
+        id: r.id, espaco: space.tipo, workspace_id: r.workspace_id, user_id: r.user_id,
+        descricao: r.descricao, valor: Number(r.valor), dia: r.dia, pessoa: r.pessoa,
+      }));
+      if (entradas.length === 0 && localEnt.length > 0) {
+        const idsE = localEnt.map((e) => e.id).filter(Boolean);
+        const existentes = new Set();
+        if (idsE.length) {
+          const { data: ex } = await client.from(SUPABASE_ENTRADAS).select("id").in("id", idsE);
+          (ex || []).forEach((r) => existentes.add(r.id));
+        }
+        const novas = localEnt.filter((e) => !existentes.has(e.id));
+        if (novas.length) {
+          const rows = novas.map((e) => ({
+            id: e.id, workspace_id: space.workspaceId, user_id: this.uid,
+            descricao: e.descricao, valor: e.valor, dia: e.dia, pessoa: e.pessoa,
+          }));
+          const { error: upErr } = await client.from(SUPABASE_ENTRADAS).insert(rows);
+          if (upErr) throw upErr;
+        }
+        const others = localEntAll.filter((e) => (e.espaco || "casal") !== space.tipo);
+        this.saveLocalEntradas([...others, ...novas]);
+        entradas = novas;
+      } else {
+        const others = localEntAll.filter((e) => (e.espaco || "casal") !== space.tipo);
+        this.saveLocalEntradas([...others, ...entradas]);
+      }
+      return { contas: remote, pagamentos, entradas };
+    } catch (e) {
+      console.warn("Supabase indisponível para contas, usando modo local:", e);
+      return vazio;
+    }
+  },
+
+  _contaToRow(c, workspaceId) {
+    return {
+      id: c.id,
+      workspace_id: workspaceId || c.workspace_id || this.space.workspaceId,
+      user_id: c.user_id || this.uid,
+      descricao: c.descricao,
+      classe: c.classe,
+      categoria: c.categoria,
+      conta_pagamento: c.conta_pagamento,
+      banco: c.banco,
+      dia_vencimento: c.dia,
+      valor_total: c.valor_total,
+      parcelas: c.parcelas,
+      parcela_atual: c.parcela_atual,
+      valor_parcela: c.valor_parcela,
+      split_user_id: c.split_user_id || null,
+      split_pct: c.split_pct,
+      inicio_mes: c.inicio_mes || null,
+      ativa: c.ativa !== false,
+    };
+  },
+
+  // Carrega o pacote dos DOIS espaços (Pessoal + Casal) para a aba
+  // Contas montar o resumo combinado (pessoais + parte do casal).
+  async loadContasAll() {
+    const out = {};
+    for (const space of this.spaces || []) {
+      out[space.tipo] = await this._loadContasBundleFor(space);
+    }
+    this.contasPorEspaco = out;
+    const cur = out[this.space.tipo] || { contas: [], pagamentos: [], entradas: [] };
+    this.contas = cur.contas;
+    this.contasPag = cur.pagamentos;
+    this.entradas = cur.entradas;
+    return out;
+  },
+
   /* ---------- Inicialização ---------- */
 
   async init() {
@@ -571,6 +867,10 @@ const Store = {
     this.metas = await this._loadMetasFor(this.space);
     this.fixas = await this._loadFixasFor(this.space);
     this.cartoes = await this._loadCartoesFor(this.space);
+    const bundle = await this._loadContasBundleFor(this.space);
+    this.contas = bundle.contas;
+    this.contasPag = bundle.pagamentos;
+    this.entradas = bundle.entradas;
     // Se nenhum carregamento definiu o estado (ex.: espaços locais),
     // resolve aqui — nunca deixa o selo preso em "carregando".
     if (this.status === "loading") this._setStatus(this._authOn() ? "offline" : "local");
@@ -587,7 +887,11 @@ const Store = {
     this.metas = await this._loadMetasFor(next);
     this.fixas = await this._loadFixasFor(next);
     this.cartoes = await this._loadCartoesFor(next);
-    return { novos: this.novos, metas: this.metas, fixas: this.fixas, cartoes: this.cartoes };
+    const bundle = await this._loadContasBundleFor(next);
+    this.contas = bundle.contas;
+    this.contasPag = bundle.pagamentos;
+    this.entradas = bundle.entradas;
+    return { novos: this.novos, metas: this.metas, fixas: this.fixas, cartoes: this.cartoes, contas: this.contas, contasPag: this.contasPag, entradas: this.entradas };
   },
 
   /* ---------- Lançamentos novos ---------- */
@@ -850,5 +1154,242 @@ const Store = {
       }
     }
     return next;
+  },
+
+  /* ---------- Contas (aba Contas): escrita ---------- */
+
+  _isRemote() {
+    return this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-");
+  },
+
+  _saveContasLocal() {
+    const others = this.loadLocalContas().filter((c) => (c.espaco || "casal") !== this.space.tipo);
+    this.saveLocalContas([...others, ...this.contas]);
+  },
+
+  async addConta(conta) {
+    const item = this.normalizeConta({ ...conta, espaco: this.space.tipo, workspace_id: this.space.workspaceId, user_id: this.uid });
+    // Parcela atual editada no formulário move o início: parcela N no mês
+    // atual significa que a primeira parcela foi há N-1 meses.
+    if (item.categoria === "Parcelado" && conta.parcela_atual) {
+      const n = Math.min(item.parcelas, Math.max(1, Number(conta.parcela_atual) || 1));
+      const [y, m] = this._mesAtual().split("-").map(Number);
+      const d = new Date(y, m - 1 - (n - 1), 1);
+      item.inicio_mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      item.parcela_atual = n;
+    } else if (!item.inicio_mes) {
+      item.inicio_mes = this._mesAtual();
+    }
+    this.contas = [...this.contas, item];
+    this._saveContasLocal();
+    if (this._isRemote()) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client.from(SUPABASE_CONTAS).insert(this._contaToRow(item, this.space.workspaceId));
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível sincronizar a conta, salva só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return this.contas;
+  },
+
+  async updateConta(id, patch) {
+    const cur = this.contas.find((c) => c.id === id);
+    if (!cur) return this.contas;
+    const merged = this.normalizeConta({ ...cur, ...patch, id, espaco: this.space.tipo, workspace_id: this.space.workspaceId });
+    if (merged.categoria === "Parcelado" && patch.parcela_atual) {
+      const n = Math.min(merged.parcelas, Math.max(1, Number(patch.parcela_atual) || 1));
+      const [y, m] = this._mesAtual().split("-").map(Number);
+      const d = new Date(y, m - 1 - (n - 1), 1);
+      merged.inicio_mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      merged.parcela_atual = n;
+    }
+    this.contas = this.contas.map((c) => (c.id === id ? merged : c));
+    this._saveContasLocal();
+    if (this._isRemote()) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client
+          .from(SUPABASE_CONTAS)
+          .update(this._contaToRow(merged, this.space.workspaceId))
+          .eq("id", id)
+          .eq("workspace_id", this.space.workspaceId);
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível atualizar a conta no Supabase, atualizada só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return this.contas;
+  },
+
+  async removeConta(id) {
+    this.contas = this.contas.filter((c) => c.id !== id);
+    this.contasPag = this.contasPag.filter((p) => p.conta_id !== id);
+    this._saveContasLocal();
+    const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
+    this.saveLocalContasPag([...othersPag, ...this.contasPag]);
+    if (this._isRemote()) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client
+          .from(SUPABASE_CONTAS)
+          .delete()
+          .eq("id", id)
+          .eq("workspace_id", this.space.workspaceId);
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível apagar a conta no Supabase, apagada só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return this.contas;
+  },
+
+  // Dar baixa: registra o pagamento daquele mês. NÃO cria lançamento
+  // (nunca duplica com os gastos). Se a baixa é da última parcela,
+  // a conta vira Quitada (ativa=false) e sai das próximas listas.
+  async darBaixa(contaId, mes) {
+    const conta = this.contas.find((c) => c.id === contaId);
+    if (!conta) return this.contasPag;
+    if (this.contasPag.some((p) => p.conta_id === contaId && p.mes === mes)) return this.contasPag;
+    const row = { conta_id: contaId, mes, pago_em: new Date().toISOString(), espaco: this.space.tipo };
+    this.contasPag = [...this.contasPag, row];
+    const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
+    this.saveLocalContasPag([...othersPag, ...this.contasPag]);
+    let quitada = false;
+    if (conta.categoria === "Parcelado") {
+      const parc = this._parcelaNoMes(conta, mes);
+      if (parc !== null && parc >= conta.parcelas) quitada = true;
+    }
+    if (quitada) {
+      conta.ativa = false;
+      this._saveContasLocal();
+    }
+    if (this._isRemote()) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client
+          .from(SUPABASE_CONTAS_PAG)
+          .upsert({ conta_id: contaId, mes }, { onConflict: "conta_id,mes" });
+        if (error) throw error;
+        if (quitada) {
+          await client.from(SUPABASE_CONTAS).update({ ativa: false }).eq("id", contaId);
+        }
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível sincronizar a baixa, salva só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return this.contasPag;
+  },
+
+  async desfazerBaixa(contaId, mes) {
+    const conta = this.contas.find((c) => c.id === contaId);
+    this.contasPag = this.contasPag.filter((p) => !(p.conta_id === contaId && p.mes === mes));
+    const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
+    this.saveLocalContasPag([...othersPag, ...this.contasPag]);
+    if (conta && conta.ativa === false) {
+      conta.ativa = true;
+      this._saveContasLocal();
+    }
+    if (this._isRemote()) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client
+          .from(SUPABASE_CONTAS_PAG)
+          .delete()
+          .eq("conta_id", contaId)
+          .eq("mes", mes);
+        if (error) throw error;
+        if (conta && conta.ativa === true) {
+          await client.from(SUPABASE_CONTAS).update({ ativa: true }).eq("id", contaId);
+        }
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível desfazer a baixa no Supabase, desfeita só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return this.contasPag;
+  },
+
+  /* ---------- Entradas (aba Contas): escrita ---------- */
+
+  _saveEntradasLocal() {
+    const others = this.loadLocalEntradas().filter((e) => (e.espaco || "casal") !== this.space.tipo);
+    this.saveLocalEntradas([...others, ...this.entradas]);
+  },
+
+  async addEntrada(entrada) {
+    const item = this.normalizeEntrada({ ...entrada, espaco: this.space.tipo, workspace_id: this.space.workspaceId, user_id: this.uid });
+    this.entradas = [...this.entradas, item];
+    this._saveEntradasLocal();
+    if (this._isRemote()) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client.from(SUPABASE_ENTRADAS).insert({
+          id: item.id, workspace_id: this.space.workspaceId, user_id: this.uid,
+          descricao: item.descricao, valor: item.valor, dia: item.dia, pessoa: item.pessoa,
+        });
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível sincronizar a entrada, salva só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return this.entradas;
+  },
+
+  async updateEntrada(id, patch) {
+    const cur = this.entradas.find((e) => e.id === id);
+    if (!cur) return this.entradas;
+    const merged = this.normalizeEntrada({ ...cur, ...patch, id, espaco: this.space.tipo, workspace_id: this.space.workspaceId });
+    this.entradas = this.entradas.map((e) => (e.id === id ? merged : e));
+    this._saveEntradasLocal();
+    if (this._isRemote()) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client
+          .from(SUPABASE_ENTRADAS)
+          .update({ descricao: merged.descricao, valor: merged.valor, dia: merged.dia, pessoa: merged.pessoa })
+          .eq("id", id)
+          .eq("workspace_id", this.space.workspaceId);
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível atualizar a entrada no Supabase, atualizada só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return this.entradas;
+  },
+
+  async removeEntrada(id) {
+    this.entradas = this.entradas.filter((e) => e.id !== id);
+    this._saveEntradasLocal();
+    if (this._isRemote()) {
+      try {
+        const client = await this._ensureClient();
+        const { error } = await client
+          .from(SUPABASE_ENTRADAS)
+          .delete()
+          .eq("id", id)
+          .eq("workspace_id", this.space.workspaceId);
+        if (error) throw error;
+        this._setStatus("sync");
+      } catch (e) {
+        console.warn("Não foi possível apagar a entrada no Supabase, apagada só aqui:", e);
+        this._setStatus("offline");
+      }
+    }
+    return this.entradas;
   },
 };
