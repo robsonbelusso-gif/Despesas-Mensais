@@ -1155,6 +1155,8 @@ function renderContas() {
   const ehCasal = spaceTipo === "casal";
   // No Casal não há entradas nem caixa final: só as contas, o rateio e o
   // pagamento. Entradas (salários) só existem no espaço Pessoal.
+  const kpiContasPessoais = el("kpi-contas-pessoais");
+  if (kpiContasPessoais) kpiContasPessoais.hidden = ehCasal;
   const kpiEntradas = el("kpi-entradas");
   if (kpiEntradas) kpiEntradas.hidden = ehCasal;
   const kpiCaixa = el("kpi-caixa");
@@ -1166,6 +1168,8 @@ function renderContas() {
     setText("ct-despesas", brl(r.parteEu));
     setText("ct-despesas-sub", "sua parte das contas conjuntas");
   } else {
+    setText("ct-contas-pessoais", brl(r.despPessoal));
+    setText("ct-contas-pessoais-sub", `${monthName(contasMes)} · ${r.pagasPess} de ${r.totalPess} pagas`);
     setText("ct-despesas-label", "Minhas despesas do mês");
     setText("ct-entradas", brl(r.entradasEu));
     setText("ct-entradas-sub", r.entradasEu ? "salários e entradas no Pessoal" : "nenhuma entrada cadastrada");
