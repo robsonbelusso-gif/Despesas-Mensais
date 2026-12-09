@@ -868,6 +868,36 @@ const Store = {
     return { novos: this.novos, metas: this.metas, fixas: this.fixas, cartoes: this.cartoes, contas: this.contas, contasPag: this.contasPag, entradas: this.entradas };
   },
 
+  // Atualização manual (botão "Atualizar") ou automática ao voltar para
+  // a aba: busca tudo de novo no Supabase, sem usar o cache local como
+  // resposta — o cache só é usado se a rede falhar. Não apaga nada: os
+  // loaders já sobem o que estava só local (primeira sincronização).
+  async refreshAll() {
+    const space = this.space;
+    this.novos = await this._loadNovosFor(space);
+    this.metas = await this._loadMetasFor(space);
+    this.fixas = await this._loadFixasFor(space);
+    this.cartoes = await this._loadCartoesFor(space);
+    // Aba Contas usa o pacote dos DOIS espaços: recarrega os dois para
+    // o resumo combinado não ficar com um lado velho.
+    await this.loadContasAll();
+    return { novos: this.novos, metas: this.metas, fixas: this.fixas, cartoes: this.cartoes, contas: this.contas, contasPag: this.contasPag, entradas: this.entradas };
+  },
+
+  // Teste rápido de conexão com o Supabase (antes de atualizar): evita
+  // dizer "atualizado" quando a rede falhou e só o cache foi lido.
+  // Sem Supabase / sem login, não há nada para testar — volta true.
+  async ping() {
+    if (!this._authOn() || !this.space.workspaceId || String(this.space.workspaceId).startsWith("local-")) return true;
+    try {
+      const client = await this._ensureClient();
+      const { error } = await client.from(SUPABASE_TABLE).select("id").limit(1);
+      return !error;
+    } catch (e) {
+      return false;
+    }
+  },
+
   /* ---------- Lançamentos novos ---------- */
 
   async add(tx, currentList) {
