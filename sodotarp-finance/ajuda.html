@@ -8,7 +8,7 @@
   <meta property="og:description" content="Como usar o app, passo a passo.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/ajuda.html">
-<link rel="stylesheet" href="styles.css?v=67">
+<link rel="stylesheet" href="styles.css?v=68">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 </head>
@@ -138,6 +138,7 @@
       <li>Confira o que ele leu e escolha a categoria. Se ele não ler o pagamento da nota, ele pergunta (Débito, Crédito, Dinheiro ou Pix) e, se foi no cartão, qual cartão/conta. Depois escolha o espaço (<b>Pessoal</b> ou <b>Casal</b>) e pronto — o gasto aparece lá.</li>
       <li>Se o gasto for uma conta cadastrada (aluguel, energia...), o bot já marca a conta como paga na aba Contas. Se não for, ele pergunta se você quer <b>levar o gasto para Contas</b>: escolha <b>Pessoal</b> ou <b>Casal</b>, <b>fixa</b> ou <b>parcelada</b> (aí ele pergunta quantas parcelas faltam) e o dia do vencimento — e a conta já fica cadastrada.</li>
     </ol>
+    <p><b>Como escrever para o bot entender:</b> sempre mande <b>valor + o que foi</b> — ex.: <b>1300 aluguel</b>, <b>45,90 Bono Mercado</b>, <b>gastei 30 reais no futebol</b>. Não mande só o número (só "1300"): sem a descrição ele não sabe o que foi e vai perguntar qual foi o gasto. Se mandar a foto da notinha, ele lê tudo sozinho.</p>
     <p>Se o valor lido da foto estiver errado, responda no Telegram só com o valor certo (ex.: <b>85,41</b>) que ele corrige antes de lançar.</p>
     <div class="actions"><button class="btn" id="btn-gerar-codigo-tg" type="button">Gerar código para vincular o Telegram</button><a class="btn" id="btn-abrir-tg" href="#" target="_blank" rel="noopener" hidden>Abrir o bot no Telegram</a></div>
     <p id="tg-msg" role="status"></p>
@@ -149,11 +150,11 @@
   </section>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
-<script src="config.js?v=67"></script>
-<script src="data.js?v=67"></script>
-<script src="store.js?v=67"></script>
-<script src="auth.js?v=67"></script>
-<script src="app.js?v=67"></script>
+<script src="config.js?v=68"></script>
+<script src="data.js?v=68"></script>
+<script src="store.js?v=68"></script>
+<script src="auth.js?v=68"></script>
+<script src="app.js?v=68"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>

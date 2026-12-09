@@ -1,7 +1,10 @@
-// Sodotarp Finance — Bot do Telegram (v1, teste)
+// Sodotarp Finance — Bot do Telegram (v68)
 // Recebe a foto da notinha, lê com OCR, pede a categoria, o pagamento
 // (só se a nota não disser) e o cartão/conta (se foi no cartão), pergunta
 // o espaço (Pessoal ou Casal) e lança no app.
+// Regras de digitação: o gasto precisa de valor + descrição. Só o número
+// não lança nada — o bot pergunta a descrição. Frases de correção
+// ("o valor correto é", "pago") são ignoradas na descrição.
 // Secrets (Edge Function → Settings): TELEGRAM_BOT_TOKEN, SUPABASE_URL,
 // SUPABASE_SERVICE_ROLE_KEY, OCR_API_KEY (opcional; padrão "helloworld" p/ teste),
 // TELEGRAM_SECRET (opcional; mesmo valor do secret_token do setWebhook).
@@ -41,7 +44,13 @@ async function sb(path: string, method = "GET", body?: unknown) {
 }
 
 function brToNum(s: string): number {
-  return parseFloat(s.replace(/\./g, "").replace(",", "."));
+  const t = s.trim();
+  // "1.300,00" ou "45,90" → vírgula decimal, ponto de milhar.
+  if (/,\d{1,2}$/.test(t)) return parseFloat(t.replace(/\./g, "").replace(",", "."));
+  // "1.300" → 1300 (só ponto de milhar, sem centavos).
+  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return parseFloat(t.replace(/\./g, ""));
+  // "45.90" → 45.90 (ponto decimal); "1300" → 1300.
+  return parseFloat(t);
 }
 function escHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -184,12 +193,17 @@ const SINONIMOS: Record<string, string[]> = {
   "Outros": [],
 };
 function parseTexto(texto: string) {
-  const m = texto.match(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d+\.\d{2}|\d+)/);
+  // "1.300" é milhar (1300); "1.300,00" também. "45.90" é decimal (45,90).
+  const m = texto.match(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,3}(?:\.\d{3})+|\d+,\d{2}|\d+\.\d{2}|\d+)/);
   if (!m) return null;
   const valor = brToNum(m[1]);
   let resto = texto.replace(m[0], " ").toLowerCase().replace(/r\$/g, " ");
+  // "é" não casa com \b (não-ASCII) — tira à parte, antes da lista.
+  resto = resto.replace(/\s+é\s+/g, " ").replace(/^é\s+|\s+é$/g, " ");
   // tira palavras de preenchimento ("gastei 30 reais no futebol" → "futebol")
-  resto = resto.replace(/\b(gastei|gastou|gastos|paguei|pagou|comprei|comprou|custou|foi|reais|real|no|na|nos|nas|em|de|do|da|dos|das|com|por|o|a|os|as|um|uma|e|pra|para)\b/g, " ").replace(/\s+/g, " ").trim();
+  // e frases de correção ("o valor correto é 1300 aluguel" → "aluguel",
+  // "pago 1300 aluguel" → "aluguel").
+  resto = resto.replace(/\b(gastei|gastou|gastos|paguei|pagou|comprei|comprou|custou|foi|reais|real|no|na|nos|nas|em|de|do|da|dos|das|com|por|o|a|os|as|um|uma|e|pra|para|valor|correto|correta|certo|certa|pago|paga)\b/g, " ").replace(/\s+/g, " ").trim();
   // categoria por nome exato ou sinônimo ("futebol" → Lazer)
   let categoria: string | null = null;
   let palavraCat = "";
@@ -201,7 +215,19 @@ function parseTexto(texto: string) {
   let loja = resto;
   if (categoria && palavraCat) loja = resto.replace(new RegExp(`\\b${palavraCat.replace("/", "\\/")}\\b`, "i"), "").replace(/\s+/g, " ").trim();
   if (!loja) loja = palavraCat ? palavraCat.charAt(0).toUpperCase() + palavraCat.slice(1) : "Gasto manual";
-  return { valor, loja: loja.slice(0, 60), categoria, data: new Date().toISOString().slice(0, 10) };
+  // semDescricao: sobrou só o número (ex.: "1.300" sozinho) — o bot não
+  // sabe o que foi e precisa perguntar a descrição, nunca salvar lixo.
+  const semDescricao = !resto;
+  return { valor, loja: loja.slice(0, 60), categoria, data: new Date().toISOString().slice(0, 10), semDescricao };
+}
+
+// Número sozinho na mensagem ("1.300", "1300", "45,90", "R$ 1300")?
+// Retorna o valor ou null. Sem descrição, o bot não sabe o que foi.
+function numeroSolto(texto: string): number | null {
+  const t = texto.trim().toLowerCase().replace(/^r\$\s*/, "").replace(/\s*(reais|real)\s*$/i, "").trim();
+  if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(t)) return null;
+  const v = brToNum(t);
+  return Number.isFinite(v) && v > 0 ? v : null;
 }
 
 async function nomeUsuario(userId: string): Promise<string> {
@@ -264,33 +290,47 @@ function contaValeNoMesAutoBot(c, mes) {
   if (c.categoria !== "Parcelado" && c.classe !== "Fixa" && mes !== inicio) return false;
   return true;
 }
+// Registra o pagamento do mês e consome 1 parcela (parcelada), igual ao
+// "Dar baixa" do app. Retorna "ok" (marcou), "ja" (já estava pago no mês)
+// ou "erro". Usado pela baixa automática e pelo "marcar como paga" do
+// "Levar para Contas" quando a conta já existe.
+async function marcarContaPaga(conta, mes: string): Promise<string> {
+  const ja = await sb(`contas_pagamentos?conta_id=eq.${conta.id}&mes=eq.${mes}&select=conta_id`);
+  if (ja.ok && Array.isArray(ja.data) && ja.data.length) return "ja"; // já paga no mês: idempotente
+  const ins = await sb("contas_pagamentos", "POST", [{ conta_id: conta.id, mes }]);
+  if (!ins.ok) { console.log("[tg] baixa: falhou ao registrar pagamento", JSON.stringify(ins.data).slice(0, 200)); return "erro"; }
+  // Consome 1 parcela nas parceladas, igual ao "Dar baixa" do app.
+  let patch = null;
+  if (conta.categoria === "Parcelado") {
+    if (Number(conta.parcelas) > 1) patch = { parcelas: Number(conta.parcelas) - 1 };
+    else if (mes === (conta.inicio_mes || mes)) { if (conta.classe !== "Fixa") patch = { ativa: false }; }
+    else patch = { parcelas: 0, ativa: false };
+  } else if (conta.classe !== "Fixa" && mes === (conta.inicio_mes || mes)) {
+    patch = { ativa: false };
+  }
+  if (patch) await sb(`contas?id=eq.${conta.id}`, "PATCH", patch);
+  return "ok";
+}
+
 async function tentarBaixaAutomatica(userId: string, workspaceId: string, d: { valor: number; data: string; loja: string }) {
   try {
     const mes = d.data.slice(0, 7);
     const q = await sb(`contas?workspace_id=eq.${workspaceId}&select=*`);
-    if (!q.ok || !Array.isArray(q.data)) return null;
+    if (!q.ok || !Array.isArray(q.data)) { console.log("[tg] baixa-auto: sem match (erro ao ler contas) valor =", d.valor, "desc =", d.loja); return null; }
     const candidatos = q.data.filter((c) =>
       contaValeNoMesAutoBot(c, mes) &&
       Math.round(Number(d.valor) * 100) === Math.round(Number(c.valor_parcela) * 100) &&
       descricaoCasaCom(d.loja, c.descricao));
-    if (candidatos.length !== 1) return null;
+    if (candidatos.length === 0) { console.log("[tg] baixa-auto: sem match (valor ou descricao) valor =", d.valor, "desc =", d.loja); return null; }
+    if (candidatos.length > 1) { console.log("[tg] baixa-auto: sem match (ambiguo:", candidatos.length, "contas) valor =", d.valor, "desc =", d.loja); return null; }
     const conta = candidatos[0];
-    const ja = await sb(`contas_pagamentos?conta_id=eq.${conta.id}&mes=eq.${mes}&select=conta_id`);
-    if (ja.ok && Array.isArray(ja.data) && ja.data.length) return null; // já paga no mês: idempotente
-    const ins = await sb("contas_pagamentos", "POST", [{ conta_id: conta.id, mes }]);
-    if (!ins.ok) { console.log("[tg] baixa-auto: falhou ao registrar pagamento", JSON.stringify(ins.data).slice(0, 200)); return null; }
-    // Consome 1 parcela nas parceladas, igual ao "Dar baixa" do app.
-    let patch = null;
-    if (conta.categoria === "Parcelado") {
-      if (Number(conta.parcelas) > 1) patch = { parcelas: Number(conta.parcelas) - 1 };
-      else if (mes === (conta.inicio_mes || mes)) { if (conta.classe !== "Fixa") patch = { ativa: false }; }
-      else patch = { parcelas: 0, ativa: false };
-    } else if (conta.classe !== "Fixa" && mes === (conta.inicio_mes || mes)) {
-      patch = { ativa: false };
+    const r = await marcarContaPaga(conta, mes);
+    if (r === "ok") {
+      console.log("[tg] baixa-auto: conta", conta.descricao, "marcada como paga em", mes);
+      return conta;
     }
-    if (patch) await sb(`contas?id=eq.${conta.id}`, "PATCH", patch);
-    console.log("[tg] baixa-auto: conta", conta.descricao, "marcada como paga em", mes);
-    return conta;
+    console.log("[tg] baixa-auto: sem match (conta", conta.descricao, "resultado =", r, ") valor =", d.valor, "desc =", d.loja);
+    return null;
   } catch (e) {
     console.log("[tg] baixa-auto: erro", String(e).slice(0, 200));
     return null;
@@ -340,6 +380,26 @@ async function criarContaDoBot(chatId: number, pendId: string, d) {
   const valorParcela = Math.round(Number(d.valor) * 100) / 100;
   const fixa = d.contaTipo === "fixa";
   const parcelas = fixa ? 1 : Math.max(1, Number(d.contaParcelas) || 1);
+  // Guarda: não duplicar uma conta que já existe no mesmo espaço
+  // (mesma descrição normalizada e mesma classe). Se existe, não insere
+  // nada — avisa e oferece marcar a existente como paga neste mês.
+  const existentes = await sb(`contas?workspace_id=eq.${ws}&select=*`);
+  const dup = Array.isArray(existentes.data)
+    ? existentes.data.find((c) => c.ativa !== false && normalizar(c.descricao) === normalizar(d.loja) && c.classe === (fixa ? "Fixa" : "Extra"))
+    : null;
+  if (dup) {
+    const mesAtual = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
+    const valorDup = Number(dup.valor_parcela).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: { ...d, contaExistente: dup, contaExistenteMes: mesAtual } });
+    const texto = `Essa conta já existe em <b>${ehCasal ? "Contas do Casal" : "Contas do seu Pessoal"}</b>: <b>${escHtml(dup.descricao)}</b> — ${valorDup}/mês. Não criei outra.\n\nQuer marcar como paga neste mês?`;
+    const teclado = { inline_keyboard: [
+      [{ text: "✅ Marcar como paga", callback_data: `ctm:${pendId}:sim` }],
+      [{ text: "Não, obrigado", callback_data: `ctm:${pendId}:nao` }],
+    ]};
+    await send(chatId, texto, teclado);
+    console.log("[tg] levar-contas: duplicada, conta existente =", dup.descricao);
+    return;
+  }
   const conta = {
     id: crypto.randomUUID(), workspace_id: ws, user_id: userId,
     descricao: d.loja, classe: fixa ? "Fixa" : "Extra",
@@ -489,7 +549,7 @@ serve(async (req) => {
       const chatId = msg.chat.id;
       console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
-        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, você ainda pode levar o gasto para Contas e cadastrar a conta (fixa ou parcelada).");
+        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, você ainda pode levar o gasto para Contas e cadastrar a conta (fixa ou parcelada).");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
         console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
@@ -498,17 +558,18 @@ serve(async (req) => {
           await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
         } else {
           await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
-          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço.");
+          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b> sempre <b>valor + o que foi</b> — <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>. <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço.");
         }
       }
       return new Response("ok");
     }
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, você ainda pode levar o gasto para Contas e cadastrar a conta (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, você ainda pode levar o gasto para Contas e cadastrar a conta (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
       return new Response("ok");
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
     if (msg?.text && !msg.text.startsWith("/")) {
+      console.log("[tg] msg:", JSON.stringify(msg.text.slice(0, 120)));
       const chatId = msg.chat.id;
       const link = await sb(`telegram_links?chat_id=eq.${chatId}&select=user_id`);
       const userId = link.data?.[0]?.user_id;
@@ -541,8 +602,46 @@ serve(async (req) => {
           return new Response("ok");
         }
       }
+      // O usuário está respondendo à pergunta "qual foi o gasto?" (mandou
+      // só o número antes): um número novo corrige o valor pendente; com
+      // descrição, completa o gasto; "cancelar" desiste. Checa antes da
+      // correção de leitura, para não confundir com a leitura da foto.
+      const pendDesc = await sb(`telegram_pendentes?chat_id=eq.${chatId}&order=created_at.desc&limit=1&select=*`);
+      const drow = pendDesc.data?.[0];
+      if (drow && drow.dados?.aguardandoDescricao && new Date(drow.expira) > new Date()) {
+        const num = numeroSolto(msg.text);
+        if (num !== null) {
+          await sb(`telegram_pendentes?id=eq.${drow.id}`, "PATCH", { dados: { ...drow.dados, valorPendente: num } });
+          const valorFmt = num.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+          await send(chatId, `Entendi ${valorFmt} — e qual foi o gasto? Responda só com a descrição, ex.: <b>aluguel</b>.\n<i>Se o valor estiver errado, mande só o valor certo.</i>`);
+          console.log("[tg] parse: valor pendente corrigido para", num);
+          return new Response("ok");
+        }
+        if (/^cancelar$/i.test(msg.text.trim())) {
+          await sb(`telegram_pendentes?id=eq.${drow.id}`, "DELETE");
+          await send(chatId, "Cancelado — nada foi lançado.");
+          console.log("[tg] parse: descricao pendente cancelada");
+          return new Response("ok");
+        }
+        const combinado = parseTexto(`${Number(drow.dados.valorPendente).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} ${msg.text}`);
+        if (!combinado || !combinado.valor || combinado.semDescricao) {
+          await send(chatId, `Ainda não entendi a descrição. Responda só com o que foi, ex.: <b>aluguel</b> — ou <b>cancelar</b> para desistir.`);
+          console.log("[tg] parse: descricao ainda vazia");
+          return new Response("ok");
+        }
+        const dados = { valor: combinado.valor, data: combinado.data, loja: combinado.loja, pagamento: "Cartão", pagamentoCerto: false, categoria: combinado.categoria };
+        await sb(`telegram_pendentes?id=eq.${drow.id}`, "PATCH", { dados });
+        console.log("[tg] parse: descricao completada valor =", combinado.valor, "loja =", combinado.loja, "cat =", combinado.categoria);
+        if (combinado.categoria) {
+          await proximoPasso({ chatId, pendId: drow.id, userId, dados, categoria: combinado.categoria });
+        } else {
+          await responderCategoria(chatId, dados, drow.id);
+        }
+        return new Response("ok");
+      }
       // Correção de valor de uma leitura pendente: só o número, ex.: "85,41".
-      const mNum = msg.text.trim().match(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d+\.\d{2})$/);
+      // "1.300" (milhar) também vale aqui.
+      const mNum = msg.text.trim().match(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,3}(?:\.\d{3})+|\d+,\d{2}|\d+\.\d{2})$/);
       if (mNum) {
         const pend = await sb(`telegram_pendentes?chat_id=eq.${chatId}&order=created_at.desc&limit=1&select=*`);
         const prow = pend.data?.[0];
@@ -568,6 +667,17 @@ serve(async (req) => {
       const p = parseTexto(msg.text);
       if (!p || !p.valor) {
         await send(chatId, "Não achei um valor aí. Tente assim:\n⌨️ <code>45,90 Bono Mercado</code>\n⌨️ <code>gastei 30 reais no futebol</code>\n📸 Ou envie a foto da notinha.");
+        console.log("[tg] parse: sem valor");
+        return new Response("ok");
+      }
+      console.log("[tg] parse: digitado valor =", p.valor, "loja =", p.loja, "cat =", p.categoria, "semDescricao =", p.semDescricao);
+      if (p.semDescricao) {
+        // Só o número, sem descrição: NÃO salva nada — guarda o valor e
+        // pergunta o que foi. A descrição vem na próxima mensagem.
+        const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados: { valorPendente: p.valor, aguardandoDescricao: true } }]);
+        const pendId = pend.data?.[0]?.id;
+        const valorFmt = p.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        await send(chatId, `Entendi ${valorFmt} — e qual foi o gasto?\nResponda só com a descrição, ex.: <b>aluguel</b>.\n<i>Não mande só o número: sem a descrição eu não sei o que foi.</i>`);
         return new Response("ok");
       }
       if (p.categoria) {
@@ -738,6 +848,28 @@ serve(async (req) => {
           return new Response("ok");
         }
         await criarContaDoBot(cb.message.chat.id, pendId, d);
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
+      if (acao === "ctm") {
+        // A conta já existia: marcar a existente como paga neste mês (ou não).
+        const d = row.dados;
+        if (terceiro === "nao") {
+          await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Tudo bem — nada mudou.", parse_mode: "HTML" });
+          await tg("answerCallbackQuery", { callback_query_id: cb.id });
+          return new Response("ok");
+        }
+        const conta = d.contaExistente;
+        const mes = d.contaExistenteMes || new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
+        const r = conta ? await marcarContaPaga(conta, mes) : "erro";
+        await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+        const texto = r === "ok"
+          ? `🧾 Conta <b>${escHtml(conta.descricao)}</b> marcada como paga em ${mes.slice(5, 7)}/${mes.slice(0, 4)}.`
+          : r === "ja"
+          ? `A conta <b>${escHtml(conta.descricao)}</b> já estava marcada como paga neste mês.`
+          : "Não consegui marcar como paga. Tente na aba Contas do app.";
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: texto, parse_mode: "HTML" });
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
