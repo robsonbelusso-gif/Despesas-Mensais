@@ -8,7 +8,7 @@
   <meta property="og:title" content="Sodotarp Finance — Entrar">
   <meta property="og:description" content="Controle as despesas da casa, sozinho ou em casal. Crie seu acesso e teste 30 dias grátis.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/login.html">
+  <meta property="og:url" content="https://finance.sodotarp.com.br/login">
 <link rel="stylesheet" href="styles.css?v=69">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
@@ -32,6 +32,20 @@
         <label for="login-senha">Senha</label>
         <input id="login-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
         <button class="btn btn-block" type="submit">Entrar</button>
+        <button class="btn-ghost" type="button" id="esqueci-senha">Esqueci minha senha</button>
+      </form>
+      <form id="form-recuperar" hidden>
+        <label for="recuperar-email">E-mail da conta</label>
+        <input id="recuperar-email" type="email" required autocomplete="email">
+        <button class="btn btn-block" type="submit">Enviar link de recuperação</button>
+        <button class="btn-ghost" type="button" id="voltar-login">Voltar para o login</button>
+      </form>
+      <form id="form-nova-senha" hidden>
+        <label for="nova-senha">Nova senha (mín. 6 caracteres)</label>
+        <input id="nova-senha" type="password" required minlength="6" autocomplete="new-password">
+        <label for="confirmar-nova-senha">Confirmar nova senha</label>
+        <input id="confirmar-nova-senha" type="password" required minlength="6" autocomplete="new-password">
+        <button class="btn btn-block" type="submit">Salvar nova senha</button>
       </form>
       <form id="form-criar" hidden>
         <label for="criar-nome">Seu nome</label>
@@ -53,6 +67,6 @@
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=73"></script>
-<script src="auth.js?v=72"></script>
+<script src="auth.js?v=75"></script>
 </body>
 </html>
