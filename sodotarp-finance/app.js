@@ -1039,20 +1039,39 @@ function renderContas() {
   setText("contas-mes-titulo", `Contas — ${monthName(contasMes)}`);
   const mesAtual = currentMonth();
   const r = resumoContas(contasMes);
-  setText("ct-entradas", brl(r.entradasEu));
-  setText("ct-entradas-sub", r.entradasEu ? "salários e entradas no Pessoal" : "nenhuma entrada cadastrada");
-  setText("ct-despesas", brl(r.totalEu));
-  setText("ct-despesas-sub", `pessoais ${brl(r.despPessoal)} + parte do casal ${brl(r.parteEu)}`);
-  setText("ct-caixa", brl(r.caixa));
-  const caixaEl = el("ct-caixa");
-  if (caixaEl) caixaEl.style.color = r.caixa < 0 ? "var(--danger)" : "";
-  setText("ct-caixa-sub", r.caixa >= 0 ? "sobra no mês" : "falta no mês");
+  const ehCasal = spaceTipo === "casal";
+  // No Casal não há entradas nem caixa final: só as contas, o rateio e o
+  // pagamento. Entradas (salários) só existem no espaço Pessoal.
+  const kpiEntradas = el("kpi-entradas");
+  if (kpiEntradas) kpiEntradas.hidden = ehCasal;
+  const kpiCaixa = el("kpi-caixa");
+  if (kpiCaixa) kpiCaixa.hidden = ehCasal;
+  const entradasCard = el("entradas-card");
+  if (entradasCard) entradasCard.hidden = ehCasal;
+  if (ehCasal) {
+    setText("ct-despesas-label", "Minha parte do mês");
+    setText("ct-despesas", brl(r.parteEu));
+    setText("ct-despesas-sub", "sua parte das contas conjuntas");
+  } else {
+    setText("ct-despesas-label", "Minhas despesas do mês");
+    setText("ct-entradas", brl(r.entradasEu));
+    setText("ct-entradas-sub", r.entradasEu ? "salários e entradas no Pessoal" : "nenhuma entrada cadastrada");
+    setText("ct-despesas", brl(r.totalEu));
+    setText("ct-despesas-sub", `pessoais ${brl(r.despPessoal)} + parte do casal ${brl(r.parteEu)}`);
+    setText("ct-caixa", brl(r.caixa));
+    const caixaEl = el("ct-caixa");
+    if (caixaEl) caixaEl.style.color = r.caixa < 0 ? "var(--danger)" : "";
+    setText("ct-caixa-sub", r.caixa >= 0 ? "sobra no mês" : "falta no mês");
+  }
   setText("ct-casal-total", brl(r.totalCasal));
   const partesTxt = Object.keys(r.partes).length
     ? Object.entries(r.partes).map(([uid, v]) => `${uid === "__metade" ? "cada um" : uid === "__outro" ? "outra pessoa" : nomeDeMembro(uid)} ${brl(v)}`).join(" · ")
     : "sem contas no Casal neste mês";
   setText("ct-casal-sub", partesTxt);
-  setText("ct-resumo", `Pessoal: ${r.pagasPess}/${r.totalPess} paga(s) · Casal: ${r.pagasCasal}/${r.totalCasalN} paga(s)${contasMes < mesAtual ? " · mês passado" : contasMes > mesAtual ? " · mês futuro" : ""}`);
+  const sufixoMes = contasMes < mesAtual ? " · mês passado" : contasMes > mesAtual ? " · mês futuro" : "";
+  setText("ct-resumo", ehCasal
+    ? `Casal: ${r.pagasCasal}/${r.totalCasalN} paga(s)${sufixoMes}`
+    : `Pessoal: ${r.pagasPess}/${r.totalPess} paga(s) · Casal: ${r.pagasCasal}/${r.totalCasalN} paga(s)${sufixoMes}`);
 
   const renderLista = (hostId, lista, vazioTxt) => {
     const host = el(hostId);

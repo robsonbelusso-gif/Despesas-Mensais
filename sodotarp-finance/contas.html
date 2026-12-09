@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sodotarp Finance — Contas</title>
   <meta property="og:title" content="Sodotarp Finance — Contas">
-  <meta property="og:description" content="Contas fixas e parceladas do mês, entradas e quanto sobra no fim do mês.">
+  <meta property="og:description" content="Contas fixas e parceladas do mês, o rateio entre o casal e o que já foi pago.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/contas.html">
-<link rel="stylesheet" href="styles.css?v=65">
+<link rel="stylesheet" href="styles.css?v=66">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 </head>
@@ -41,7 +41,7 @@
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
 
   <section class="card">
-    <h2 id="contas-mes-titulo">Contas <button class="info-btn" type="button" data-info="As contas do mês: o que entra de salário, o que sai de contas fixas e parceladas, e quanto sobra no fim do mês. Use as setas para ver outros meses." aria-label="O que é isto?">i</button></h2>
+    <h2 id="contas-mes-titulo">Contas <button class="info-btn" type="button" data-info="As contas fixas e parceladas do mês e o rateio entre o casal. No espaço Pessoal, o resumo ainda mostra suas entradas (salários) e quanto sobra no mês. Use as setas para ver outros meses." aria-label="O que é isto?">i</button></h2>
     <div class="actions" role="group" aria-label="Mês">
       <button class="btn-ghost" id="btn-mes-ant" type="button">‹ Mês anterior</button>
       <button class="btn-ghost" id="btn-mes-atual" type="button">Mês atual</button>
@@ -51,10 +51,10 @@
   </section>
 
   <section class="kpis">
-    <div class="kpi"><div class="label">Entradas (minhas)</div><div class="value" id="ct-entradas">—</div><div class="sub" id="ct-entradas-sub"></div></div>
-    <div class="kpi"><div class="label">Minhas despesas do mês</div><div class="value" id="ct-despesas">—</div><div class="sub" id="ct-despesas-sub"></div></div>
-    <div class="kpi"><div class="label">Caixa final</div><div class="value" id="ct-caixa">—</div><div class="sub" id="ct-caixa-sub"></div></div>
-    <div class="kpi"><div class="label">Total do casal</div><div class="value" id="ct-casal-total">—</div><div class="sub" id="ct-casal-sub"></div></div>
+    <div class="kpi" id="kpi-entradas"><div class="label">Entradas (minhas)</div><div class="value" id="ct-entradas">—</div><div class="sub" id="ct-entradas-sub"></div></div>
+    <div class="kpi" id="kpi-despesas"><div class="label" id="ct-despesas-label">Minhas despesas do mês</div><div class="value" id="ct-despesas">—</div><div class="sub" id="ct-despesas-sub"></div></div>
+    <div class="kpi" id="kpi-caixa"><div class="label">Caixa final</div><div class="value" id="ct-caixa">—</div><div class="sub" id="ct-caixa-sub"></div></div>
+    <div class="kpi" id="kpi-casal"><div class="label">Total do casal</div><div class="value" id="ct-casal-total">—</div><div class="sub" id="ct-casal-sub"></div></div>
   </section>
 
   <section class="card">
@@ -138,8 +138,8 @@
     <p class="muted">“Dar baixa” só marca a conta como paga naquele mês — não cria lançamento, para não contar duas vezes com os gastos. Nas parceladas, o número de parcelas é o que falta pagar e diminui sozinho a cada baixa; dá para corrigir na edição. Quando chega a zero, a conta vira Quitada.</p>
   </section>
 
-  <section class="card">
-    <h2>Entradas — salários <button class="info-btn" type="button" data-info="O que entra todo mês: salário e outras entradas. O resumo usa suas entradas (do espaço Pessoal) para calcular quanto sobra." aria-label="O que é isto?">i</button></h2>
+  <section class="card" id="entradas-card">
+    <h2>Entradas — salários <button class="info-btn" type="button" data-info="O que entra todo mês: salário e outras entradas. Só existe no espaço Pessoal — no Casal não há entradas, só as contas, o rateio e o pagamento. O resumo usa suas entradas (do espaço Pessoal) para calcular quanto sobra." aria-label="O que é isto?">i</button></h2>
     <div id="entradas-list"></div>
     <form id="entrada-form">
       <input type="hidden" id="f-entrada-edit-id" value="">
@@ -160,11 +160,11 @@
   </section>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
-<script src="config.js?v=65"></script>
-<script src="data.js?v=65"></script>
-<script src="store.js?v=65"></script>
-<script src="auth.js?v=65"></script>
-<script src="app.js?v=65"></script>
+<script src="config.js?v=66"></script>
+<script src="data.js?v=66"></script>
+<script src="store.js?v=66"></script>
+<script src="auth.js?v=66"></script>
+<script src="app.js?v=66"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>
