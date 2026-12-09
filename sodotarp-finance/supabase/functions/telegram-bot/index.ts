@@ -256,9 +256,6 @@ function descricaoCasaCom(a, b) {
   const palavrasC = c.split(" ").filter((w) => w.length > 2);
   return palavrasC.length > 0 && palavrasC.every((w) => palavrasG.has(w));
 }
-function categoriaEfetivaBot(c) {
-  return (c && c.categoria === "Parcelado" && Number(c.parcelas) > 1) ? "Parcelado" : "Única";
-}
 function contaValeNoMesAutoBot(c, mes) {
   if (!c || c.ativa === false) return false;
   const inicio = c.inicio_mes || mes;
