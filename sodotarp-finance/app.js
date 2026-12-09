@@ -145,6 +145,7 @@ let contasPag = []; // [{conta_id, mes, pago_em}] baixas do espaço atual
 let entradas = []; // entradas (salários) do espaço atual
 let contasOutro = { contas: [], pagamentos: [], entradas: [] }; // pacote do OUTRO espaço (para o resumo combinado)
 let contasMes = currentMonth(); // mês exibido na aba Contas
+let nomesDoEspaco = [];
 let membrosCasal = []; // [{user_id, nome}] membros do espaço Casal
 let spaceTipo = "casal"; // 'casal' | 'pessoal' — espelhado de Store.space
 function expenseTx(list) { return list.filter((t) => affectsExpenseTotal(t.kind)); }
@@ -246,7 +247,7 @@ let reportMes = "";
 function filteredTx() {
   return expenseTx(allTx()).filter((t) => {
     if (state.mes !== "todos" && monthOfDate(t.data) !== state.mes) return false;
-    if (state.pessoa !== "todos" && t.pessoa !== state.pessoa) return false;
+    if (state.pessoa !== "todos" && (spaceTipo === "pessoal" ? nomePessoal() : t.pessoa) !== state.pessoa) return false;
     if (state.categoria !== "todos" && t.categoria !== state.categoria) return false;
     if (state.pagamento !== "todos" && t.pagamento !== state.pagamento) return false;
     if (state.cartao !== "todos" && t.cartao !== state.cartao) return false;
@@ -455,6 +456,7 @@ async function atualizarDados({ silencioso = false } = {}) {
       if (!online) throw new Error("sem conexão");
       const data = await Store.refreshAll();
       syncStoreData(data);
+      await atualizarNomesDoEspaco();
     }
     render();
     if (selo) selo.textContent = `Atualizado às ${horaAgora()} ✓`;
@@ -487,48 +489,66 @@ function initAtualizar() {
   });
 }
 
+function nomePessoal() {
+  return (HAS_AUTH && Auth.isEnabled() ? Auth.displayName()?.trim() : "") || "Usuário";
+}
+
+async function atualizarNomesDoEspaco() {
+  const tipo = spaceTipo;
+  const id = HAS_STORE ? Store.space?.workspaceId : null;
+  const nomes = tipo === "casal" && id && HAS_AUTH && Auth.isEnabled()
+    ? await Auth.casalMemberNames(id)
+    : [];
+  if (tipo !== spaceTipo || id !== (HAS_STORE ? Store.space?.workspaceId : null)) return;
+  nomesDoEspaco = tipo === "pessoal" ? [nomePessoal()] : nomes;
+  fillPessoaOptions();
+  fillCartaoPessoaOptions();
+  fillEntradaPessoaOptions();
+  const sugestoes = el("conta-pagamento-list");
+  if (sugestoes) {
+    const valores = [...CONTAS_PAGAMENTO_OPCOES, ...nomesDoEspaco.flatMap((nome) => ["Cartão " + nome, "Pix " + nome])];
+    sugestoes.replaceChildren(...valores.map((valor) => new Option(valor, valor)));
+  }
+}
+
+function nomeExibido(nome) {
+  const node = document.createElement("span");
+  node.textContent = spaceTipo === "pessoal" ? nomePessoal() : nome || "";
+  return node.innerHTML;
+}
+
+function totaisPorPessoa(list) {
+  const nomes = spaceTipo === "pessoal" ? [nomePessoal()] : nomesDoEspaco;
+  if (spaceTipo === "pessoal") return [[nomes[0], list.reduce((s, t) => s + t.valor, 0)]];
+  const totais = new Map(nomes.map((nome) => [nome, 0]));
+  const nomesNormalizados = new Map(nomes.map((nome) => [nome.toLocaleLowerCase("pt-BR"), nome]));
+  let outros = 0;
+  for (const t of list) {
+    const nome = nomesNormalizados.get(String(t.pessoa || "").trim().toLocaleLowerCase("pt-BR"));
+    if (nome) totais.set(nome, totais.get(nome) + t.valor);
+    else outros += t.valor;
+  }
+  const resultado = [...totais];
+  if (outros) resultado.push(["Outros lançamentos", outros]);
+  return resultado;
+}
+
 function renderKpis(list) {
   if (!el("kpi-total")) return;
   const all = list || expenseTx(allTx());
   const total = all.reduce((s, t) => s + t.valor, 0);
-  const byPerson = sumBy(all, (t) => t.pessoa);
-  const robson = byPerson.find(([p]) => p === "Robson")?.[1] || 0;
-  const yanca = byPerson.find(([p]) => p === "Yanca")?.[1] || 0;
-
+  const porPessoa = totaisPorPessoa(all);
   setText("kpi-total", brl(total));
-  setText("kpi-count", `${all.length} lançamentos`);
-  setText("kpi-robson", brl(robson));
-  setText("kpi-robson-sub", total ? `${((robson / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
-  setText("kpi-yanca", brl(yanca));
-  setText("kpi-yanca-sub", total ? `${((yanca / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
-  // No Pessoal, mostra só a pessoa logada — nunca os dois.
-  const cardR = el("kpi-card-robson"), cardY = el("kpi-card-yanca");
-  if (spaceTipo === "pessoal") {
-    const eu = (typeof Auth !== "undefined" && Auth.isEnabled && Auth.isEnabled() && Auth.displayName) ? String(Auth.displayName() || "").trim() : "";
-    const pessoas = byPerson.map(([p]) => p);
-    const nome = pessoas.includes(eu) ? eu : (pessoas[0] || eu || "");
-    if (nome && nome !== "Robson" && nome !== "Yanca") {
-      // Usuário novo: reaproveita o primeiro cartão com o nome dele.
-      const valor = byPerson.find(([p]) => p === nome)?.[1] || 0;
-      setText("kpi-robson-label", nome);
-      setText("kpi-robson", brl(valor));
-      setText("kpi-robson-sub", total ? `${((valor / total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
-      if (cardR) cardR.hidden = false;
-      if (cardY) cardY.hidden = true;
-    } else if (nome === "Robson") {
-      if (cardR) cardR.hidden = false;
-      if (cardY) cardY.hidden = true;
-    } else if (nome === "Yanca") {
-      if (cardR) cardR.hidden = true;
-      if (cardY) cardY.hidden = false;
-    }
-    // Sem nome conhecido, mantém os dois (não esconde nada sem saber quem é).
-  } else {
-    if (cardR) cardR.hidden = false;
-    if (cardY) cardY.hidden = false;
-    setText("kpi-robson-label", "Robson");
-    setText("kpi-yanca-label", "Yanca");
-  }
+  setText("kpi-count", all.length + " lançamentos");
+  const quantidade = spaceTipo === "pessoal" ? 1 : nomesDoEspaco.length;
+  ["robson", "yanca"].forEach((id, pos) => {
+    const card = el("kpi-card-" + id);
+    if (card) card.hidden = pos >= quantidade;
+    const [nome, valor] = porPessoa[pos] || ["", 0];
+    setText("kpi-" + id + "-label", nome);
+    setText("kpi-" + id, brl(valor));
+    setText("kpi-" + id + "-sub", total ? ((valor / total) * 100).toFixed(1).replace(".", ",") + "% do total" : "—");
+  });
   setText("kpi-ticket", brl(all.length ? total / all.length : 0));
   setText("kpi-ticket-sub", "ticket médio por lançamento");
   // "No app": SÓ os lançamentos feitos no app — o histórico migrado não entra.
@@ -579,18 +599,29 @@ function renderBars(id, entries, total) {
   const host = el(id);
   if (!host) return;
   const max = Math.max(...entries.map(([, v]) => v), 1);
-  host.innerHTML = entries.map(([k, v]) => `
+  host.innerHTML = entries.map(([, v]) => `
     <div class="hbar-row">
-      <span class="hbar-label">${k}</span>
+      <span class="hbar-label"></span>
       <div class="hbar-track"><div class="hbar-fill" style="width:${(v / max) * 100}%"></div></div>
       <span class="hbar-value">${brl(v)} · ${total ? ((v / total) * 100).toFixed(1).replace(".", ",") : "0"}%</span>
     </div>`).join("") || '<p class="muted">Sem dados.</p>';
+  host.querySelectorAll(".hbar-label").forEach((label, pos) => { label.textContent = entries[pos][0]; });
 }
 
 function renderDaily(all) {
   const host = el("daily-chart");
   if (!host) return;
   // Evolução diária do mês selecionado (ou do mês mais recente com dados)
+  const legenda = el("daily-legend");
+  if (legenda) {
+    legenda.replaceChildren(...totaisPorPessoa(all).map(([nome], pos) => {
+      const item = document.createElement("span");
+      const ponto = document.createElement("span");
+      ponto.className = pos >= nomesDoEspaco.length && spaceTipo === "casal" ? "dot-outros" : ["dot-r", "dot-y", "dot-outros"][Math.min(pos, 2)];
+      item.append(ponto, " " + nome + " ");
+      return item;
+    }));
+  }
   const months = [...new Set(all.map((t) => monthOfDate(t.data)))].sort();
   const mes = state.mes !== "todos" ? state.mes : months[months.length - 1];
   if (!mes) {
@@ -602,17 +633,22 @@ function renderDaily(all) {
   const days = [...new Set(list.map((t) => t.data))].sort();
   setText("daily-title", `Evolução diária — ${monthName(mes)}`);
   const max = Math.max(...days.map((d) => list.filter((t) => t.data === d).reduce((s, t) => s + t.valor, 0)), 1);
-  host.innerHTML = days.map((d) => {
+  host.replaceChildren(...days.map((d) => {
     const dayTx = list.filter((t) => t.data === d);
-    const r = dayTx.filter((t) => t.pessoa === "Robson").reduce((s, t) => s + t.valor, 0);
-    const y = dayTx.filter((t) => t.pessoa === "Yanca").reduce((s, t) => s + t.valor, 0);
-    const tot = r + y;
-    return `<div class="vbar" title="${formatISODate(d)}: ${brl(tot)} (Robson ${brl(r)} · Yanca ${brl(y)})">
-      <div class="vbar-value">${brl(tot)}</div>
-      <div class="vbar-track"><div class="vbar-fill vbar-r" style="height:${(r / max) * 100}%"></div><div class="vbar-fill vbar-y" style="height:${(y / max) * 100}%"></div></div>
-      <div class="vbar-label">${d.slice(8, 10)}</div>
-    </div>`;
-  }).join("");
+    const grupos = totaisPorPessoa(dayTx);
+    const total = grupos.reduce((s, [, valor]) => s + valor, 0);
+    const barra = document.createElement("div");
+    barra.className = "vbar";
+    barra.title = formatISODate(d) + ": " + brl(total) + " (" + grupos.map(([nome, valor]) => nome + " " + brl(valor)).join(" · ") + ")";
+    const segmentos = grupos.map(([nome, valor], pos) => {
+      const estilo = spaceTipo === "casal" && nome === "Outros lançamentos" && pos >= nomesDoEspaco.length
+        ? "vbar-outros" : ["vbar-r", "vbar-y", "vbar-outros"][Math.min(pos, 2)];
+      return '<div class="vbar-fill ' + estilo + '" style="height:' + (valor / max) * 100 + '%"></div>';
+    }).join("");
+    barra.innerHTML = '<div class="vbar-value">' + brl(total) + '</div><div class="vbar-track">' + segmentos + '</div><div class="vbar-label">' + d.slice(8, 10) + '</div>';
+    return barra;
+  }));
+
 }
 
 // Momento do lançamento para ordenar (mais recente primeiro): a hora lida
@@ -639,7 +675,7 @@ function renderList() {
     <tr>
       <td data-label="Data">${formatISODate(t.data)}${t.hora ? `<br><span class="muted">${t.hora}</span>` : ""}</td>
       <td data-label="Local">${t.local}${isFixo(t) ? ' <span class="badge badge-fixo">fixo</span>' : ""}${t.historico ? "" : ' <span class="badge">novo</span>'}</td>
-      <td data-label="Quem">${t.pessoa}</td>
+      <td data-label="Quem">${nomeExibido(t.pessoa)}</td>
       <td data-label="Categoria">${t.categoria}</td>
       <td data-label="Pagto.">${t.pagamento}</td>
       <td data-label="Cartão">${t.cartao}</td>
@@ -667,7 +703,7 @@ function renderRecentNovos() {
   const recent = [...novos].filter((t) => !t.historico).sort(sortTxDesc).slice(0, 5);
   host.innerHTML = recent.length ? recent.map((t) => `
     <div class="recent-row">
-      <span>${formatISODate(t.data)} · ${t.local} · ${t.pessoa} · ${brl(t.valor)}</span>
+      <span>${formatISODate(t.data)} · ${t.local} · ${nomeExibido(t.pessoa)} · ${brl(t.valor)}</span>
       <span><button class="btn-link" data-edit="${t.id}">editar</button> <button class="btn-link" data-del="${t.id}">excluir</button></span>
     </div>`).join("") : '<p class="muted">Nenhum lançamento novo ainda.</p>';
   host.querySelectorAll("[data-edit]").forEach((btn) => {
@@ -794,7 +830,7 @@ function criarGastoFixa(fixa, mes) {
   return {
     data: `${mes}-${String(dia).padStart(2, "0")}`,
     hora: new Date().toTimeString().slice(0, 5),
-    pessoa: ultimo.pessoa || "Robson",
+    pessoa: ultimo.pessoa || nomesDoEspaco[0] || nomePessoal(),
     origem: "App",
     pagamento: "Débito",
     local: fixa.descricao,
@@ -904,20 +940,10 @@ function initFixas() {
 
 /* ---------- Cartões e contas ---------- */
 // "De quem é": no Pessoal, só a pessoa logada; no Casal, os membros do espaço.
-async function fillCartaoPessoaOptions() {
-  const sel = el("f-cartao-pessoa");
-  if (!sel) return;
-  const eu = (typeof Auth !== "undefined" && Auth.isEnabled && Auth.isEnabled() && Auth.displayName) ? String(Auth.displayName() || "").trim() : "";
-  if (spaceTipo === "pessoal") {
-    if (eu) fillSelect("f-cartao-pessoa", [eu]);
-    return;
-  }
-  try {
-    const wsId = (typeof Store !== "undefined" && Store.space && Store.space.workspaceId) || null;
-    const nomes = wsId ? await Auth.casalMemberNames(wsId) : [];
-    if (nomes && nomes.length) fillSelect("f-cartao-pessoa", nomes);
-  } catch { /* mantém Robson/Yanca do HTML */ }
+function fillCartaoPessoaOptions() {
+  fillSelect("f-cartao-pessoa", nomesDoEspaco);
 }
+
 function renderCartoes() {
   const host = el("cartoes-list");
   if (!host) return;
@@ -929,7 +955,7 @@ function renderCartoes() {
     setText("cartoes-resumo", `${cartoes.length} cartão(ões) cadastrado(s) neste espaço`);
     host.innerHTML = cartoes.map((c) => `
       <div class="cartao-row">
-        <span class="cartao-desc">${c.nome} <span class="muted">· ${c.banco} · ${c.pessoa}</span></span>
+        <span class="cartao-desc">${c.nome} <span class="muted">· ${c.banco} · ${nomeExibido(c.pessoa)}</span></span>
         <button class="btn-link" data-del-cartao="${c.id}" type="button">excluir</button>
       </div>`).join("");
     host.querySelectorAll("[data-del-cartao]").forEach((btn) => {
@@ -975,7 +1001,7 @@ function initCartoes() {
 const LS_CONTAS_FALLBACK = "seiva-casal-contas-v1";
 const LS_CONTAS_PAG_FALLBACK = "seiva-casal-contas-pag-v1";
 const LS_ENTRADAS_FALLBACK = "seiva-casal-entradas-v1";
-const CONTAS_PAGAMENTO_OPCOES = ["Conta Conjunta", "Pix Conjunto", "Cartão Robson", "Cartão Yanca", "Pix Robson", "Pix Yanca", "Débito Automático", "Outro"];
+const CONTAS_PAGAMENTO_OPCOES = ["Conta Conjunta", "Pix Conjunto", "Débito Automático", "Outro"];
 const CONTAS_BANCO_OPCOES = ["Sicoob", "C6 Bank", "Sicredi", "Nubank", "Mercado Pago", "ML", "Amazon", "Pix", "Outro"];
 function monthDiff(a, b) { // meses de a até b ("2026-12" -> "2027-01" = 1)
   const [y1, m1] = a.split("-").map(Number);
@@ -1258,7 +1284,7 @@ function renderContas() {
       eHost.innerHTML = '<p class="muted">Nenhuma entrada cadastrada neste espaço. Adicione o salário abaixo.</p>';
     } else {
       eHost.innerHTML = entradas.map((e) => `<div class="conta-row">
-        <span class="conta-desc">${e.descricao} <span class="muted">${e.pessoa ? `· ${e.pessoa}` : ""}${e.dia ? ` · dia ${e.dia}` : " · sem dia fixo"}</span></span>
+        <span class="conta-desc">${e.descricao} <span class="muted">${e.pessoa ? `· ${nomeExibido(e.pessoa)}` : ""}${e.dia ? ` · dia ${e.dia}` : " · sem dia fixo"}</span></span>
         <span class="conta-valor">${brl(e.valor)}</span>
         <button class="btn-ghost btn-mini" data-edit-entrada="${e.id}" type="button">editar</button>
         <button class="btn-link" data-del-entrada="${e.id}" type="button">excluir</button>
@@ -1370,16 +1396,8 @@ function limparFormEntrada() {
   if (btn) btn.textContent = "Adicionar entrada";
 }
 
-async function fillEntradaPessoaOptions() {
-  const sel = el("f-entrada-pessoa");
-  if (!sel) return;
-  const eu = (typeof Auth !== "undefined" && Auth.isEnabled && Auth.isEnabled() && Auth.displayName) ? String(Auth.displayName() || "").trim() : "";
-  if (spaceTipo === "pessoal") {
-    if (eu) fillSelect("f-entrada-pessoa", [eu]);
-    return;
-  }
-  const nomes = (membrosCasal || []).map((m) => m.nome).filter(Boolean);
-  if (nomes.length) fillSelect("f-entrada-pessoa", nomes);
+function fillEntradaPessoaOptions() {
+  fillSelect("f-entrada-pessoa", nomesDoEspaco);
 }
 
 function initContas() {
@@ -1679,7 +1697,7 @@ function renderReport() {
       ? `${diff >= 0 ? "+" : "−"} ${brl(Math.abs(diff))} (${diffPct}% vs ${monthName(prevMonth(reportMes))})`
       : `sem dados em ${monthName(prevMonth(reportMes))}`,
   );
-  renderBars("rel-pessoa", sumBy(mesTx, (t) => t.pessoa), total);
+  renderBars("rel-pessoa", totaisPorPessoa(mesTx), total);
   renderBars("rel-cat", sumBy(mesTx, (t) => t.categoria).slice(0, 8), total);
   const fv = fixoVariavel(mesTx);
   const fixoPrevisto = fixas.reduce((s, f) => s + f.valor, 0);
@@ -1701,7 +1719,7 @@ function renderReport() {
       <tr>
         <td data-label="Data">${formatISODate(t.data)}</td>
         <td data-label="Local">${t.local}</td>
-        <td data-label="Quem">${t.pessoa}</td>
+        <td data-label="Quem">${nomeExibido(t.pessoa)}</td>
         <td data-label="Categoria">${t.categoria}</td>
         <td class="num" data-label="Valor">${brl(t.valor)}</td>
       </tr>`).join("") || `<tr><td colspan="5" class="muted">Nenhum lançamento neste mês.</td></tr>`;
@@ -1854,7 +1872,7 @@ function initSpaceSwitch() {
         spaceTipo = tipo;
         state.mes = "todos";
         updateSpaceUI();
-        safe(fillPessoaOptions);
+        await atualizarNomesDoEspaco();
         safe(atualizarSelectsCartao);
         render();
       } catch (e) {
@@ -2253,7 +2271,9 @@ function render() {
 function fillSelect(id, options) {
   const n = el(id);
   if (!n) return;
-  n.innerHTML = options.map((o) => `<option value="${o}">${o}</option>`).join("");
+  const anterior = n.value;
+  n.replaceChildren(...options.map((o) => new Option(o, o)));
+  if (options.includes(anterior)) n.value = anterior;
 }
 
 function loadUltimoUso() {
@@ -2358,26 +2378,24 @@ function initForm() {
     el("f-data").value = todayISO();
     // Mantém quem gastou / pagamento / cartão / categoria do último uso.
     const u = loadUltimoUso();
-    if (u.pessoa) el("f-pessoa").value = u.pessoa;
+    if (nomesDoEspaco.includes(u.pessoa)) el("f-pessoa").value = u.pessoa;
     if (u.pagamento) el("f-pagamento").value = u.pagamento;
     if (u.cartao) el("f-cartao").value = u.cartao;
     if (u.categoria) el("f-categoria").value = u.categoria;
   });
 }
 
-async function fillPessoaOptions() {
+function fillPessoaOptions() {
   const sel = el("f-pessoa");
   if (!sel) return;
-  const eu = (typeof Auth !== "undefined" && Auth.isEnabled && Auth.isEnabled() && Auth.displayName) ? String(Auth.displayName() || "").trim() : "";
-  if (spaceTipo === "pessoal") {
-    if (eu) fillSelect("f-pessoa", [eu]);
-    return;
+  if (el("f-mes")) {
+    fillSelect("f-pessoa", ["todos", ...nomesDoEspaco]);
+    sel.options[0].textContent = "Todas as pessoas";
+    if (!nomesDoEspaco.includes(state.pessoa)) state.pessoa = "todos";
+    sel.value = state.pessoa;
+  } else {
+    fillSelect("f-pessoa", nomesDoEspaco);
   }
-  try {
-    const wsId = (typeof Store !== "undefined" && Store.space && Store.space.workspaceId) || null;
-    const nomes = wsId ? await Auth.casalMemberNames(wsId) : [];
-    if (nomes && nomes.length) fillSelect("f-pessoa", nomes);
-  } catch { /* mantém Robson/Yanca do HTML */ }
 }
 
 // Repõe os dropdowns de cartão com os cartões do espaço atual (ao trocar
@@ -2547,6 +2565,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     console.warn("store.js não carregou — app em modo degradado (sem lançamentos).");
     showError("O arquivo de dados do app não carregou por completo — os lançamentos novos não vão aparecer. Atualize a página.");
   }
+
+  await atualizarNomesDoEspaco();
 
   // 3b. Fixas recorrentes: lança sozinha no vencimento, se já passou do dia
   // e ainda não existe gasto igual no mês. Aguarda antes de renderizar,
