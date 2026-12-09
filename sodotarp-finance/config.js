@@ -41,6 +41,6 @@ window.SEIVA_CONFIG = {
   // Bot do Telegram: usuário do bot (sem @). Vazio até o bot ser criado.
   TELEGRAM_BOT: "sodotarpfinance_bot",
   PIX_CHAVE: "66063219000148",
-  PIX_NOME: "Robson Belusso",
+  PIX_NOME: "Sodotarp Finance",
   PIX_CIDADE: "Maravilha",
 };
