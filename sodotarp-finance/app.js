@@ -918,12 +918,16 @@ function addMonths(ym, n) {
 function categoriaEfetiva(conta) {
   return (conta && conta.categoria === "Parcelado" && Number(conta.parcelas) > 1) ? "Parcelado" : "Única";
 }
-function parcelaNoMes(conta, mes) {
+// "Parcelas" = quantas FALTAM (o número da planilha: ele reduz o número
+// conforme paga). É o restante a partir do mês atual: no mês M, faltam
+// `parcelas` menos os meses entre o mês atual e M.
+function faltamNoMes(conta, mes, mesAtual) {
   if (!conta || categoriaEfetiva(conta) !== "Parcelado") return null;
-  return monthDiff(conta.inicio_mes || mes, mes) + 1;
+  return Math.max(0, Number(conta.parcelas) - monthDiff(mesAtual, mes));
 }
-function ultimoMesConta(conta) {
-  if (categoriaEfetiva(conta) === "Parcelado") return addMonths(conta.inicio_mes || currentMonth(), conta.parcelas - 1);
+function ultimoMesConta(conta, mesAtual) {
+  // Parcelada: a partir do mês atual, faltam `parcelas` pagamentos.
+  if (categoriaEfetiva(conta) === "Parcelado") return addMonths(mesAtual || currentMonth(), Math.max(0, Number(conta.parcelas) - 1));
   if (conta.classe === "Fixa") return null; // repete todo mês, sem fim
   return conta.inicio_mes || currentMonth(); // Extra/Variável única: só no mês de início
 }
@@ -937,22 +941,24 @@ function contaPagaNoMes(conta, mes, pagamentos) {
 function contaNoMes(conta, mes, pagamentos, mesAtual) {
   const inicio = conta.inicio_mes || mes;
   const paga = contaPagaNoMes(conta, mes, pagamentos);
-  if (paga) return { visivel: true, parcela: parcelaNoMes(conta, mes), paga: true, vencida: false };
-  if (mes < inicio) return { visivel: false, parcela: null, paga: false, vencida: false };
-  const ultimo = ultimoMesConta(conta);
+  if (paga) return { visivel: true, faltam: faltamNoMes(conta, mes, mesAtual), paga: true, vencida: false };
+  if (mes < inicio) return { visivel: false, faltam: null, paga: false, vencida: false };
+  if (contaQuitada(conta, mesAtual, pagamentos)) return { visivel: false, faltam: null, paga: false, vencida: false };
+  const ultimo = ultimoMesConta(conta, mesAtual);
   if (ultimo && mes > ultimo) {
     const pagaUltimo = contaPagaNoMes(conta, ultimo, pagamentos);
-    if (mes === mesAtual && !pagaUltimo) return { visivel: true, parcela: parcelaNoMes(conta, mes), paga: false, vencida: true };
-    return { visivel: false, parcela: null, paga: false, vencida: false };
+    if (mes === mesAtual && !pagaUltimo) return { visivel: true, faltam: faltamNoMes(conta, mes, mesAtual), paga: false, vencida: true };
+    return { visivel: false, faltam: null, paga: false, vencida: false };
   }
-  if (conta.ativa === false) return { visivel: false, parcela: null, paga: false, vencida: false };
-  return { visivel: true, parcela: parcelaNoMes(conta, mes), paga: false, vencida: false };
+  if (conta.ativa === false) return { visivel: false, faltam: null, paga: false, vencida: false };
+  return { visivel: true, faltam: faltamNoMes(conta, mes, mesAtual), paga: false, vencida: false };
 }
 function contaQuitada(conta, mesAtual, pagamentos) {
   if (conta.ativa === false) return true;
-  if (categoriaEfetiva(conta) !== "Parcelado") return false;
-  const parc = parcelaNoMes(conta, mesAtual);
-  return parc !== null && parc > conta.parcelas;
+  // Categoria crua aqui: com 0 restantes, categoriaEfetiva a trataria
+  // como Única (parcelas <= 1) e a conta nunca iria para Quitadas.
+  if (conta.categoria !== "Parcelado") return false;
+  return Number(conta.parcelas) <= 0; // não falta nenhuma parcela: quitada
 }
 // Minha parte (%) numa conta do Casal: o membro guardado em split_user_id
 // fica com split_pct; o outro fica com o resto. Sem divisão guardada, 50/50.
@@ -1056,8 +1062,9 @@ function renderContas() {
       return;
     }
     host.innerHTML = lista.map(({ conta: c, st }) => {
+      const faltam = st.faltam ?? Number(c.parcelas);
       const parcelaTxt = categoriaEfetiva(c) === "Parcelado"
-        ? ` · parcela ${Math.min(Math.max(st.parcela || 1, 1), c.parcelas)} de ${c.parcelas} · total ${brl(c.valor_total)}`
+        ? ` · ${faltam === 1 ? "falta 1 parcela" : `faltam ${faltam} parcelas`} · total ${brl(c.valor_total)}`
         : "";
       const splitTxt = spaceTipo === "casal"
         ? (() => {
@@ -1122,7 +1129,7 @@ function renderContas() {
     if (host) {
       host.innerHTML = quitadas.map((c) => {
         const pagas = (contasPag || []).filter((p) => p.conta_id === c.id).length;
-        return `<div class="conta-row"><span class="conta-desc">${c.descricao} <span class="muted">· ${c.categoria} · ${c.parcelas} parcelas · total ${brl(c.valor_total)} · ${pagas} baixa(s) registrada(s)</span></span>
+        return `<div class="conta-row"><span class="conta-desc">${c.descricao} <span class="muted">· ${c.categoria} · total ${brl(c.valor_total)} · ${pagas} baixa(s) registrada(s)</span></span>
         <span class="badge badge-paga">Quitada ✓</span>
         <button class="btn-link" data-del-conta="${c.id}" type="button">excluir</button></div>`;
       }).join("");
@@ -1185,7 +1192,6 @@ function preencherFormConta(id) {
   el("f-conta-dia").value = String(c.dia);
   el("f-conta-total").value = String(c.valor_total).replace(".", ",");
   el("f-conta-parcelas").value = String(c.parcelas);
-  el("f-conta-parcela-atual").value = String(c.parcela_atual);
   el("f-conta-inicio").value = c.inicio_mes || contasMes;
   el("f-conta-split").value = String(minhaPartePct(c));
   atualizarFormConta();
@@ -1202,7 +1208,6 @@ function limparFormConta() {
   if (form) form.reset();
   el("f-conta-edit-id").value = "";
   el("f-conta-parcelas").value = "1";
-  el("f-conta-parcela-atual").value = ""; // começa vazio: vazio = 1ª parcela
   el("f-conta-inicio").value = contasMes;
   el("f-conta-split").value = "50";
   const btn = el("conta-submit-btn");
@@ -1221,7 +1226,12 @@ function atualizarFormConta() {
   const info = el("conta-parcela-info");
   if (info) {
     if (cat === "Parcelado" && Number.isFinite(total) && total > 0 && parc >= 1) {
-      info.textContent = `Parcela mensal: ${brl(Math.round((total / parc) * 100) / 100)} (${parc}x)`;
+      // Na edição, o valor mensal é o já cadastrado (o restante não muda
+      // a parcela); na criação, é total/restantes.
+      const editId = el("f-conta-edit-id")?.value;
+      const editConta = editId ? contas.find((x) => x.id === editId) : null;
+      const mensal = editConta ? Number(editConta.valor_parcela) : Math.round((total / parc) * 100) / 100;
+      info.textContent = `Parcela mensal: ${brl(mensal)} (faltam ${parc}x)`;
     } else if (Number.isFinite(total) && total > 0) {
       info.textContent = `Valor mensal: ${brl(total)}`;
     } else {
@@ -1293,11 +1303,12 @@ function initContas() {
     const total = parseValor(el("f-conta-total").value);
     const dia = Number(el("f-conta-dia").value);
     const categoria = el("f-conta-categoria").value;
+    // "Parcelas" = quantas FALTAM (número da planilha). O valor da parcela
+    // é fixo: na criação é total/restantes; na edição, preserva o valor
+    // mensal já cadastrado (corrigir o restante não muda a parcela).
     const parcelas = categoria === "Parcelado" ? Math.max(1, Number(el("f-conta-parcelas").value) || 1) : 1;
-    const parcelaRaw = el("f-conta-parcela-atual").value.trim();
-    const parcelaAtual = categoria === "Parcelado"
-      ? (parcelaRaw === "" ? 1 : Math.min(parcelas, Math.max(1, Number(parcelaRaw) || 1)))
-      : 1;
+    const editId = el("f-conta-edit-id").value;
+    const atual = editId ? contas.find((x) => x.id === editId) : null;
     const inicio = el("f-conta-inicio").value || contasMes;
     if (!descricao) { setText("conta-msg", "Informe a descrição da conta."); return; }
     if (!Number.isFinite(total) || total <= 0) { setText("conta-msg", "Informe um valor total válido maior que zero."); return; }
@@ -1314,14 +1325,12 @@ function initContas() {
       dia,
       valor_total: Math.round(total * 100) / 100,
       parcelas,
-      parcela_atual: parcelaAtual,
-      valor_parcela: Math.round((total / parcelas) * 100) / 100,
+      valor_parcela: atual ? Number(atual.valor_parcela) : Math.round((total / parcelas) * 100) / 100,
       split_user_id: spaceTipo === "casal" ? uid : null,
       split_pct: splitPct,
       inicio_mes: inicio,
       ativa: true,
     };
-    const editId = el("f-conta-edit-id").value;
     if (editId) {
       await persistContaUpdate(editId, dados);
       setText("conta-msg", `Conta "${descricao}" atualizada.`);
@@ -1382,10 +1391,52 @@ async function persistContaRemove(id) {
   lsSet(LS_CONTAS_FALLBACK, [...all, ...contas]);
   return contas;
 }
+// Consumo/devolução de parcela no modo local (sem Store) — espelha
+// Store.darBaixa/desfazerBaixa. "Parcelas" = quantas faltam: a baixa
+// consome 1; zerou, vira Quitada. Desfazer devolve 1, exceto o padrão
+// repetitivo Fixa de 1 parcela, que nunca consome.
+function aplicarBaixaLocal(conta, mes, desfazer) {
+  if (!conta) return;
+  let mudou = false;
+  if (conta.categoria === "Parcelado") {
+    if (desfazer) {
+      if (conta.ativa === false) {
+        if (Number(conta.parcelas) === 0) conta.parcelas = 1; // última parcela de volta
+        conta.ativa = true;
+        mudou = true;
+      } else if (!(conta.classe === "Fixa" && Number(conta.parcelas) <= 1)) {
+        conta.parcelas = Number(conta.parcelas) + 1;
+        mudou = true;
+      }
+    } else if (Number(conta.parcelas) > 1) {
+      conta.parcelas = Math.max(0, Number(conta.parcelas) - 1);
+      mudou = true;
+    } else if (mes === (conta.inicio_mes || mes)) {
+      // 1 parcela no mês de início: avulsa de 1x (não Fixa quita;
+      // Fixa repete todo mês e não consome nada).
+      if (conta.classe !== "Fixa") { conta.ativa = false; mudou = true; }
+    } else {
+      // Última parcela de uma parcelada (começou em mês anterior).
+      conta.parcelas = 0;
+      conta.ativa = false;
+      mudou = true;
+    }
+  } else if (desfazer) {
+    if (conta.ativa === false) { conta.ativa = true; mudou = true; }
+  } else if (conta.classe !== "Fixa" && mes === (conta.inicio_mes || mes)) {
+    conta.ativa = false; // avulsa (Única) paga no mês de início
+    mudou = true;
+  }
+  if (mudou) {
+    const all = lsGet(LS_CONTAS_FALLBACK, []).filter((c) => (c.espaco || "casal") !== spaceTipo);
+    lsSet(LS_CONTAS_FALLBACK, [...all, ...contas]);
+  }
+}
 async function persistBaixa(contaId, mes) {
   if (HAS_STORE) { contasPag = await Store.darBaixa(contaId, mes); syncContasFromStore(); return contasPag; }
   if (contasPag.some((p) => p.conta_id === contaId && p.mes === mes)) return contasPag;
   contasPag = [...contasPag, { conta_id: contaId, mes, pago_em: new Date().toISOString(), espaco: spaceTipo }];
+  aplicarBaixaLocal(contas.find((c) => c.id === contaId), mes, false);
   const all = lsGet(LS_CONTAS_PAG_FALLBACK, []).filter((p) => (p.espaco || "casal") !== spaceTipo);
   lsSet(LS_CONTAS_PAG_FALLBACK, [...all, ...contasPag]);
   return contasPag;
@@ -1393,6 +1444,7 @@ async function persistBaixa(contaId, mes) {
 async function persistDesfazerBaixa(contaId, mes) {
   if (HAS_STORE) { contasPag = await Store.desfazerBaixa(contaId, mes); syncContasFromStore(); return contasPag; }
   contasPag = contasPag.filter((p) => !(p.conta_id === contaId && p.mes === mes));
+  aplicarBaixaLocal(contas.find((c) => c.id === contaId), mes, true);
   const all = lsGet(LS_CONTAS_PAG_FALLBACK, []).filter((p) => (p.espaco || "casal") !== spaceTipo);
   lsSet(LS_CONTAS_PAG_FALLBACK, [...all, ...contasPag]);
   return contasPag;

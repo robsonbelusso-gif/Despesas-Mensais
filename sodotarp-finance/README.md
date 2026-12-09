@@ -118,16 +118,17 @@ o botão "excluir" e a policy de delete do banco também impede apagá-las.
    com botão “Lançar agora” que cria o gasto do mês num toque. Salvas
    por espaço (localStorage `seiva-casal-fixas-v1` / tabela
    `despesas_fixas` no Supabase).
-7. **Contas — fixas, parceladas e entradas (v64)** — página
+7. **Contas — fixas, parceladas e entradas (v65)** — página
    `contas.html`, separada de Despesas fixas: cadastre contas fixas
-   (mesmo valor todo mês) e parceladas (valor total em N parcelas, com
-   parcela atual), cada linha editável, com dia de vencimento, onde paga
-   e banco. “Dar baixa” marca a conta como paga no mês — não cria
+   (mesmo valor todo mês) e parceladas (valor total em N parcelas
+   RESTANTES — o número da planilha é o que falta; a baixa diminui o
+   restante sozinha e, zerando, a conta vira Quitada), cada linha
+   editável, com dia de vencimento, onde paga e banco. “Dar baixa” marca a conta como paga no mês — não cria
    lançamento, para não duplicar com os gastos. No Casal, a divisão é
    editável por conta (padrão 50/50). Entradas (salários) por pessoa. O
    resumo do mês mostra entradas, despesas (pessoais + parte do casal) e
    caixa final. Tabelas `contas`, `contas_pagamentos` e `entradas` no
-   Supabase (SQL em `sql/contas-v64.sql`); sem elas, a aba funciona só
+   Supabase (SQL em `sql/contas-v65.sql`); sem elas, a aba funciona só
    localmente. A aba é genérica — todo usuário novo abre vazia; os dados
    semeados ficam só nos espaços do Robson (Pessoal dele e Casal).
 8. **Relatório mensal** — página `relatorio.html`: escolha o mês e veja

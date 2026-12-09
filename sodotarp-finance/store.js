@@ -64,7 +64,7 @@ const Store = {
   metas: {},
   fixas: [],
   cartoes: [],
-  contas: [], // [{id, descricao, classe, categoria, conta_pagamento, banco, dia, valor_total, parcelas, parcela_atual, valor_parcela, split_user_id, split_pct, inicio_mes, ativa}] do espaço atual
+  contas: [], // [{id, descricao, classe, categoria, conta_pagamento, banco, dia, valor_total, parcelas, valor_parcela, split_user_id, split_pct, inicio_mes, ativa}] do espaço atual
   contasPag: [], // [{conta_id, mes, pago_em}] baixas do espaço atual
   entradas: [], // [{id, descricao, valor, dia, pessoa}] entradas do espaço atual
   contasPorEspaco: null, // { pessoal: {contas, pagamentos, entradas}, casal: {...} } — carregado sob demanda pela aba Contas
@@ -267,24 +267,15 @@ const Store = {
 
   /* ---------- Contas (aba Contas): normalização + localStorage ---------- */
 
-  // Parcela do mês `mes` (YYYY-MM): meses desde inicio_mes + 1. Sem
-  // inicio_mes, a conta vale desde sempre e a parcela é a atual.
-  // Parcelado com 1 parcela se comporta como Única (sem parcela derivada).
-  _parcelaNoMes(conta, mes) {
-    if (!conta || conta.categoria !== "Parcelado" || Number(conta.parcelas) <= 1) return null;
-    const inicio = conta.inicio_mes || mes;
-    const [y1, m1] = inicio.split("-").map(Number);
-    const [y2, m2] = mes.split("-").map(Number);
-    return (y2 - y1) * 12 + (m2 - m1) + 1;
-  },
-
   _mesAtual() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   },
 
   normalizeConta(c) {
-    const parcelas = Math.max(1, Number(c.parcelas) || 1);
+    // "Parcelas" = quantas FALTAM (número da planilha; a baixa consome 1).
+    // Pode ser 0 (quitada). O valor da parcela é fixo e vem guardado.
+    const parcelas = Number.isFinite(Number(c.parcelas)) ? Math.max(0, Math.floor(Number(c.parcelas))) : 1;
     const valorTotal = Math.round(Number(c.valor_total ?? c.valorTotal ?? c.valor) * 100) / 100;
     const valorParcela = Number(c.valor_parcela ?? c.valorParcela);
     return {
@@ -300,10 +291,9 @@ const Store = {
       dia: Math.min(31, Math.max(1, Number(c.dia ?? c.dia_vencimento) || 1)),
       valor_total: valorTotal,
       parcelas,
-      parcela_atual: Math.min(parcelas, Math.max(1, Number(c.parcela_atual) || 1)),
       valor_parcela: Number.isFinite(valorParcela) && valorParcela > 0
         ? Math.round(valorParcela * 100) / 100
-        : Math.round((valorTotal / parcelas) * 100) / 100,
+        : (parcelas > 0 ? Math.round((valorTotal / parcelas) * 100) / 100 : Math.round(valorTotal * 100) / 100),
       split_user_id: c.split_user_id || null,
       split_pct: Math.min(100, Math.max(0, Number(c.split_pct) ?? 50)),
       inicio_mes: c.inicio_mes || null,
@@ -687,7 +677,7 @@ const Store = {
         descricao: r.descricao, classe: r.classe, categoria: r.categoria,
         conta_pagamento: r.conta_pagamento, banco: r.banco, dia: r.dia_vencimento,
         valor_total: Number(r.valor_total), parcelas: Number(r.parcelas),
-        parcela_atual: Number(r.parcela_atual), valor_parcela: Number(r.valor_parcela),
+        valor_parcela: Number(r.valor_parcela),
         split_user_id: r.split_user_id, split_pct: Number(r.split_pct),
         inicio_mes: r.inicio_mes, ativa: r.ativa !== false,
       }));
@@ -710,22 +700,6 @@ const Store = {
       } else {
         const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
         this.saveLocalContas([...others, ...remote]);
-      }
-      // Parcela atual sempre reflete o mês atual (derivada de inicio_mes);
-      // se o mês virou, atualiza a linha no banco para não ficar defasada.
-      const mesAtual = this._mesAtual();
-      for (const c of remote) {
-        if (c.categoria !== "Parcelado" || Number(c.parcelas) <= 1 || !c.ativa) continue;
-        const esperada = Math.min(c.parcelas, Math.max(1, this._parcelaNoMes(c, mesAtual) || 1));
-        if (esperada !== c.parcela_atual) {
-          c.parcela_atual = esperada;
-          try {
-            await client.from(SUPABASE_CONTAS).update({ parcela_atual: esperada }).eq("id", c.id);
-          } catch (e) { console.warn("Não foi possível atualizar a parcela atual:", e); }
-          const all = this.loadLocalContas();
-          const idx = all.findIndex((x) => x.id === c.id);
-          if (idx >= 0) { all[idx].parcela_atual = esperada; this.saveLocalContas(all); }
-        }
       }
       // --- baixas (só das contas deste espaço) ---
       const ids = remote.map((c) => c.id);
@@ -806,7 +780,6 @@ const Store = {
       dia_vencimento: c.dia,
       valor_total: c.valor_total,
       parcelas: c.parcelas,
-      parcela_atual: c.parcela_atual,
       valor_parcela: c.valor_parcela,
       split_user_id: c.split_user_id || null,
       split_pct: c.split_pct,
@@ -1170,15 +1143,9 @@ const Store = {
 
   async addConta(conta) {
     const item = this.normalizeConta({ ...conta, espaco: this.space.tipo, workspace_id: this.space.workspaceId, user_id: this.uid });
-    // Parcela atual editada no formulário move o início: parcela N no mês
-    // atual significa que a primeira parcela foi há N-1 meses.
-    if (item.categoria === "Parcelado" && conta.parcela_atual) {
-      const n = Math.min(item.parcelas, Math.max(1, Number(conta.parcela_atual) || 1));
-      const [y, m] = this._mesAtual().split("-").map(Number);
-      const d = new Date(y, m - 1 - (n - 1), 1);
-      item.inicio_mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      item.parcela_atual = n;
-    } else if (!item.inicio_mes) {
+    // "Parcelas" já vem como restantes a partir do mês atual; o início
+    // é o mês de criação quando não informado.
+    if (!item.inicio_mes) {
       item.inicio_mes = this._mesAtual();
     }
     this.contas = [...this.contas, item];
@@ -1201,13 +1168,6 @@ const Store = {
     const cur = this.contas.find((c) => c.id === id);
     if (!cur) return this.contas;
     const merged = this.normalizeConta({ ...cur, ...patch, id, espaco: this.space.tipo, workspace_id: this.space.workspaceId });
-    if (merged.categoria === "Parcelado" && patch.parcela_atual) {
-      const n = Math.min(merged.parcelas, Math.max(1, Number(patch.parcela_atual) || 1));
-      const [y, m] = this._mesAtual().split("-").map(Number);
-      const d = new Date(y, m - 1 - (n - 1), 1);
-      merged.inicio_mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      merged.parcela_atual = n;
-    }
     this.contas = this.contas.map((c) => (c.id === id ? merged : c));
     this._saveContasLocal();
     if (this._isRemote()) {
@@ -1253,8 +1213,9 @@ const Store = {
   },
 
   // Dar baixa: registra o pagamento daquele mês. NÃO cria lançamento
-  // (nunca duplica com os gastos). Se a baixa é da última parcela,
-  // a conta vira Quitada (ativa=false) e sai das próximas listas.
+  // (nunca duplica com os gastos). "Parcelas" = quantas FALTAM: a baixa
+  // consome 1; quando chega a 0, a conta vira Quitada (ativa=false) e
+  // sai das próximas listas.
   async darBaixa(contaId, mes) {
     const conta = this.contas.find((c) => c.id === contaId);
     if (!conta) return this.contasPag;
@@ -1263,15 +1224,26 @@ const Store = {
     this.contasPag = [...this.contasPag, row];
     const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
     this.saveLocalContasPag([...othersPag, ...this.contasPag]);
-    let quitada = false;
-    if (conta.categoria === "Parcelado" && Number(conta.parcelas) > 1) {
-      const parc = this._parcelaNoMes(conta, mes);
-      if (parc !== null && parc >= conta.parcelas) quitada = true;
+    let mudouConta = false;
+    if (conta.categoria === "Parcelado") {
+      if (Number(conta.parcelas) > 1) {
+        conta.parcelas = Math.max(0, Number(conta.parcelas) - 1);
+        mudouConta = true;
+      } else if (mes === (conta.inicio_mes || mes)) {
+        // 1 parcela no mês de início: conta avulsa de 1x (não Fixa quita;
+        // Fixa repete todo mês e não consome nada).
+        if (conta.classe !== "Fixa") { conta.ativa = false; mudouConta = true; }
+      } else {
+        // Última parcela de uma parcelada (começou em mês anterior).
+        conta.parcelas = 0;
+        conta.ativa = false;
+        mudouConta = true;
+      }
     } else if (conta.classe !== "Fixa" && mes === (conta.inicio_mes || mes)) {
-      quitada = true; // avulsa (única/1 parcela) paga no mês de início
+      conta.ativa = false; // avulsa (Única) paga no mês de início
+      mudouConta = true;
     }
-    if (quitada) {
-      conta.ativa = false;
+    if (mudouConta) {
       this._saveContasLocal();
     }
     if (this._isRemote()) {
@@ -1281,8 +1253,8 @@ const Store = {
           .from(SUPABASE_CONTAS_PAG)
           .upsert({ conta_id: contaId, mes }, { onConflict: "conta_id,mes" });
         if (error) throw error;
-        if (quitada) {
-          await client.from(SUPABASE_CONTAS).update({ ativa: false }).eq("id", contaId);
+        if (mudouConta) {
+          await client.from(SUPABASE_CONTAS).update({ parcelas: conta.parcelas, ativa: conta.ativa }).eq("id", contaId);
         }
         this._setStatus("sync");
       } catch (e) {
@@ -1293,13 +1265,32 @@ const Store = {
     return this.contasPag;
   },
 
+  // Desfazer baixa: apaga o pagamento do mês e devolve a parcela que a
+  // baixa tinha consumido. O padrão repetitivo Fixa de 1 parcela nunca
+  // consome, então não devolve nada.
   async desfazerBaixa(contaId, mes) {
     const conta = this.contas.find((c) => c.id === contaId);
+    const tinha = this.contasPag.some((p) => p.conta_id === contaId && p.mes === mes);
     this.contasPag = this.contasPag.filter((p) => !(p.conta_id === contaId && p.mes === mes));
     const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
     this.saveLocalContasPag([...othersPag, ...this.contasPag]);
-    if (conta && conta.ativa === false) {
-      conta.ativa = true;
+    let mudouConta = false;
+    if (conta && tinha) {
+      if (conta.categoria === "Parcelado") {
+        if (conta.ativa === false) {
+          if (Number(conta.parcelas) === 0) conta.parcelas = 1; // última parcela de volta
+          conta.ativa = true;
+          mudouConta = true;
+        } else if (!(conta.classe === "Fixa" && Number(conta.parcelas) <= 1)) {
+          conta.parcelas = Number(conta.parcelas) + 1;
+          mudouConta = true;
+        }
+      } else if (conta.ativa === false) {
+        conta.ativa = true;
+        mudouConta = true;
+      }
+    }
+    if (mudouConta) {
       this._saveContasLocal();
     }
     if (this._isRemote()) {
@@ -1311,8 +1302,8 @@ const Store = {
           .eq("conta_id", contaId)
           .eq("mes", mes);
         if (error) throw error;
-        if (conta && conta.ativa === true) {
-          await client.from(SUPABASE_CONTAS).update({ ativa: true }).eq("id", contaId);
+        if (mudouConta) {
+          await client.from(SUPABASE_CONTAS).update({ parcelas: conta.parcelas, ativa: conta.ativa }).eq("id", contaId);
         }
         this._setStatus("sync");
       } catch (e) {
