@@ -364,7 +364,7 @@ const Auth = {
     try {
       const params = new URLSearchParams(location.search);
       const next = params.get("next") || "";
-      const allowed = ["index.html", "lancamentos.html", "lancar.html", "relatorio.html", "metas.html", "despesas-fixas.html", "cartoes.html", "ajuda.html"];
+      const allowed = ["index.html", "lancamentos.html", "lancar.html", "relatorio.html", "metas.html", "despesas-fixas.html", "cartoes.html", "contas.html", "ajuda.html"];
       if (allowed.includes(next)) return next;
     } catch (e) { /* ignora */ }
     return "index.html";

@@ -236,6 +236,14 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 .cartao-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .cartao-row:last-child { border-bottom: 0; }
 .cartao-row .cartao-desc { font-weight: 600; flex: 1; min-width: 140px; }
+/* Contas (aba Contas): mesmo padrão das despesas fixas.
+   Estrutura real (app.js renderContas): .conta-row > .conta-desc,
+   .conta-valor, .badge (.badge-paga/.badge-pendente), [data-dar-baixa],
+   [data-desfazer-baixa], [data-edit-conta], [data-del-conta]. */
+.conta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.conta-row:last-child { border-bottom: 0; }
+.conta-row .conta-desc { font-weight: 600; flex: 1; min-width: 140px; }
+.conta-row .conta-valor { font-weight: 700; font-variant-numeric: tabular-nums; }
 /* Selo vermelho com o número de pagamentos aguardando confirmação, no botão Admin. */
 .admin-badge { background: var(--danger); color: #fff; border-radius: 999px; padding: 1px 7px; font-size: .75rem; font-weight: 800; margin-left: 6px; }
 .badge-paga { background: var(--accent); color: var(--green-dark); }

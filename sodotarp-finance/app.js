@@ -140,6 +140,12 @@ let novos = []; // todos os lançamentos do espaço atual (histórico + feitos n
 let metas = {}; // { Categoria: teto mensal } do espaço atual
 let fixas = []; // [{id, descricao, valor, categoria, dia}] do espaço atual
 let cartoes = []; // [{id, nome, banco, pessoa}] do espaço atual
+let contas = []; // contas (fixas e parceladas) do espaço atual
+let contasPag = []; // [{conta_id, mes, pago_em}] baixas do espaço atual
+let entradas = []; // entradas (salários) do espaço atual
+let contasOutro = { contas: [], pagamentos: [], entradas: [] }; // pacote do OUTRO espaço (para o resumo combinado)
+let contasMes = currentMonth(); // mês exibido na aba Contas
+let membrosCasal = []; // [{user_id, nome}] membros do espaço Casal
 let spaceTipo = "casal"; // 'casal' | 'pessoal' — espelhado de Store.space
 function expenseTx(list) { return list.filter((t) => affectsExpenseTotal(t.kind)); }
 
@@ -882,6 +888,530 @@ function initCartoes() {
   });
 }
 
+/* ---------- Contas: fixas, parceladas, entradas e resumo do mês ---------- */
+// A aba Contas é genérica: qualquer usuário abre vazia e cadastra as
+// próprias contas. Os dados só existem dentro do espaço (Pessoal ou
+// Casal) de quem cadastrou — workspace_id + RLS isolam tudo.
+// Fixas: mesmo valor todo mês. Parceladas: valor_total em N parcelas
+// mensais; a parcela do mês M deriva de inicio_mes (primeiro mês).
+// "Dar baixa" só registra o pagamento daquele mês — NÃO cria lançamento,
+// para nunca duplicar com os gastos. A divisão do Casal é editável por
+// conta (padrão 50/50): split_user_id fica com split_pct %, o outro
+// membro fica com o resto.
+const LS_CONTAS_FALLBACK = "seiva-casal-contas-v1";
+const LS_CONTAS_PAG_FALLBACK = "seiva-casal-contas-pag-v1";
+const LS_ENTRADAS_FALLBACK = "seiva-casal-entradas-v1";
+const CONTAS_PAGAMENTO_OPCOES = ["Conta Conjunta", "Pix Conjunto", "Cartão Robson", "Cartão Yanca", "Pix Robson", "Pix Yanca", "Débito Automático", "Outro"];
+const CONTAS_BANCO_OPCOES = ["Sicoob", "C6 Bank", "Sicredi", "Nubank", "Mercado Pago", "ML", "Amazon", "Pix", "Outro"];
+function monthDiff(a, b) { // meses de a até b ("2026-12" -> "2027-01" = 1)
+  const [y1, m1] = a.split("-").map(Number);
+  const [y2, m2] = b.split("-").map(Number);
+  return (y2 - y1) * 12 + (m2 - m1);
+}
+function addMonths(ym, n) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+function parcelaNoMes(conta, mes) {
+  if (!conta || conta.categoria !== "Parcelado") return null;
+  return monthDiff(conta.inicio_mes || mes, mes) + 1;
+}
+function ultimoMesConta(conta) {
+  if (conta.categoria === "Parcelado") return addMonths(conta.inicio_mes || currentMonth(), conta.parcelas - 1);
+  if (conta.classe === "Fixa") return null; // repete todo mês, sem fim
+  return conta.inicio_mes || currentMonth(); // Extra/Variável única: só no mês de início
+}
+function contaPagaNoMes(conta, mes, pagamentos) {
+  return (pagamentos || []).some((p) => p.conta_id === conta.id && p.mes === mes);
+}
+// A conta aparece no mês M? Fixas sempre (a partir do início); parceladas
+// enquanto houver parcela; avulsas só no mês de início — e qualquer conta
+// aparece no mês em que foi paga (histórico). Conta vencida e não paga
+// continua aparecendo no mês atual até dar baixa.
+function contaNoMes(conta, mes, pagamentos, mesAtual) {
+  const inicio = conta.inicio_mes || mes;
+  const paga = contaPagaNoMes(conta, mes, pagamentos);
+  if (paga) return { visivel: true, parcela: parcelaNoMes(conta, mes), paga: true, vencida: false };
+  if (mes < inicio) return { visivel: false, parcela: null, paga: false, vencida: false };
+  const ultimo = ultimoMesConta(conta);
+  if (ultimo && mes > ultimo) {
+    const pagaUltimo = contaPagaNoMes(conta, ultimo, pagamentos);
+    if (mes === mesAtual && !pagaUltimo) return { visivel: true, parcela: parcelaNoMes(conta, mes), paga: false, vencida: true };
+    return { visivel: false, parcela: null, paga: false, vencida: false };
+  }
+  if (conta.ativa === false) return { visivel: false, parcela: null, paga: false, vencida: false };
+  return { visivel: true, parcela: parcelaNoMes(conta, mes), paga: false, vencida: false };
+}
+function contaQuitada(conta, mesAtual, pagamentos) {
+  if (conta.ativa === false) return true;
+  if (conta.categoria !== "Parcelado") return false;
+  const parc = parcelaNoMes(conta, mesAtual);
+  return parc !== null && parc > conta.parcelas;
+}
+// Minha parte (%) numa conta do Casal: o membro guardado em split_user_id
+// fica com split_pct; o outro fica com o resto. Sem divisão guardada, 50/50.
+function minhaPartePct(conta) {
+  if (spaceTipo !== "casal") return 100;
+  const uid = (typeof Store !== "undefined" && Store.uid) || (typeof Auth !== "undefined" && Auth.getUserId && Auth.getUserId()) || null;
+  if (!conta.split_user_id) return 50;
+  return conta.split_user_id === uid ? Number(conta.split_pct ?? 50) : 100 - Number(conta.split_pct ?? 50);
+}
+function nomeDeMembro(uid) {
+  const m = (membrosCasal || []).find((x) => x.user_id === uid);
+  if (m && m.nome) return m.nome;
+  const eu = (typeof Store !== "undefined" && Store.uid) || null;
+  if (uid === eu) return (typeof Auth !== "undefined" && Auth.displayName) ? Auth.displayName() : "Você";
+  return "Outra pessoa";
+}
+async function carregarMembrosCasal() {
+  membrosCasal = [];
+  if (!HAS_AUTH || !Auth.isEnabled()) return;
+  try {
+    const casal = (typeof Store !== "undefined" && Store.spaces) ? Store.spaces.find((s) => s.tipo === "casal") : null;
+    const id = (casal && casal.workspaceId) || (typeof Store !== "undefined" && Store.space && Store.space.workspaceId) || null;
+    if (!id || String(id).startsWith("local-")) return;
+    const client = await Auth.client();
+    const { data, error } = await client.from("workspace_members").select("user_id,nome").eq("workspace_id", id);
+    if (error) throw error;
+    membrosCasal = (data || []).map((m) => ({ user_id: m.user_id, nome: String(m.nome || "").trim() })).filter((m) => m.nome);
+  } catch (e) { console.warn("Não foi possível carregar os membros do casal:", e); }
+}
+// Resumo do mês (os dois espaços): entradas e despesas pessoais + parte
+// do casal + caixa final — igual ao "Resumo Mensal" da planilha.
+function resumoContas(mes) {
+  const pessoal = spaceTipo === "pessoal" ? { contas, pagamentos: contasPag, entradas } : contasOutro;
+  const casal = spaceTipo === "casal" ? { contas, pagamentos: contasPag, entradas } : contasOutro;
+  const somaVisivel = (bundle) => (bundle.contas || [])
+    .map((c) => ({ conta: c, st: contaNoMes(c, mes, bundle.pagamentos || [], currentMonth()) }))
+    .filter((x) => x.st.visivel);
+  const pess = somaVisivel(pessoal);
+  const cas = somaVisivel(casal);
+  const entradasEu = (pessoal.entradas || []).reduce((s, e) => s + Number(e.valor || 0), 0);
+  const despPessoal = pess.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
+  const totalCasal = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
+  const parteEu = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0) * minhaPartePct(x.conta) / 100, 0);
+  const parteOutro = totalCasal - parteEu;
+  const totalEu = despPessoal + parteEu;
+  const pagasPess = pess.filter((x) => x.st.paga).length;
+  const pagasCasal = cas.filter((x) => x.st.paga).length;
+  // Partes por membro (para mostrar "Robson R$ X · Yanca R$ Y" no Casal).
+  const partes = {};
+  const idsMembros = (membrosCasal || []).map((m) => m.user_id);
+  for (const x of cas) {
+    const v = Number(x.conta.valor_parcela || 0);
+    const pct = Number(x.conta.split_pct ?? 50);
+    const uid = x.conta.split_user_id;
+    if (uid && idsMembros.includes(uid)) {
+      const outro = idsMembros.find((u) => u !== uid);
+      partes[uid] = (partes[uid] || 0) + v * pct / 100;
+      if (outro) partes[outro] = (partes[outro] || 0) + v * (100 - pct) / 100;
+      else partes.__outro = (partes.__outro || 0) + v * (100 - pct) / 100;
+    } else if (idsMembros.length >= 2) {
+      partes[idsMembros[0]] = (partes[idsMembros[0]] || 0) + v / 2;
+      partes[idsMembros[1]] = (partes[idsMembros[1]] || 0) + v / 2;
+    } else if (idsMembros.length === 1) {
+      partes[idsMembros[0]] = (partes[idsMembros[0]] || 0) + v / 2;
+      partes.__outro = (partes.__outro || 0) + v / 2;
+    } else {
+      partes.__metade = (partes.__metade || 0) + v / 2;
+    }
+  }
+  return { entradasEu, despPessoal, totalCasal, parteEu, parteOutro, totalEu, caixa: entradasEu - totalEu, pagasPess, totalPess: pess.length, pagasCasal, totalCasalN: cas.length, partes };
+}
+
+function renderContas() {
+  if (!el("contas-fixas-list")) return;
+  if (HAS_STORE && !Store.contasPorEspaco) {
+    Store.loadContasAll().then(() => { syncContasFromStore(); render(); }).catch((e) => console.warn("Falha ao carregar contas dos dois espaços:", e));
+  }
+  setText("contas-mes-titulo", `Contas — ${monthName(contasMes)}`);
+  const mesAtual = currentMonth();
+  const r = resumoContas(contasMes);
+  setText("ct-entradas", brl(r.entradasEu));
+  setText("ct-entradas-sub", r.entradasEu ? "salários e entradas no Pessoal" : "nenhuma entrada cadastrada");
+  setText("ct-despesas", brl(r.totalEu));
+  setText("ct-despesas-sub", `pessoais ${brl(r.despPessoal)} + parte do casal ${brl(r.parteEu)}`);
+  setText("ct-caixa", brl(r.caixa));
+  const caixaEl = el("ct-caixa");
+  if (caixaEl) caixaEl.style.color = r.caixa < 0 ? "var(--danger)" : "";
+  setText("ct-caixa-sub", r.caixa >= 0 ? "sobra no mês" : "falta no mês");
+  setText("ct-casal-total", brl(r.totalCasal));
+  const partesTxt = Object.keys(r.partes).length
+    ? Object.entries(r.partes).map(([uid, v]) => `${uid === "__metade" ? "cada um" : uid === "__outro" ? "outra pessoa" : nomeDeMembro(uid)} ${brl(v)}`).join(" · ")
+    : "sem contas no Casal neste mês";
+  setText("ct-casal-sub", partesTxt);
+  setText("ct-resumo", `Pessoal: ${r.pagasPess}/${r.totalPess} paga(s) · Casal: ${r.pagasCasal}/${r.totalCasalN} paga(s)${contasMes < mesAtual ? " · mês passado" : contasMes > mesAtual ? " · mês futuro" : ""}`);
+
+  const renderLista = (hostId, lista, vazioTxt) => {
+    const host = el(hostId);
+    if (!host) return;
+    if (!lista.length) {
+      host.innerHTML = `<p class="muted">${vazioTxt}</p>`;
+      return;
+    }
+    host.innerHTML = lista.map(({ conta: c, st }) => {
+      const parcelaTxt = c.categoria === "Parcelado"
+        ? ` · parcela ${Math.min(Math.max(st.parcela || 1, 1), c.parcelas)} de ${c.parcelas} · total ${brl(c.valor_total)}`
+        : "";
+      const splitTxt = spaceTipo === "casal"
+        ? (() => {
+            const eu = minhaPartePct(c);
+            const meuValor = c.valor_parcela * eu / 100;
+            const outroValor = c.valor_parcela - meuValor;
+            const euNome = nomeDeMembro((typeof Store !== "undefined" && Store.uid) || null);
+            const outroNome = (membrosCasal || []).map((m) => m.nome).find((n) => n && n !== euNome) || "outra pessoa";
+            return ` · sua parte ${brl(meuValor)} (${eu}%) · ${outroNome} ${brl(outroValor)}`;
+          })()
+        : "";
+      return `<div class="conta-row">
+        <span class="conta-desc">${c.descricao} <span class="muted">· ${c.classe} · ${c.categoria} · ${c.conta_pagamento}${c.banco ? ` · ${c.banco}` : ""} · dia ${c.dia}${parcelaTxt}${splitTxt}</span></span>
+        <span class="conta-valor">${brl(c.valor_parcela)}</span>
+        <span class="badge ${st.paga ? "badge-paga" : "badge-pendente"}">${st.paga ? "Paga ✓" : st.vencida ? "Vencida" : "Pendente"}</span>
+        ${st.paga
+          ? `<button class="btn-ghost btn-mini" data-desfazer-baixa="${c.id}" type="button">Desfazer baixa</button>`
+          : `<button class="btn-ghost btn-mini" data-dar-baixa="${c.id}" type="button">Dar baixa</button>`}
+        <button class="btn-ghost btn-mini" data-edit-conta="${c.id}" type="button">editar</button>
+        <button class="btn-link" data-del-conta="${c.id}" type="button">excluir</button>
+      </div>`;
+    }).join("");
+    host.querySelectorAll("[data-dar-baixa]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await persistBaixa(btn.dataset.darBaixa, contasMes);
+        setText("contas-msg", "Baixa registrada — só marca como paga, não cria lançamento.");
+        render();
+      });
+    });
+    host.querySelectorAll("[data-desfazer-baixa]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await persistDesfazerBaixa(btn.dataset.desfazerBaixa, contasMes);
+        setText("contas-msg", "Baixa desfeita — a conta voltou para Pendente.");
+        render();
+      });
+    });
+    host.querySelectorAll("[data-edit-conta]").forEach((btn) => {
+      btn.addEventListener("click", () => { preencherFormConta(btn.dataset.editConta); });
+    });
+    host.querySelectorAll("[data-del-conta]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const c = contas.find((x) => x.id === btn.dataset.delConta);
+        if (c && confirm(`Excluir a conta "${c.descricao}"? As baixas dela também somem.`)) {
+          await persistContaRemove(c.id);
+          setText("contas-msg", `Conta "${c.descricao}" excluída.`);
+          render();
+        }
+      });
+    });
+  };
+
+  const visiveis = contas
+    .map((c) => ({ conta: c, st: contaNoMes(c, contasMes, contasPag, mesAtual) }))
+    .filter((x) => x.st.visivel);
+  renderLista("contas-fixas-list", visiveis.filter((x) => x.conta.categoria === "Única"), "Nenhuma conta fixa neste mês e espaço.");
+  renderLista("contas-parceladas-list", visiveis.filter((x) => x.conta.categoria === "Parcelado"), "Nenhuma conta parcelada neste mês e espaço.");
+  const quitadas = contas.filter((c) => contaQuitada(c, mesAtual, contasPag));
+  const qCard = el("contas-quitadas-card");
+  if (qCard) qCard.hidden = !quitadas.length;
+  if (quitadas.length) {
+    const host = el("contas-quitadas-list");
+    if (host) {
+      host.innerHTML = quitadas.map((c) => {
+        const pagas = (contasPag || []).filter((p) => p.conta_id === c.id).length;
+        return `<div class="conta-row"><span class="conta-desc">${c.descricao} <span class="muted">· ${c.categoria} · ${c.parcelas} parcelas · total ${brl(c.valor_total)} · ${pagas} baixa(s) registrada(s)</span></span>
+        <span class="badge badge-paga">Quitada ✓</span>
+        <button class="btn-link" data-del-conta="${c.id}" type="button">excluir</button></div>`;
+      }).join("");
+      host.querySelectorAll("[data-del-conta]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const c = contas.find((x) => x.id === btn.dataset.delConta);
+          if (c && confirm(`Excluir a conta "${c.descricao}"?`)) {
+            await persistContaRemove(c.id);
+            render();
+          }
+        });
+      });
+    }
+  }
+  // Entradas do espaço atual
+  const eHost = el("entradas-list");
+  if (eHost) {
+    if (!entradas.length) {
+      eHost.innerHTML = '<p class="muted">Nenhuma entrada cadastrada neste espaço. Adicione o salário abaixo.</p>';
+    } else {
+      eHost.innerHTML = entradas.map((e) => `<div class="conta-row">
+        <span class="conta-desc">${e.descricao} <span class="muted">${e.pessoa ? `· ${e.pessoa}` : ""}${e.dia ? ` · dia ${e.dia}` : " · sem dia fixo"}</span></span>
+        <span class="conta-valor">${brl(e.valor)}</span>
+        <button class="btn-ghost btn-mini" data-edit-entrada="${e.id}" type="button">editar</button>
+        <button class="btn-link" data-del-entrada="${e.id}" type="button">excluir</button>
+      </div>`).join("");
+      eHost.querySelectorAll("[data-edit-entrada]").forEach((btn) => {
+        btn.addEventListener("click", () => { preencherFormEntrada(btn.dataset.editEntrada); });
+      });
+      eHost.querySelectorAll("[data-del-entrada]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const e = entradas.find((x) => x.id === btn.dataset.delEntrada);
+          if (e && confirm(`Excluir a entrada "${e.descricao}"?`)) {
+            await persistEntradaRemove(e.id);
+            render();
+          }
+        });
+      });
+    }
+  }
+  // Divisão só existe no Casal; no Pessoal a conta é 100% da pessoa.
+  const splitRow = el("f-conta-split-row");
+  if (splitRow) splitRow.hidden = spaceTipo !== "casal";
+  const splitLabel = el("f-conta-split-label");
+  if (splitLabel && spaceTipo === "casal") {
+    const eu = (typeof Auth !== "undefined" && Auth.isEnabled && Auth.isEnabled() && Auth.displayName) ? Auth.displayName() : "Minha parte";
+    splitLabel.textContent = `Minha parte — ${eu} (%)`;
+  }
+}
+
+function preencherFormConta(id) {
+  const c = contas.find((x) => x.id === id);
+  if (!c) return;
+  el("f-conta-edit-id").value = c.id;
+  el("f-conta-desc").value = c.descricao;
+  el("f-conta-classe").value = c.classe;
+  el("f-conta-categoria").value = c.categoria;
+  el("f-conta-pagamento").value = c.conta_pagamento;
+  el("f-conta-banco").value = c.banco || "";
+  el("f-conta-dia").value = String(c.dia);
+  el("f-conta-total").value = String(c.valor_total).replace(".", ",");
+  el("f-conta-parcelas").value = String(c.parcelas);
+  el("f-conta-parcela-atual").value = String(c.parcela_atual);
+  el("f-conta-inicio").value = c.inicio_mes || contasMes;
+  el("f-conta-split").value = String(minhaPartePct(c));
+  atualizarFormConta();
+  const btn = el("conta-submit-btn");
+  if (btn) btn.textContent = "Salvar edição";
+  const cancel = el("conta-cancel-edit");
+  if (cancel) cancel.hidden = false;
+  setText("conta-msg", `Editando: ${c.descricao} — ${brl(c.valor_total)}.`);
+  el("conta-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function limparFormConta() {
+  const form = el("conta-form");
+  if (form) form.reset();
+  el("f-conta-edit-id").value = "";
+  el("f-conta-parcelas").value = "1";
+  el("f-conta-parcela-atual").value = "1";
+  el("f-conta-inicio").value = contasMes;
+  el("f-conta-split").value = "50";
+  const btn = el("conta-submit-btn");
+  if (btn) btn.textContent = "Adicionar conta";
+  const cancel = el("conta-cancel-edit");
+  if (cancel) cancel.hidden = true;
+  atualizarFormConta();
+}
+
+function atualizarFormConta() {
+  const cat = el("f-conta-categoria")?.value || "Única";
+  const parcRow = el("f-conta-parcelas-row");
+  if (parcRow) parcRow.hidden = cat !== "Parcelado";
+  const total = parseValor(el("f-conta-total")?.value || "");
+  const parc = Number(el("f-conta-parcelas")?.value || 1);
+  const info = el("conta-parcela-info");
+  if (info) {
+    if (cat === "Parcelado" && Number.isFinite(total) && total > 0 && parc >= 1) {
+      info.textContent = `Parcela mensal: ${brl(Math.round((total / parc) * 100) / 100)} (${parc}x)`;
+    } else if (Number.isFinite(total) && total > 0) {
+      info.textContent = `Valor mensal: ${brl(total)}`;
+    } else {
+      info.textContent = "";
+    }
+  }
+}
+
+function preencherFormEntrada(id) {
+  const e = entradas.find((x) => x.id === id);
+  if (!e) return;
+  el("f-entrada-edit-id").value = e.id;
+  el("f-entrada-desc").value = e.descricao;
+  el("f-entrada-valor").value = String(e.valor).replace(".", ",");
+  el("f-entrada-dia").value = e.dia ? String(e.dia) : "";
+  const sel = el("f-entrada-pessoa");
+  if (sel && e.pessoa && [...sel.options].some((o) => o.value === e.pessoa)) sel.value = e.pessoa;
+  const btn = el("entrada-submit-btn");
+  if (btn) btn.textContent = "Salvar edição";
+  setText("entrada-msg", `Editando: ${e.descricao} — ${brl(e.valor)}.`);
+  el("entrada-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function limparFormEntrada() {
+  const form = el("entrada-form");
+  if (form) form.reset();
+  el("f-entrada-edit-id").value = "";
+  const btn = el("entrada-submit-btn");
+  if (btn) btn.textContent = "Adicionar entrada";
+}
+
+async function fillEntradaPessoaOptions() {
+  const sel = el("f-entrada-pessoa");
+  if (!sel) return;
+  const eu = (typeof Auth !== "undefined" && Auth.isEnabled && Auth.isEnabled() && Auth.displayName) ? String(Auth.displayName() || "").trim() : "";
+  if (spaceTipo === "pessoal") {
+    if (eu) fillSelect("f-entrada-pessoa", [eu]);
+    return;
+  }
+  const nomes = (membrosCasal || []).map((m) => m.nome).filter(Boolean);
+  if (nomes.length) fillSelect("f-entrada-pessoa", nomes);
+}
+
+function initContas() {
+  const form = el("conta-form");
+  if (!form) return;
+  // Resumo combinado precisa dos dois espaços (Pessoal + Casal).
+  if (HAS_STORE) {
+    Store.loadContasAll()
+      .then(() => { syncContasFromStore(); render(); })
+      .catch((e) => console.warn("Falha ao carregar contas:", e));
+  }
+  safe(() => carregarMembrosCasal().then(() => { fillEntradaPessoaOptions(); render(); }));
+  safe(fillEntradaPessoaOptions);
+  el("f-conta-inicio").value = contasMes;
+  el("f-conta-split").value = "50";
+  const onCat = () => atualizarFormConta();
+  el("f-conta-categoria")?.addEventListener("change", onCat);
+  el("f-conta-total")?.addEventListener("input", onCat);
+  el("f-conta-parcelas")?.addEventListener("input", onCat);
+  atualizarFormConta();
+  el("btn-mes-ant")?.addEventListener("click", () => { contasMes = addMonths(contasMes, -1); render(); });
+  el("btn-mes-prox")?.addEventListener("click", () => { contasMes = addMonths(contasMes, 1); render(); });
+  el("btn-mes-atual")?.addEventListener("click", () => { contasMes = currentMonth(); render(); });
+  el("conta-cancel-edit")?.addEventListener("click", () => { limparFormConta(); setText("conta-msg", "Edição cancelada."); });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const descricao = el("f-conta-desc").value.trim();
+    const total = parseValor(el("f-conta-total").value);
+    const dia = Number(el("f-conta-dia").value);
+    const categoria = el("f-conta-categoria").value;
+    const parcelas = categoria === "Parcelado" ? Math.max(1, Number(el("f-conta-parcelas").value) || 1) : 1;
+    const parcelaAtual = categoria === "Parcelado" ? Math.min(parcelas, Math.max(1, Number(el("f-conta-parcela-atual").value) || 1)) : 1;
+    const inicio = el("f-conta-inicio").value || contasMes;
+    if (!descricao) { setText("conta-msg", "Informe a descrição da conta."); return; }
+    if (!Number.isFinite(total) || total <= 0) { setText("conta-msg", "Informe um valor total válido maior que zero."); return; }
+    if (!Number.isFinite(dia) || dia < 1 || dia > 31) { setText("conta-msg", "O dia do vencimento vai de 1 a 31."); return; }
+    if (!/^\d{4}-\d{2}$/.test(inicio)) { setText("conta-msg", "Informe o primeiro mês (AAAA-MM)."); return; }
+    const uid = (typeof Store !== "undefined" && Store.uid) || (typeof Auth !== "undefined" && Auth.getUserId && Auth.getUserId()) || null;
+    const splitPct = spaceTipo === "casal" ? Math.min(100, Math.max(0, Number(el("f-conta-split").value) || 50)) : 50;
+    const dados = {
+      descricao,
+      classe: el("f-conta-classe").value,
+      categoria,
+      conta_pagamento: el("f-conta-pagamento").value.trim() || "Conta Conjunta",
+      banco: el("f-conta-banco").value.trim(),
+      dia,
+      valor_total: Math.round(total * 100) / 100,
+      parcelas,
+      parcela_atual: parcelaAtual,
+      valor_parcela: Math.round((total / parcelas) * 100) / 100,
+      split_user_id: spaceTipo === "casal" ? uid : null,
+      split_pct: splitPct,
+      inicio_mes: inicio,
+      ativa: true,
+    };
+    const editId = el("f-conta-edit-id").value;
+    if (editId) {
+      await persistContaUpdate(editId, dados);
+      setText("conta-msg", `Conta "${descricao}" atualizada.`);
+    } else {
+      await persistContaAdd(dados);
+      setText("conta-msg", `Conta "${descricao}" adicionada.`);
+    }
+    limparFormConta();
+    render();
+  });
+  const eForm = el("entrada-form");
+  if (eForm) {
+    eForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const descricao = el("f-entrada-desc").value.trim();
+      const valor = parseValor(el("f-entrada-valor").value);
+      const diaRaw = el("f-entrada-dia").value.trim();
+      const dia = diaRaw === "" ? null : Number(diaRaw);
+      if (!descricao) { setText("entrada-msg", "Informe a descrição da entrada."); return; }
+      if (!Number.isFinite(valor) || valor <= 0) { setText("entrada-msg", "Informe um valor válido maior que zero."); return; }
+      if (dia !== null && (!Number.isFinite(dia) || dia < 1 || dia > 31)) { setText("entrada-msg", "O dia do recebimento vai de 1 a 31 (ou deixe vazio)."); return; }
+      const dados = { descricao, valor: Math.round(valor * 100) / 100, dia, pessoa: el("f-entrada-pessoa")?.value || "" };
+      const editId = el("f-entrada-edit-id").value;
+      if (editId) {
+        await persistEntradaUpdate(editId, dados);
+        setText("entrada-msg", `Entrada "${descricao}" atualizada.`);
+      } else {
+        await persistEntradaAdd(dados);
+        setText("entrada-msg", `Entrada "${descricao}" adicionada.`);
+      }
+      limparFormEntrada();
+      render();
+    });
+  }
+}
+
+/* ---------- Persistência de Contas/Entradas (com fallback local) ---------- */
+async function persistContaAdd(conta) {
+  if (HAS_STORE) { contas = await Store.addConta(conta); syncContasFromStore(); return contas; }
+  const item = { ...conta, id: `conta-${Date.now()}`, espaco: spaceTipo };
+  contas = [...contas, item];
+  const all = lsGet(LS_CONTAS_FALLBACK, []).filter((c) => (c.espaco || "casal") !== spaceTipo);
+  lsSet(LS_CONTAS_FALLBACK, [...all, ...contas]);
+  return contas;
+}
+async function persistContaUpdate(id, patch) {
+  if (HAS_STORE) { contas = await Store.updateConta(id, patch); syncContasFromStore(); return contas; }
+  contas = contas.map((c) => (c.id === id ? { ...c, ...patch } : c));
+  const all = lsGet(LS_CONTAS_FALLBACK, []).filter((c) => (c.espaco || "casal") !== spaceTipo);
+  lsSet(LS_CONTAS_FALLBACK, [...all, ...contas]);
+  return contas;
+}
+async function persistContaRemove(id) {
+  if (HAS_STORE) { contas = await Store.removeConta(id); syncContasFromStore(); return contas; }
+  contas = contas.filter((c) => c.id !== id);
+  contasPag = contasPag.filter((p) => p.conta_id !== id);
+  const all = lsGet(LS_CONTAS_FALLBACK, []).filter((c) => (c.espaco || "casal") !== spaceTipo);
+  lsSet(LS_CONTAS_FALLBACK, [...all, ...contas]);
+  return contas;
+}
+async function persistBaixa(contaId, mes) {
+  if (HAS_STORE) { contasPag = await Store.darBaixa(contaId, mes); syncContasFromStore(); return contasPag; }
+  if (contasPag.some((p) => p.conta_id === contaId && p.mes === mes)) return contasPag;
+  contasPag = [...contasPag, { conta_id: contaId, mes, pago_em: new Date().toISOString(), espaco: spaceTipo }];
+  const all = lsGet(LS_CONTAS_PAG_FALLBACK, []).filter((p) => (p.espaco || "casal") !== spaceTipo);
+  lsSet(LS_CONTAS_PAG_FALLBACK, [...all, ...contasPag]);
+  return contasPag;
+}
+async function persistDesfazerBaixa(contaId, mes) {
+  if (HAS_STORE) { contasPag = await Store.desfazerBaixa(contaId, mes); syncContasFromStore(); return contasPag; }
+  contasPag = contasPag.filter((p) => !(p.conta_id === contaId && p.mes === mes));
+  const all = lsGet(LS_CONTAS_PAG_FALLBACK, []).filter((p) => (p.espaco || "casal") !== spaceTipo);
+  lsSet(LS_CONTAS_PAG_FALLBACK, [...all, ...contasPag]);
+  return contasPag;
+}
+async function persistEntradaAdd(entrada) {
+  if (HAS_STORE) { entradas = await Store.addEntrada(entrada); syncContasFromStore(); return entradas; }
+  const item = { ...entrada, id: `entrada-${Date.now()}`, espaco: spaceTipo };
+  entradas = [...entradas, item];
+  const all = lsGet(LS_ENTRADAS_FALLBACK, []).filter((e) => (e.espaco || "casal") !== spaceTipo);
+  lsSet(LS_ENTRADAS_FALLBACK, [...all, ...entradas]);
+  return entradas;
+}
+async function persistEntradaUpdate(id, patch) {
+  if (HAS_STORE) { entradas = await Store.updateEntrada(id, patch); syncContasFromStore(); return entradas; }
+  entradas = entradas.map((e) => (e.id === id ? { ...e, ...patch } : e));
+  const all = lsGet(LS_ENTRADAS_FALLBACK, []).filter((e) => (e.espaco || "casal") !== spaceTipo);
+  lsSet(LS_ENTRADAS_FALLBACK, [...all, ...entradas]);
+  return entradas;
+}
+async function persistEntradaRemove(id) {
+  if (HAS_STORE) { entradas = await Store.removeEntrada(id); syncContasFromStore(); return entradas; }
+  entradas = entradas.filter((e) => e.id !== id);
+  const all = lsGet(LS_ENTRADAS_FALLBACK, []).filter((e) => (e.espaco || "casal") !== spaceTipo);
+  lsSet(LS_ENTRADAS_FALLBACK, [...all, ...entradas]);
+  return entradas;
+}
+
 /* ---------- Relatório mensal ---------- */
 function initReport() {
   const sel = el("f-mes-rel");
@@ -1060,6 +1590,22 @@ function syncStoreData(data) {
   metas = data.metas || {};
   fixas = data.fixas || [];
   cartoes = data.cartoes || [];
+  syncContasFromStore();
+}
+
+// Contas: espelha os dados do Store nas variáveis locais. Mantém o
+// pacote dos dois espaços atualizado com o espaço atual recarregado.
+function syncContasFromStore() {
+  if (!HAS_STORE) return;
+  contas = Store.contas || [];
+  contasPag = Store.contasPag || [];
+  entradas = Store.entradas || [];
+  const porEspaco = Store.contasPorEspaco;
+  if (porEspaco) {
+    porEspaco[spaceTipo] = { contas, pagamentos: contasPag, entradas };
+    const outro = spaceTipo === "pessoal" ? "casal" : "pessoal";
+    contasOutro = porEspaco[outro] || { contas: [], pagamentos: [], entradas: [] };
+  }
 }
 
 function initSpaceSwitch() {
@@ -1464,6 +2010,7 @@ function render() {
   safe(renderMetas);
   safe(renderFixas);
   safe(renderCartoes);
+  safe(renderContas);
   safe(renderReport);
   safe(renderCasalSetup);
   safe(renderSyncBadge);
@@ -1705,6 +2252,7 @@ function initNav() {
     nav.innerHTML = `
       <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
       <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>
+      <a href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
       <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Gastos</span></a>
       <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
       <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>`;
@@ -1745,6 +2293,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       metas = Store.metas || {};
       fixas = Store.fixas || [];
       cartoes = Store.cartoes || [];
+      syncContasFromStore();
       if (HAS_AUTH) safe(() => Auth.updateLogoutButton());
     } catch (e) {
       console.warn("Falha ao carregar dados do Store, usando base local:", e);
@@ -1788,6 +2337,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initMetas);
   safe(initFixas);
   safe(initCartoes);
+  safe(initContas);
   safe(initReport);
   safe(initCasalSetup);
   safe(renderAdmin);

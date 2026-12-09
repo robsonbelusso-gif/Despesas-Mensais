@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sodotarp Finance — Contas</title>
+  <meta property="og:title" content="Sodotarp Finance — Contas">
+  <meta property="og:description" content="Contas fixas e parceladas do mês, entradas e quanto sobra no fim do mês.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/contas.html">
+<link rel="stylesheet" href="styles.css?v=63">
+<link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
+<link rel="manifest" href="manifest.json">
+</head>
+<body data-page="contas">
+<header>
+  <h1>💰 Sodotarp Finance</h1>
+  <p id="app-subtitle">Carregando…</p>
+</header>
+<nav class="topnav">
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
+    <button type="button" data-espaco="casal">💑 Casal</button>
+  </div>
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
+    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span class="nav-ico">💳</span><span>Cartões</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
+  </div>
+  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando…</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
+</nav>
+<main>
+  <p class="error-banner" id="error-banner" role="alert" hidden></p>
+
+  <section class="card">
+    <h2 id="contas-mes-titulo">Contas <button class="info-btn" type="button" data-info="As contas do mês: o que entra de salário, o que sai de contas fixas e parceladas, e quanto sobra no fim do mês. Use as setas para ver outros meses." aria-label="O que é isto?">i</button></h2>
+    <div class="actions" role="group" aria-label="Mês">
+      <button class="btn-ghost" id="btn-mes-ant" type="button">‹ Mês anterior</button>
+      <button class="btn-ghost" id="btn-mes-atual" type="button">Mês atual</button>
+      <button class="btn-ghost" id="btn-mes-prox" type="button">Próximo mês ›</button>
+    </div>
+    <p class="muted" id="ct-resumo"></p>
+  </section>
+
+  <section class="kpis">
+    <div class="kpi"><div class="label">Entradas (minhas)</div><div class="value" id="ct-entradas">—</div><div class="sub" id="ct-entradas-sub"></div></div>
+    <div class="kpi"><div class="label">Minhas despesas do mês</div><div class="value" id="ct-despesas">—</div><div class="sub" id="ct-despesas-sub"></div></div>
+    <div class="kpi"><div class="label">Caixa final</div><div class="value" id="ct-caixa">—</div><div class="sub" id="ct-caixa-sub"></div></div>
+    <div class="kpi"><div class="label">Total do casal</div><div class="value" id="ct-casal-total">—</div><div class="sub" id="ct-casal-sub"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>Fixas — todo mês <button class="info-btn" type="button" data-info="Contas com o mesmo valor todo mês: aluguel, internet, condomínio, energia. Dê baixa quando pagar." aria-label="O que é isto?">i</button></h2>
+    <div id="contas-fixas-list"></div>
+  </section>
+
+  <section class="card">
+    <h2>Parceladas <button class="info-btn" type="button" data-info="Compras em parcelas: cada mês vence uma parcela, até acabar. A parcela atual aparece junto com o total. Quando a última parcela é paga, a conta vira Quitada e sai da lista." aria-label="O que é isto?">i</button></h2>
+    <div id="contas-parceladas-list"></div>
+  </section>
+
+  <section class="card" id="contas-quitadas-card" hidden>
+    <h2>Quitadas ✓</h2>
+    <div id="contas-quitadas-list"></div>
+  </section>
+
+  <section class="card">
+    <h2>Cadastrar / editar conta <button class="info-btn" type="button" data-info="Cadastre uma conta fixa (mesmo valor todo mês) ou parcelada (valor total dividido em parcelas). Para editar uma conta, toque em “editar” na lista — o formulário abre preenchido." aria-label="O que é isto?">i</button></h2>
+    <form id="conta-form">
+      <input type="hidden" id="f-conta-edit-id" value="">
+      <div class="row">
+        <div><label for="f-conta-desc">Descrição</label><input id="f-conta-desc" placeholder="Ex.: Aluguel, Geladeira" required></div>
+        <div><label for="f-conta-total">Valor total (R$)</label><input id="f-conta-total" inputmode="decimal" placeholder="0,00" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-conta-classe">Classe</label><select id="f-conta-classe">
+          <option value="Fixa">Fixa</option>
+          <option value="Variável">Variável</option>
+          <option value="Extra">Extra</option>
+        </select></div>
+        <div><label for="f-conta-categoria">Categoria</label><select id="f-conta-categoria">
+          <option value="Única">Única — valor cheio todo mês</option>
+          <option value="Parcelado">Parcelado — dividido em parcelas</option>
+        </select></div>
+      </div>
+      <div class="row" id="f-conta-parcelas-row" hidden>
+        <div><label for="f-conta-parcelas">Parcelas (quantas vezes)</label><input id="f-conta-parcelas" type="number" min="1" max="360" value="1"></div>
+        <div><label for="f-conta-parcela-atual">Parcela atual (em qual está)</label><input id="f-conta-parcela-atual" type="number" min="1" value="1"></div>
+      </div>
+      <p class="muted" id="conta-parcela-info"></p>
+      <div class="row">
+        <div><label for="f-conta-pagamento">Onde paga</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Ex.: Conta Conjunta" value="Conta Conjunta">
+          <datalist id="conta-pagamento-list">
+            <option value="Conta Conjunta"></option>
+            <option value="Pix Conjunto"></option>
+            <option value="Cartão Robson"></option>
+            <option value="Cartão Yanca"></option>
+            <option value="Pix Robson"></option>
+            <option value="Pix Yanca"></option>
+            <option value="Débito Automático"></option>
+            <option value="Outro"></option>
+          </datalist>
+        </div>
+        <div><label for="f-conta-banco">Banco / forma</label><input id="f-conta-banco" list="conta-banco-list" placeholder="Ex.: Sicoob">
+          <datalist id="conta-banco-list">
+            <option value="Sicoob"></option>
+            <option value="C6 Bank"></option>
+            <option value="Sicredi"></option>
+            <option value="Nubank"></option>
+            <option value="Mercado Pago"></option>
+            <option value="ML"></option>
+            <option value="Amazon"></option>
+            <option value="Pix"></option>
+            <option value="Outro"></option>
+          </datalist>
+        </div>
+      </div>
+      <div class="row">
+        <div><label for="f-conta-dia">Dia do vencimento</label><input id="f-conta-dia" type="number" min="1" max="31" placeholder="10" required></div>
+        <div><label for="f-conta-inicio">Primeiro mês</label><input id="f-conta-inicio" type="month" required></div>
+      </div>
+      <div class="row" id="f-conta-split-row">
+        <div><label for="f-conta-split" id="f-conta-split-label">Minha parte (%)</label><input id="f-conta-split" type="number" min="0" max="100" value="50"><p class="muted">A outra pessoa fica com o resto (100% − sua parte). Padrão 50/50.</p></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="conta-submit-btn" type="submit">Adicionar conta</button>
+        <button class="btn-ghost" id="conta-cancel-edit" type="button" hidden>Cancelar edição</button>
+      </div>
+    </form>
+    <p id="conta-msg" role="status"></p>
+    <p class="muted">“Dar baixa” só marca a conta como paga naquele mês — não cria lançamento, para não contar duas vezes com os gastos. Uma conta parcelada some da lista quando a última parcela é paga (vira Quitada).</p>
+  </section>
+
+  <section class="card">
+    <h2>Entradas — salários <button class="info-btn" type="button" data-info="O que entra todo mês: salário e outras entradas. O resumo usa suas entradas (do espaço Pessoal) para calcular quanto sobra." aria-label="O que é isto?">i</button></h2>
+    <div id="entradas-list"></div>
+    <form id="entrada-form">
+      <input type="hidden" id="f-entrada-edit-id" value="">
+      <div class="row">
+        <div><label for="f-entrada-desc">Descrição</label><input id="f-entrada-desc" placeholder="Ex.: Salário Robson" required></div>
+        <div><label for="f-entrada-valor">Valor (R$)</label><input id="f-entrada-valor" inputmode="decimal" placeholder="0,00" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-entrada-dia">Dia do recebimento</label><input id="f-entrada-dia" type="number" min="1" max="31" placeholder="Deixe vazio se não tem dia fixo"></div>
+        <div><label for="f-entrada-pessoa">De quem é</label><select id="f-entrada-pessoa">
+          <option value="Robson">Robson</option>
+          <option value="Yanca">Yanca</option>
+        </select></div>
+      </div>
+      <button class="btn" id="entrada-submit-btn" type="submit">Adicionar entrada</button>
+    </form>
+    <p id="entrada-msg" role="status"></p>
+  </section>
+</main>
+<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<script src="config.js?v=63"></script>
+<script src="data.js?v=63"></script>
+<script src="store.js?v=63"></script>
+<script src="auth.js?v=63"></script>
+<script src="app.js?v=63"></script>
+<nav class="bottomnav" aria-label="Navegação rápida">
+  <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+  <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>
+  <a href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Gastos</span></a>
+  <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
+</nav>
+</body>
+</html>
