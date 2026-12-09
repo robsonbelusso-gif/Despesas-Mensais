@@ -913,12 +913,17 @@ function addMonths(ym, n) {
   const d = new Date(y, m - 1 + n, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
+// Parcelado com 1 parcela se comporta como Única: a recorrência vem da
+// classe (Fixa repete todo mês; Extra/Variável é avulsa, só no início).
+function categoriaEfetiva(conta) {
+  return (conta && conta.categoria === "Parcelado" && Number(conta.parcelas) > 1) ? "Parcelado" : "Única";
+}
 function parcelaNoMes(conta, mes) {
-  if (!conta || conta.categoria !== "Parcelado") return null;
+  if (!conta || categoriaEfetiva(conta) !== "Parcelado") return null;
   return monthDiff(conta.inicio_mes || mes, mes) + 1;
 }
 function ultimoMesConta(conta) {
-  if (conta.categoria === "Parcelado") return addMonths(conta.inicio_mes || currentMonth(), conta.parcelas - 1);
+  if (categoriaEfetiva(conta) === "Parcelado") return addMonths(conta.inicio_mes || currentMonth(), conta.parcelas - 1);
   if (conta.classe === "Fixa") return null; // repete todo mês, sem fim
   return conta.inicio_mes || currentMonth(); // Extra/Variável única: só no mês de início
 }
@@ -945,7 +950,7 @@ function contaNoMes(conta, mes, pagamentos, mesAtual) {
 }
 function contaQuitada(conta, mesAtual, pagamentos) {
   if (conta.ativa === false) return true;
-  if (conta.categoria !== "Parcelado") return false;
+  if (categoriaEfetiva(conta) !== "Parcelado") return false;
   const parc = parcelaNoMes(conta, mesAtual);
   return parc !== null && parc > conta.parcelas;
 }
@@ -1051,7 +1056,7 @@ function renderContas() {
       return;
     }
     host.innerHTML = lista.map(({ conta: c, st }) => {
-      const parcelaTxt = c.categoria === "Parcelado"
+      const parcelaTxt = categoriaEfetiva(c) === "Parcelado"
         ? ` · parcela ${Math.min(Math.max(st.parcela || 1, 1), c.parcelas)} de ${c.parcelas} · total ${brl(c.valor_total)}`
         : "";
       const splitTxt = spaceTipo === "casal"
@@ -1065,7 +1070,7 @@ function renderContas() {
           })()
         : "";
       return `<div class="conta-row">
-        <span class="conta-desc">${c.descricao} <span class="muted">· ${c.classe} · ${c.categoria} · ${c.conta_pagamento}${c.banco ? ` · ${c.banco}` : ""} · dia ${c.dia}${parcelaTxt}${splitTxt}</span></span>
+        <span class="conta-desc">${c.descricao} <span class="muted">· ${c.classe} · ${categoriaEfetiva(c)} · ${c.conta_pagamento}${c.banco ? ` · ${c.banco}` : ""} · dia ${c.dia}${parcelaTxt}${splitTxt}</span></span>
         <span class="conta-valor">${brl(c.valor_parcela)}</span>
         <span class="badge ${st.paga ? "badge-paga" : "badge-pendente"}">${st.paga ? "Paga ✓" : st.vencida ? "Vencida" : "Pendente"}</span>
         ${st.paga
@@ -1107,8 +1112,8 @@ function renderContas() {
   const visiveis = contas
     .map((c) => ({ conta: c, st: contaNoMes(c, contasMes, contasPag, mesAtual) }))
     .filter((x) => x.st.visivel);
-  renderLista("contas-fixas-list", visiveis.filter((x) => x.conta.categoria === "Única"), "Nenhuma conta fixa neste mês e espaço.");
-  renderLista("contas-parceladas-list", visiveis.filter((x) => x.conta.categoria === "Parcelado"), "Nenhuma conta parcelada neste mês e espaço.");
+  renderLista("contas-fixas-list", visiveis.filter((x) => categoriaEfetiva(x.conta) === "Única"), "Nenhuma conta fixa neste mês e espaço.");
+  renderLista("contas-parceladas-list", visiveis.filter((x) => categoriaEfetiva(x.conta) === "Parcelado"), "Nenhuma conta parcelada neste mês e espaço.");
   const quitadas = contas.filter((c) => contaQuitada(c, mesAtual, contasPag));
   const qCard = el("contas-quitadas-card");
   if (qCard) qCard.hidden = !quitadas.length;
@@ -1197,7 +1202,7 @@ function limparFormConta() {
   if (form) form.reset();
   el("f-conta-edit-id").value = "";
   el("f-conta-parcelas").value = "1";
-  el("f-conta-parcela-atual").value = "1";
+  el("f-conta-parcela-atual").value = ""; // começa vazio: vazio = 1ª parcela
   el("f-conta-inicio").value = contasMes;
   el("f-conta-split").value = "50";
   const btn = el("conta-submit-btn");
@@ -1289,7 +1294,10 @@ function initContas() {
     const dia = Number(el("f-conta-dia").value);
     const categoria = el("f-conta-categoria").value;
     const parcelas = categoria === "Parcelado" ? Math.max(1, Number(el("f-conta-parcelas").value) || 1) : 1;
-    const parcelaAtual = categoria === "Parcelado" ? Math.min(parcelas, Math.max(1, Number(el("f-conta-parcela-atual").value) || 1)) : 1;
+    const parcelaRaw = el("f-conta-parcela-atual").value.trim();
+    const parcelaAtual = categoria === "Parcelado"
+      ? (parcelaRaw === "" ? 1 : Math.min(parcelas, Math.max(1, Number(parcelaRaw) || 1)))
+      : 1;
     const inicio = el("f-conta-inicio").value || contasMes;
     if (!descricao) { setText("conta-msg", "Informe a descrição da conta."); return; }
     if (!Number.isFinite(total) || total <= 0) { setText("conta-msg", "Informe um valor total válido maior que zero."); return; }
