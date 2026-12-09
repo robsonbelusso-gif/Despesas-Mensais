@@ -280,3 +280,7 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
   .bottomnav a .nav-ico { font-size: 1.3rem; }
   .bottomnav a.active { color: var(--green); }
 }
+
+.vbar-outros { background: #64748b; }
+.legend .dot-outros { display: inline-block; width: .65em; height: .65em; border-radius: 50%; background: #64748b; }
+.daily-legend > span, #daily-legend > span { margin-right: .7em; }
