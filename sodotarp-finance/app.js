@@ -424,6 +424,69 @@ function renderSyncBadge() {
   badge.classList.toggle("local", status === "local");
 }
 
+/* ---------- Botão Atualizar + atualização ao voltar para a aba ----------
+ * O app carrega os dados uma vez ao abrir a página. Se algo mudar no
+ * banco depois disso (ex.: o bot lançou um gasto e deu baixa numa conta),
+ * a tela fica velha até fechar e abrir de novo. O botão "Atualizar"
+ * busca tudo de novo no Supabase e redesenha a página — e o app também
+ * faz isso sozinho quando a aba volta a ficar visível depois de mais
+ * de 60 s fora (silencioso, sem banner). */
+let appPronto = false;   // vira true depois do primeiro render
+let atualizando = false; // evita dois refreshs ao mesmo tempo
+let escondidoEm = 0;     // quando a aba ficou oculta
+
+function horaAgora() {
+  try {
+    return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  } catch { return ""; }
+}
+
+// Busca tudo de novo no Supabase e redesenha a página.
+// silencioso=true: sem mensagens de erro — só atualiza os dados e a hora.
+async function atualizarDados({ silencioso = false } = {}) {
+  const btn = el("btn-atualizar");
+  const selo = el("atualizado-em");
+  if (!appPronto || atualizando) return false;
+  atualizando = true;
+  if (btn) { btn.disabled = true; btn.textContent = "Atualizando…"; }
+  try {
+    if (HAS_STORE) {
+      const online = await Store.ping();
+      if (!online) throw new Error("sem conexão");
+      const data = await Store.refreshAll();
+      syncStoreData(data);
+    }
+    render();
+    if (selo) selo.textContent = `Atualizado às ${horaAgora()} ✓`;
+    if (btn) btn.textContent = "🔄 Atualizar";
+    return true;
+  } catch (e) {
+    console.warn("Falha ao atualizar:", e);
+    if (!silencioso) {
+      if (selo) selo.textContent = "Não consegui atualizar — verifique a conexão e toque em Atualizar de novo.";
+      showError("Não consegui buscar os dados novos — verifique a conexão e toque em Atualizar de novo.");
+    }
+    if (btn) btn.textContent = "🔄 Atualizar";
+    return false;
+  } finally {
+    atualizando = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+function initAtualizar() {
+  el("btn-atualizar")?.addEventListener("click", () => { atualizarDados(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { escondidoEm = Date.now(); return; }
+    if (escondidoEm && Date.now() - escondidoEm > 60000) {
+      escondidoEm = 0;
+      atualizarDados({ silencioso: true });
+    } else {
+      escondidoEm = 0;
+    }
+  });
+}
+
 function renderKpis(list) {
   if (!el("kpi-total")) return;
   const all = list || expenseTx(allTx());
@@ -2516,8 +2579,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(renderAdmin);
   safe(initConta);
   safe(initTour);
+  safe(initAtualizar);
   try {
     render();
+    appPronto = true;
   } catch (e) {
     console.error("Falha ao renderizar o painel:", e);
     showError("Não foi possível mostrar o painel. Atualize a página — se continuar, limpe o cache do navegador.");
