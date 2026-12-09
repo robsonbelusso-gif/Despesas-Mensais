@@ -30,7 +30,7 @@
  * Sem Supabase configurado (config.js vazio), ficam no localStorage
  * deste navegador. Com Supabase configurado, ficam na tabela
  * `lancamentos` do projeto e sincronizam entre os dois celulares.
- * A base histórica (lançamentos históricos, período histórico) também vive
+
  * na tabela `lancamentos` (historico=true) — data.js ficou vazio e
  * não contém mais os dados do casal.
  *
@@ -125,7 +125,6 @@ function daysInMonth(ym) {
 
 /* ---------- Dados ---------- */
 
-// Histórico: os lançamentos históricos antigos (período histórico, [total privado])
 // agora vivem na tabela `lancamentos` do Supabase, com historico=true, no
 // espaço Casal de Robson+Yanca — e SÓ eles veem, via RLS. data.js ficou
 // vazio (o arquivo continua existindo só para não quebrar o carregamento).
@@ -289,6 +288,7 @@ function safe(fn, ...args) {
 
 /* ---------- Persistência com fallback (se store.js não carregou) ---------- */
 function lsGet(key, fallback) {
+  if (HAS_STORE && typeof Store._dataKey === "function") key = Store._dataKey(key);
   try {
     const v = localStorage.getItem(key);
     return v ? JSON.parse(v) : fallback;
@@ -297,6 +297,7 @@ function lsGet(key, fallback) {
   }
 }
 function lsSet(key, val) {
+  if (HAS_STORE && typeof Store._dataKey === "function") key = Store._dataKey(key);
   try {
     localStorage.setItem(key, JSON.stringify(val));
   } catch (e) { /* sem localStorage, segue */ }

@@ -152,8 +152,13 @@ const Store = {
     };
   },
 
+  _dataKey(key) {
+    if (!this.configured) return key;
+    return `${key}:conta:${this.uid || "sem-sessao"}`;
+  },
+
   _novosKey(tipo) {
-    return tipo === "pessoal" ? LS_KEY_PESSOAL : LS_KEY_CASAL;
+    return this._dataKey(tipo === "pessoal" ? LS_KEY_PESSOAL : LS_KEY_CASAL);
   },
 
   /* ---------- Normalização ---------- */
@@ -213,7 +218,7 @@ const Store = {
 
   loadLocalMetas() {
     try {
-      const raw = localStorage.getItem(LS_KEY_METAS);
+      const raw = localStorage.getItem(this._dataKey(LS_KEY_METAS));
       const obj = raw ? JSON.parse(raw) : {};
       return obj && typeof obj === "object" ? obj : {};
     } catch {
@@ -223,7 +228,7 @@ const Store = {
 
   saveLocalMetas(map) {
     try {
-      localStorage.setItem(LS_KEY_METAS, JSON.stringify(map));
+      localStorage.setItem(this._dataKey(LS_KEY_METAS), JSON.stringify(map));
     } catch (e) {
       console.warn("Não foi possível salvar metas no localStorage", e);
     }
@@ -231,7 +236,7 @@ const Store = {
 
   loadLocalFixas() {
     try {
-      const raw = localStorage.getItem(LS_KEY_FIXAS);
+      const raw = localStorage.getItem(this._dataKey(LS_KEY_FIXAS));
       const arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr : [];
     } catch {
@@ -241,7 +246,7 @@ const Store = {
 
   saveLocalFixas(arr) {
     try {
-      localStorage.setItem(LS_KEY_FIXAS, JSON.stringify(arr));
+      localStorage.setItem(this._dataKey(LS_KEY_FIXAS), JSON.stringify(arr));
     } catch (e) {
       console.warn("Não foi possível salvar despesas fixas no localStorage", e);
     }
@@ -249,7 +254,7 @@ const Store = {
 
   loadLocalCartoes() {
     try {
-      const raw = localStorage.getItem(LS_KEY_CARTOES);
+      const raw = localStorage.getItem(this._dataKey(LS_KEY_CARTOES));
       const arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr : [];
     } catch {
@@ -259,7 +264,7 @@ const Store = {
 
   saveLocalCartoes(arr) {
     try {
-      localStorage.setItem(LS_KEY_CARTOES, JSON.stringify(arr));
+      localStorage.setItem(this._dataKey(LS_KEY_CARTOES), JSON.stringify(arr));
     } catch (e) {
       console.warn("Não foi possível salvar cartões no localStorage", e);
     }
@@ -316,7 +321,7 @@ const Store = {
 
   loadLocalContas() {
     try {
-      const raw = localStorage.getItem(LS_KEY_CONTAS);
+      const raw = localStorage.getItem(this._dataKey(LS_KEY_CONTAS));
       const arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr.map((c) => this.normalizeConta(c)) : [];
     } catch {
@@ -326,7 +331,7 @@ const Store = {
 
   saveLocalContas(arr) {
     try {
-      localStorage.setItem(LS_KEY_CONTAS, JSON.stringify(arr));
+      localStorage.setItem(this._dataKey(LS_KEY_CONTAS), JSON.stringify(arr));
     } catch (e) {
       console.warn("Não foi possível salvar contas no localStorage", e);
     }
@@ -334,7 +339,7 @@ const Store = {
 
   loadLocalContasPag() {
     try {
-      const raw = localStorage.getItem(LS_KEY_CONTAS_PAG);
+      const raw = localStorage.getItem(this._dataKey(LS_KEY_CONTAS_PAG));
       const arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr : [];
     } catch {
@@ -344,7 +349,7 @@ const Store = {
 
   saveLocalContasPag(arr) {
     try {
-      localStorage.setItem(LS_KEY_CONTAS_PAG, JSON.stringify(arr));
+      localStorage.setItem(this._dataKey(LS_KEY_CONTAS_PAG), JSON.stringify(arr));
     } catch (e) {
       console.warn("Não foi possível salvar baixas no localStorage", e);
     }
@@ -352,7 +357,7 @@ const Store = {
 
   loadLocalEntradas() {
     try {
-      const raw = localStorage.getItem(LS_KEY_ENTRADAS);
+      const raw = localStorage.getItem(this._dataKey(LS_KEY_ENTRADAS));
       const arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr.map((e) => this.normalizeEntrada(e)) : [];
     } catch {
@@ -362,7 +367,7 @@ const Store = {
 
   saveLocalEntradas(arr) {
     try {
-      localStorage.setItem(LS_KEY_ENTRADAS, JSON.stringify(arr));
+      localStorage.setItem(this._dataKey(LS_KEY_ENTRADAS), JSON.stringify(arr));
     } catch (e) {
       console.warn("Não foi possível salvar entradas no localStorage", e);
     }
@@ -808,6 +813,7 @@ const Store = {
   async init() {
     const cfg = typeof window !== "undefined" ? window.SEIVA_CONFIG || {} : {};
     this.configured = Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
+    this.uid = null;
 
     // Espaços disponíveis
     if (this._authOn()) {
