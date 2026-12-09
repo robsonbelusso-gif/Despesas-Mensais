@@ -12,6 +12,13 @@
 <link rel="stylesheet" href="styles.css?v=69">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
+<style>
+.password-field { position: relative; }
+.password-field input { width: 100%; padding-right: 3rem; }
+.password-toggle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.password-toggle svg { width: 20px; height: 20px; }
+.password-toggle[aria-pressed="true"] .eye-slash { display: none; }
+</style>
 </head>
 <body data-page="login">
 <header>
@@ -67,6 +74,6 @@
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=73"></script>
-<script src="auth.js?v=75"></script>
+<script src="auth.js?v=76"></script>
 </body>
 </html>

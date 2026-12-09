@@ -434,6 +434,28 @@ const Auth = {
       return;
     }
 
+    forms.querySelectorAll('input[type="password"]').forEach((input) => {
+      const wrapper = document.createElement("div");
+      wrapper.className = "password-field";
+      input.before(wrapper);
+      wrapper.append(input);
+
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "password-toggle";
+      toggle.setAttribute("aria-controls", input.id);
+      toggle.setAttribute("aria-pressed", "false");
+      toggle.setAttribute("aria-label", "Mostrar senha");
+      toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path class="eye-slash" d="m3 3 18 18"/></svg>';
+      toggle.addEventListener("click", () => {
+        const visible = input.type === "password";
+        input.type = visible ? "text" : "password";
+        toggle.setAttribute("aria-pressed", String(visible));
+        toggle.setAttribute("aria-label", visible ? "Esconder senha" : "Mostrar senha");
+      });
+      wrapper.append(toggle);
+    });
+
     const callback = new URLSearchParams(location.search);
     const hash = new URLSearchParams(location.hash.slice(1));
     if (callback.has("recuperacao") || hash.get("type") === "recovery") {
