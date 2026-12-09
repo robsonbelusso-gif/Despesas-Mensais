@@ -239,6 +239,131 @@ async function salvarLancamento(userId: string, workspaceId: string, d: { valor:
   }]);
 }
 
+// ---- Baixa automática (mesmas regras do app) ----
+// O gasto casa com uma conta da aba Contas quando é o mesmo valor
+// (centavos) e a descrição é igual ou uma contém a outra. Só valem
+// contas fixas ou parceladas — gasto variável nunca é candidato, porque
+// a busca só olha a tabela contas. Tem que casar com UMA conta só:
+// zero ou mais de uma, não faz nada (a baixa fica manual, em Contas).
+function normalizar(s: string): string {
+  return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+function descricaoCasaCom(a, b) {
+  const g = normalizar(a), c = normalizar(b);
+  if (!g || !c) return false;
+  if (g === c || g.includes(c) || c.includes(g)) return true;
+  const palavrasG = new Set(g.split(" ").filter((w) => w.length > 2));
+  const palavrasC = c.split(" ").filter((w) => w.length > 2);
+  return palavrasC.length > 0 && palavrasC.every((w) => palavrasG.has(w));
+}
+function categoriaEfetivaBot(c) {
+  return (c && c.categoria === "Parcelado" && Number(c.parcelas) > 1) ? "Parcelado" : "Única";
+}
+function contaValeNoMesAutoBot(c, mes) {
+  if (!c || c.ativa === false) return false;
+  const inicio = c.inicio_mes || mes;
+  if (mes < inicio) return false;
+  if (c.categoria === "Parcelado" && Number(c.parcelas) <= 0) return false;
+  if (c.categoria !== "Parcelado" && c.classe !== "Fixa" && mes !== inicio) return false;
+  return true;
+}
+async function tentarBaixaAutomatica(userId: string, workspaceId: string, d: { valor: number; data: string; loja: string }) {
+  try {
+    const mes = d.data.slice(0, 7);
+    const q = await sb(`contas?workspace_id=eq.${workspaceId}&select=*`);
+    if (!q.ok || !Array.isArray(q.data)) return null;
+    const candidatos = q.data.filter((c) =>
+      contaValeNoMesAutoBot(c, mes) &&
+      Math.round(Number(d.valor) * 100) === Math.round(Number(c.valor_parcela) * 100) &&
+      descricaoCasaCom(d.loja, c.descricao));
+    if (candidatos.length !== 1) return null;
+    const conta = candidatos[0];
+    const ja = await sb(`contas_pagamentos?conta_id=eq.${conta.id}&mes=eq.${mes}&select=conta_id`);
+    if (ja.ok && Array.isArray(ja.data) && ja.data.length) return null; // já paga no mês: idempotente
+    const ins = await sb("contas_pagamentos", "POST", [{ conta_id: conta.id, mes }]);
+    if (!ins.ok) { console.log("[tg] baixa-auto: falhou ao registrar pagamento", JSON.stringify(ins.data).slice(0, 200)); return null; }
+    // Consome 1 parcela nas parceladas, igual ao "Dar baixa" do app.
+    let patch = null;
+    if (conta.categoria === "Parcelado") {
+      if (Number(conta.parcelas) > 1) patch = { parcelas: Number(conta.parcelas) - 1 };
+      else if (mes === (conta.inicio_mes || mes)) { if (conta.classe !== "Fixa") patch = { ativa: false }; }
+      else patch = { parcelas: 0, ativa: false };
+    } else if (conta.classe !== "Fixa" && mes === (conta.inicio_mes || mes)) {
+      patch = { ativa: false };
+    }
+    if (patch) await sb(`contas?id=eq.${conta.id}`, "PATCH", patch);
+    console.log("[tg] baixa-auto: conta", conta.descricao, "marcada como paga em", mes);
+    return conta;
+  } catch (e) {
+    console.log("[tg] baixa-auto: erro", String(e).slice(0, 200));
+    return null;
+  }
+}
+
+// ---- "Levar para Contas": transformar o gasto lançado numa conta ----
+function contaPagamentoDoGasto(d) {
+  const cartao = String(d.cartao || "");
+  if (/robson/i.test(cartao)) return "Cartão Robson";
+  if (/yanca/i.test(cartao)) return "Cartão Yanca";
+  if (d.pagamento === "Débito") return "Débito Automático";
+  if (d.pagamento === "Pix") return "Pix Conjunto";
+  return "Outro";
+}
+function bancoDoGasto(d) {
+  const cartao = String(d.cartao || "");
+  if (/^sicoob/i.test(cartao)) return "Sicoob";
+  if (/^c6/i.test(cartao)) return "C6 Bank";
+  if (/sicredi/i.test(cartao)) return "Sicredi";
+  if (/nubank/i.test(cartao)) return "Nubank";
+  if (/merc/i.test(cartao)) return "Mercado Pago";
+  if (d.pagamento === "Pix") return "Pix";
+  return "Outro";
+}
+function textoContaResumo(d) {
+  const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return `<b>${escHtml(d.loja)}</b> — ${valorFmt} (${escHtml(d.categoria || "")})`;
+}
+async function perguntarDiaConta(chatId: number, messageId: number | undefined, pendId: string, d) {
+  const diaGasto = Number(String(d.data || "").slice(8, 10)) || 1;
+  const texto = `Qual o dia do vencimento da conta?\n${textoContaResumo(d)}\nO gasto foi no dia ${diaGasto}. Toque em <b>Manter</b> ou responda com o dia (1 a 31).`;
+  const teclado = { inline_keyboard: [
+    [{ text: `Manter (dia ${diaGasto})`, callback_data: `ctd:${pendId}:manter` }],
+    [{ text: "❌ Cancelar", callback_data: `cancel:${pendId}` }],
+  ]};
+  if (messageId) await tg("editMessageText", { chat_id: chatId, message_id: messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
+  else await send(chatId, texto, teclado);
+}
+async function criarContaDoBot(chatId: number, pendId: string, d) {
+  const userId = d.user_id;
+  const espaco = d.contaEspaco; // "pessoal" ou "casal"
+  const casalId = espaco === "casal" ? await casalWorkspaceId(userId) : null;
+  const ehCasal = espaco === "casal" && !!casalId;
+  const ws = ehCasal ? casalId : userId;
+  const dia = d.contaDia || Number(String(d.data || "").slice(8, 10)) || 1;
+  const valorParcela = Math.round(Number(d.valor) * 100) / 100;
+  const fixa = d.contaTipo === "fixa";
+  const parcelas = fixa ? 1 : Math.max(1, Number(d.contaParcelas) || 1);
+  const conta = {
+    id: crypto.randomUUID(), workspace_id: ws, user_id: userId,
+    descricao: d.loja, classe: fixa ? "Fixa" : "Extra",
+    categoria: fixa ? "Única" : "Parcelado",
+    conta_pagamento: contaPagamentoDoGasto(d), banco: bancoDoGasto(d),
+    dia_vencimento: dia, valor_total: Math.round(valorParcela * parcelas * 100) / 100,
+    parcelas, valor_parcela: valorParcela,
+    split_user_id: ehCasal ? userId : null, split_pct: 50,
+    inicio_mes: String(d.data || "").slice(0, 7), ativa: true,
+  };
+  const ins = await sb("contas", "POST", [conta]);
+  await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+  console.log("[tg] levar-contas: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
+  const valorFmt = valorParcela.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const onde = ehCasal ? "Contas do Casal" : "Contas do seu Pessoal";
+  const texto = ins.ok
+    ? `✅ Conta criada em <b>${onde}</b>: <b>${escHtml(d.loja)}</b> — ${valorFmt}/mês, ${fixa ? "Fixa" : `Parcelada (faltam ${parcelas} parcelas)`}, vence dia ${dia}. Dá para editar na aba Contas do app.`
+    : "Não consegui criar a conta. Tente de novo ou cadastre na aba Contas do app.";
+  await send(chatId, texto);
+}
+
 // Cartões/contas que o bot oferece quando o pagamento foi no cartão
 // e o usuário ainda não cadastrou os dele: só nomes genéricos de banco —
 // nunca os cartões de outro usuário.
@@ -306,12 +431,36 @@ async function concluirLancamento(opts: { chatId: number; messageId?: number; pe
   const casal = await casalWorkspaceId(opts.userId);
   if (!casal) {
     const ins = await salvarLancamento(opts.userId, opts.userId, opts.dados, opts.categoria);
-    await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "DELETE");
     console.log("[tg] lancamento: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
     const valorFmt = Number(opts.dados.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-    const texto = ins.ok ? `✅ Lançado no seu Pessoal: <b>${opts.dados.loja}</b> — ${valorFmt} (${opts.categoria}).` : "Não consegui salvar. Tente de novo ou lance pelo app.";
-    if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML" });
-    else await send(opts.chatId, texto);
+    if (!ins.ok) {
+      await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "DELETE");
+      const texto = "Não consegui salvar. Tente de novo ou lance pelo app.";
+      if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML" });
+      else await send(opts.chatId, texto);
+      return;
+    }
+    // Baixa automática: se o gasto for uma conta cadastrada, marca paga.
+    // Se baixou, a conta já existe — não oferece criar outra.
+    const baixa = await tentarBaixaAutomatica(opts.userId, opts.userId, opts.dados);
+    if (baixa) {
+      await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "DELETE");
+      const texto = `✅ Lançado no seu Pessoal: <b>${escHtml(opts.dados.loja)}</b> — ${valorFmt} (${opts.categoria}).\n🧾 Conta <b>${escHtml(baixa.descricao)}</b> marcada como paga.`;
+      if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML" });
+      else await send(opts.chatId, texto);
+      return;
+    }
+    // Sem baixa: oferece levar o gasto para Contas (cadastrar a conta).
+    // Sem espaço Casal, só oferece o Pessoal.
+    const d = { ...opts.dados, categoria: opts.categoria, user_id: opts.userId, lancadoEm: opts.userId, levarContas: true };
+    await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "PATCH", { dados: d });
+    const texto = `✅ Lançado no seu Pessoal: <b>${escHtml(opts.dados.loja)}</b> — ${valorFmt} (${opts.categoria}).\n\nLevar este gasto para Contas (fixa ou parcelada)?`;
+    const teclado = { inline_keyboard: [
+      [{ text: "👤 Pessoal", callback_data: `ctc:${opts.pendId}:pessoal` }],
+      [{ text: "Não, só o gasto", callback_data: `ctc:${opts.pendId}:nao` }],
+    ]};
+    if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
+    else await send(opts.chatId, texto, teclado);
     return;
   }
   const valorFmt = Number(opts.dados.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -343,7 +492,7 @@ serve(async (req) => {
       const chatId = msg.chat.id;
       console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
-        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar.");
+        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, você ainda pode levar o gasto para Contas e cadastrar a conta (fixa ou parcelada).");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
         console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
@@ -358,7 +507,7 @@ serve(async (req) => {
       return new Response("ok");
     }
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, você ainda pode levar o gasto para Contas e cadastrar a conta (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
       return new Response("ok");
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
@@ -369,6 +518,31 @@ serve(async (req) => {
       if (!userId) {
         await send(chatId, "Sua conta ainda não está vinculada. Para vincular: no app, vá em <b>Ajuda → Telegram</b>, toque em <b>Gerar código</b> e depois em <b>Abrir o bot no Telegram</b>. Depois é só enviar a foto da notinha ou digitar o gasto.");
         return new Response("ok");
+      }
+      // "Levar para Contas": o usuário está respondendo quantas parcelas
+      // faltam ou o dia do vencimento — o número vai para a conta, e não
+      // vira correção de valor nem gasto novo. Checa antes de tudo.
+      const pendLevar = await sb(`telegram_pendentes?chat_id=eq.${chatId}&order=created_at.desc&limit=1&select=*`);
+      const lrow = pendLevar.data?.[0];
+      if (lrow && lrow.dados?.levarContas && new Date(lrow.expira) > new Date()) {
+        const soNum = msg.text.trim().match(/^(\d{1,3})$/);
+        if (soNum) {
+          const n = Number(soNum[1]);
+          if (lrow.dados.aguardandoParcelas && n >= 1 && n <= 360) {
+            const dd = { ...lrow.dados, contaParcelas: n, aguardandoParcelas: false, aguardandoDia: true };
+            await sb(`telegram_pendentes?id=eq.${lrow.id}`, "PATCH", { dados: dd });
+            await perguntarDiaConta(chatId, undefined, lrow.id, dd);
+            return new Response("ok");
+          }
+          if (lrow.dados.aguardandoDia && n >= 1 && n <= 31) {
+            await criarContaDoBot(chatId, lrow.id, { ...lrow.dados, contaDia: n });
+            return new Response("ok");
+          }
+        }
+        if (/^manter$/i.test(msg.text.trim()) && lrow.dados.aguardandoDia) {
+          await criarContaDoBot(chatId, lrow.id, lrow.dados);
+          return new Response("ok");
+        }
       }
       // Correção de valor de uma leitura pendente: só o número, ex.: "85,41".
       const mNum = msg.text.trim().match(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d+\.\d{2})$/);
@@ -492,15 +666,81 @@ serve(async (req) => {
         const casal = await casalWorkspaceId(row.user_id);
         const ws = espaco === "casal" && casal ? casal : row.user_id;
         const ins = await salvarLancamento(row.user_id, ws, d, d.categoria);
-        await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
         console.log("[tg] lancamento espaco:", espaco, "ws =", ws, "data =", d.data, "hora =", d.hora || "", "ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
         if (!ins.ok) {
+          await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
           await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui salvar. Tente de novo ou lance pelo app.", parse_mode: "HTML" });
         } else {
           const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
           const onde = espaco === "casal" ? "no espaço Casal" : "no seu Pessoal";
-          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${d.loja}</b> — ${valorFmt} (${d.categoria}). Você pode mudar a categoria ou o pagamento no app.`, parse_mode: "HTML" });
+          // Baixa automática: se o gasto for uma conta cadastrada, marca paga.
+          // Se baixou, a conta já existe — não oferece criar outra.
+          const baixa = await tentarBaixaAutomatica(row.user_id, ws, d);
+          if (baixa) {
+            await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+            await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n🧾 Conta <b>${escHtml(baixa.descricao)}</b> marcada como paga.`, parse_mode: "HTML" });
+          } else {
+            // Sem baixa: oferece levar o gasto para Contas (cadastrar a conta).
+            const novo = { ...d, user_id: row.user_id, lancadoEm: ws, levarContas: true };
+            await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: novo });
+            const teclado = { inline_keyboard: [
+              [{ text: "👤 Pessoal", callback_data: `ctc:${pendId}:pessoal` }, { text: "👥 Casal", callback_data: `ctc:${pendId}:casal` }],
+              [{ text: "Não, só o gasto", callback_data: `ctc:${pendId}:nao` }],
+            ]};
+            await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n\nLevar este gasto para Contas (fixa ou parcelada)?`, parse_mode: "HTML", reply_markup: teclado });
+          }
         }
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
+      if (acao === "ctc") {
+        // "Levar para Contas": escolhe o espaço da conta (ou dispensa).
+        const escolha = terceiro; // "pessoal", "casal" ou "nao"
+        const d = row.dados;
+        if (escolha === "nao") {
+          await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
+          const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+          const onde = d.lancadoEm === d.user_id ? "no seu Pessoal" : "no espaço Casal";
+          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}). Você pode mudar a categoria ou o pagamento no app.`, parse_mode: "HTML" });
+          await tg("answerCallbackQuery", { callback_query_id: cb.id });
+          return new Response("ok");
+        }
+        const novo = { ...d, contaEspaco: escolha };
+        await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: novo });
+        const teclado = { inline_keyboard: [
+          [{ text: "🔁 Fixa (todo mês)", callback_data: `ctt:${pendId}:fixa` }, { text: "🧾 Parcelada", callback_data: `ctt:${pendId}:parcelada` }],
+          [{ text: "❌ Cancelar", callback_data: `cancel:${pendId}` }],
+        ]};
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `Levar para Contas (${escolha === "casal" ? "Casal" : "Pessoal"}):\n${textoContaResumo(d)}\n\nÉ uma conta <b>fixa</b> (mesmo valor todo mês) ou <b>parcelada</b>?`, parse_mode: "HTML", reply_markup: teclado });
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
+      if (acao === "ctt") {
+        // Tipo da conta: fixa ou parcelada.
+        const tipo = terceiro; // "fixa" ou "parcelada"
+        const d = { ...row.dados, contaTipo: tipo };
+        await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
+        if (tipo === "parcelada") {
+          const dd = { ...d, aguardandoParcelas: true };
+          await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: dd });
+          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `Quantas parcelas faltam?\n${textoContaResumo(d)}\nResponda só com o número (ex.: 10).`, parse_mode: "HTML" });
+        } else {
+          const dd = { ...d, aguardandoDia: true };
+          await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: dd });
+          await perguntarDiaConta(cb.message.chat.id, cb.message.message_id, pendId, dd);
+        }
+        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
+      if (acao === "ctd") {
+        // Dia do vencimento: "manter" usa o dia do gasto.
+        const d = row.dados;
+        if (terceiro !== "manter") {
+          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Responda com o dia do vencimento (1 a 31) ou toque em Manter.", parse_mode: "HTML" });
+          await tg("answerCallbackQuery", { callback_query_id: cb.id });
+          return new Response("ok");
+        }
+        await criarContaDoBot(cb.message.chat.id, pendId, d);
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }

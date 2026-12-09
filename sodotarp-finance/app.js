@@ -151,6 +151,17 @@ function expenseTx(list) { return list.filter((t) => affectsExpenseTotal(t.kind)
 
 /* ---------- Formatação ---------- */
 const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+// Arredondamento de centavos "meio para cima" (meio centavo sobe), com
+// tolerância para o erro de ponto flutuante: 2184,045 é guardado como
+// 2184,0449999… e o Math.round puro devolveria 2184,04 — e o caixa de
+// dezembro (4350,465) viraria 4350,46. O epsilon (1e-6, em centavos) é
+// menor que a granularidade real dos valores (0,0001 centavo), então
+// só corrige o erro de representação, nunca um valor de verdade.
+function arredondar(v) {
+  const n = Number(v) || 0;
+  const s = n < 0 ? -1 : 1;
+  return (s * Math.floor(Math.abs(n) * 100 + 0.5 + 1e-6)) / 100;
+}
 const brNum = (v) => v.toFixed(2).replace(".", ",");
 function parseValor(str) {
   if (typeof str !== "string") return NaN;
@@ -998,15 +1009,26 @@ function resumoContas(mes) {
     .filter((x) => x.st.visivel);
   const pess = somaVisivel(pessoal);
   const cas = somaVisivel(casal);
-  const entradasEu = (pessoal.entradas || []).reduce((s, e) => s + Number(e.valor || 0), 0);
-  const despPessoal = pess.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
-  const totalCasal = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
-  const parteEu = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0) * minhaPartePct(x.conta) / 100, 0);
-  const parteOutro = totalCasal - parteEu;
-  const totalEu = despPessoal + parteEu;
+  // Valores exatos primeiro; cada número exibido é arredondado "meio para
+  // cima" a partir do exato (nunca a partir de outro número já arredondado),
+  // para dezembro mostrar parte 2184,05 e caixa 4350,47 — nunca 4350,46.
+  const entradasExato = (pessoal.entradas || []).reduce((s, e) => s + Number(e.valor || 0), 0);
+  const despPessoalExato = pess.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
+  const totalCasalExato = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
+  const parteEuExato = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0) * minhaPartePct(x.conta) / 100, 0);
+  const totalEuExato = despPessoalExato + parteEuExato;
+  const entradasEu = arredondar(entradasExato);
+  const despPessoal = arredondar(despPessoalExato);
+  const totalCasal = arredondar(totalCasalExato);
+  const parteEu = arredondar(parteEuExato);
+  const parteOutro = arredondar(totalCasalExato - parteEuExato);
+  const totalEu = arredondar(totalEuExato);
+  const caixa = arredondar(entradasExato - totalEuExato);
   const pagasPess = pess.filter((x) => x.st.paga).length;
   const pagasCasal = cas.filter((x) => x.st.paga).length;
   // Partes por membro (para mostrar "Robson R$ X · Yanca R$ Y" no Casal).
+  // Acumula o valor exato de cada membro e arredonda só no fim, para a
+  // parte de cada um bater com o resumo (dezembro: 2184,05 para cada um).
   const partes = {};
   const idsMembros = (membrosCasal || []).map((m) => m.user_id);
   for (const x of cas) {
@@ -1028,7 +1050,8 @@ function resumoContas(mes) {
       partes.__metade = (partes.__metade || 0) + v / 2;
     }
   }
-  return { entradasEu, despPessoal, totalCasal, parteEu, parteOutro, totalEu, caixa: entradasEu - totalEu, pagasPess, totalPess: pess.length, pagasCasal, totalCasalN: cas.length, partes };
+  for (const k of Object.keys(partes)) partes[k] = arredondar(partes[k]);
+  return { entradasEu, despPessoal, totalCasal, parteEu, parteOutro, totalEu, caixa, pagasPess, totalPess: pess.length, pagasCasal, totalCasalN: cas.length, partes };
 }
 
 function renderContas() {
@@ -1088,8 +1111,10 @@ function renderContas() {
       const splitTxt = spaceTipo === "casal"
         ? (() => {
             const eu = minhaPartePct(c);
-            const meuValor = c.valor_parcela * eu / 100;
-            const outroValor = c.valor_parcela - meuValor;
+            // Arredonda "meio para cima"; o outro fica com o resto, para
+            // as duas partes somarem o valor da conta (ex.: 136,31 → 68,16 + 68,15).
+            const meuValor = arredondar(c.valor_parcela * eu / 100);
+            const outroValor = arredondar(c.valor_parcela - meuValor);
             const euNome = nomeDeMembro((typeof Store !== "undefined" && Store.uid) || null);
             const outroNome = (membrosCasal || []).map((m) => m.nome).find((n) => n && n !== euNome) || "outra pessoa";
             return ` · sua parte ${brl(meuValor)} (${eu}%) · ${outroNome} ${brl(outroValor)}`;
@@ -1467,6 +1492,70 @@ async function persistDesfazerBaixa(contaId, mes) {
   const all = lsGet(LS_CONTAS_PAG_FALLBACK, []).filter((p) => (p.espaco || "casal") !== spaceTipo);
   lsSet(LS_CONTAS_PAG_FALLBACK, [...all, ...contasPag]);
   return contasPag;
+}
+
+// ---------- Baixa automática ----------
+// Quando um gasto é lançado (no app ou no bot), o app procura uma conta
+// na aba Contas que seja aquele gasto — e marca a conta como paga sozinha.
+// Só valem as contas da aba Contas (fixas ou parceladas): gasto variável
+// do dia a dia nunca é candidato, porque a busca só olha a tabela contas.
+// Regras: mesmo espaço, mesmo mês do gasto, valor igual até o centavo e
+// descrição igual (ou uma contém a outra, palavra a palavra). Tem que
+// casar com UMA conta só: zero ou mais de uma, não faz nada — aí a baixa
+// é manual, em Contas.
+function descricaoCasaCom(descGasto, descConta) {
+  const g = normDesc(descGasto);
+  const c = normDesc(descConta);
+  if (!g || !c) return false;
+  if (g === c || g.includes(c) || c.includes(g)) return true;
+  const palavrasG = new Set(g.split(" ").filter((w) => w.length > 2));
+  const palavrasC = c.split(" ").filter((w) => w.length > 2);
+  return palavrasC.length > 0 && palavrasC.every((w) => palavrasG.has(w));
+}
+// A conta vale naquele mês para a baixa automática: a partir do início;
+// avulsa (categoria Única, não Fixa) só no mês de início; parcelada
+// (categoria crua Parcelado, mesmo com 1 restante) enquanto ainda
+// faltar parcela (ativa) — a última parcela pode ser paga com atraso.
+function contaValeNoMesAuto(conta, mes) {
+  if (!conta || conta.ativa === false) return false;
+  const inicio = conta.inicio_mes || mes;
+  if (mes < inicio) return false;
+  if (conta.categoria === "Parcelado" && Number(conta.parcelas) <= 0) return false;
+  if (conta.categoria !== "Parcelado" && conta.classe !== "Fixa" && mes !== inicio) return false;
+  return true;
+}
+// Encontra a ÚNICA conta que casa com o lançamento; zero ou mais de uma → null.
+function encontrarContaParaBaixa(tx, listaContas, pagamentos) {
+  const mes = monthOfDate(tx.data);
+  const candidatos = (listaContas || []).filter((c) =>
+    contaValeNoMesAuto(c, mes) &&
+    Math.round(Number(tx.valor) * 100) === Math.round(Number(c.valor_parcela) * 100) &&
+    descricaoCasaCom(tx.local, c.descricao) &&
+    !(pagamentos || []).some((p) => p.conta_id === c.id && p.mes === mes)
+  );
+  return candidatos.length === 1 ? candidatos[0] : null;
+}
+// Tenta a baixa automática de um lançamento recém-salvo. Devolve a conta
+// baixada ou null. Nunca cria lançamento e nunca baixa duas vezes no mês:
+// persistBaixa/Store.darBaixa já são idempotentes por (conta, mês).
+async function tentarBaixaAutomatica(tx) {
+  try {
+    if (!tx || tx.kind === "internal_transfer") return null;
+    if (HAS_STORE) {
+      await Store.loadContasAll();
+      syncContasFromStore();
+    } else {
+      contas = lsGet(LS_CONTAS_FALLBACK, []).filter((c) => (c.espaco || "casal") === spaceTipo);
+      contasPag = lsGet(LS_CONTAS_PAG_FALLBACK, []).filter((p) => (p.espaco || "casal") === spaceTipo);
+    }
+    const conta = encontrarContaParaBaixa(tx, contas, contasPag);
+    if (!conta) return null;
+    await persistBaixa(conta.id, monthOfDate(tx.data));
+    return conta;
+  } catch (e) {
+    console.warn("Baixa automática falhou (segue sem ela):", e);
+    return null;
+  }
 }
 async function persistEntradaAdd(entrada) {
   if (HAS_STORE) { entradas = await Store.addEntrada(entrada); syncContasFromStore(); return entradas; }
@@ -1897,15 +1986,17 @@ async function checkAssinatura() {
   }
 }
 /* ---------- Tour inicial ---------- */
-const LS_TOUR = "seiva-casal-tour-v2";
+const LS_TOUR = "seiva-casal-tour-v3";
 const TOUR_STEPS = [
   { titulo: "Bem-vindo ao Sodotarp Finance! 💰", texto: "Aqui você controla as despesas da casa, sozinho ou em casal. Este tour rápido mostra onde fica cada coisa. Leva menos de 1 minuto.", seletor: null },
   { titulo: "Espaços: Pessoal e Casal", texto: "No Pessoal, só os seus gastos, só você vê. No Casal, os gastos dos dois juntos, no mesmo lugar. Troque aqui em cima quando quiser.", seletor: ".space-switch" },
   { titulo: "Lançar gasto", texto: "É por aqui que você registra um gasto: valor, local, forma de pagamento, cartão e categoria. A data já vem preenchida com hoje e o app lembra suas últimas escolhas.", seletor: '[data-nav="lancar"]' },
-  { titulo: "Lançar pelo Bot 🤖", texto: "Novidade: dá para lançar gasto pelo Telegram também! Gere o código em Ajuda → Telegram, abra o bot e envie a foto da notinha ou digite como você fala (ex.: 45,90 Bono Mercado ou gastei 30 reais no futebol). Ele lê, você escolhe a categoria, o pagamento (só se ele não ler da nota) e o cartão (se foi no cartão), depois o espaço (Pessoal ou Casal) e o gasto aparece lá.", seletor: '[data-nav="telegram"]' },
+  { titulo: "Lançar pelo Bot 🤖", texto: "Novidade: dá para lançar gasto pelo Telegram também! Gere o código em Ajuda → Telegram, abra o bot e envie a foto da notinha ou digite como você fala (ex.: 45,90 Bono Mercado ou gastei 30 reais no futebol). Ele lê, você escolhe a categoria, o pagamento (só se ele não ler da nota) e o cartão (se foi no cartão), depois o espaço (Pessoal ou Casal) e o gasto aparece lá. Depois de lançar, o bot pergunta se você quer levar o gasto para Contas — aí ele já cadastra a conta (fixa ou parcelada) para você.", seletor: '[data-nav="telegram"]' },
   { titulo: "Cadastre seus cartões 💳", texto: "Em Cartões você cadastra os cartões e contas que usa — só o nome do cartão, o banco e de quem é (sem número e sem senha). O app e o bot passam a oferecer os seus cartões na hora de lançar.", seletor: '[data-nav="cartoes"]' },
+  { titulo: "Contas: fixas e parceladas 🧾", texto: "Em Contas você cadastra as contas do mês: fixas (aluguel, internet, energia — mesmo valor todo mês) e parceladas (geladeira, financiamento — valor total dividido em parcelas). Dá para editar cada linha, ver o que falta pagar e dar baixa quando pagar. No Pessoal, o resumo ainda mostra seu salário e quanto sobra no mês; no Casal, só as contas e a parte de cada um.", seletor: '[data-nav="contas"]' },
+  { titulo: "Baixa automática ✅", texto: "Quando você lança um gasto com o mesmo valor e descrição de uma conta cadastrada, o app marca a conta como paga sozinho — e nas parceladas diminui uma parcela. Se não casar com nenhuma conta, nada muda: a baixa continua manual, em Contas. Gasto variável do dia a dia (mercado, lazer...) nunca vira baixa sozinho.", seletor: '[data-nav="contas"]' },
   { titulo: "Filtro de período e Fixos x Variáveis", texto: "Escolha ver o mês atual, o anterior, o ano ou um período personalizado. Logo abaixo, o cartão Fixos x Variáveis mostra quanto é gasto fixo (aluguel, internet...) e quanto é variável (mercado, lazer...).", seletor: "#periodo-card" },
-  { titulo: "Metas, Cartões, Despesas fixas e Relatório", texto: "Em Metas você define um teto por categoria. Em Cartões cadastra os cartões e contas que usa. Em Despesas fixas cadastra aluguel, internet, banho dos cachorros... e em Relatório vê o resumo do mês, por pessoa e por categoria.", seletor: '[data-nav="metas"]' },
+  { titulo: "Metas, Cartões, Despesas fixas e Relatório", texto: "Em Metas você define um teto por categoria. Em Cartões cadastra os cartões e contas que usa. Em Despesas fixas cadastra aluguel, internet, banho dos cachorros... e em Contas acompanha as fixas e parceladas, com baixa e rateio entre o casal. Em Relatório vê o resumo do mês, por pessoa e por categoria.", seletor: '[data-nav="metas"]' },
   { titulo: "Teste grátis e assinatura", texto: "Você tem 30 dias grátis para testar tudo. Depois, a assinatura é de R$ 19,99/mês (Individual) ou R$ 29,90/mês (Casal, vale para os dois), no Pix. Sem cartão cadastrado e sem cobrança automática. Para rever este tour, vá em Ajuda. Bom uso! 🎉", seletor: null },
 ];
 let tourIdx = 0;
@@ -2196,7 +2287,10 @@ function initForm() {
     novos = await salvar(patch);
     if (editTx) { setText("form-msg", "Lançamento atualizado."); location.href = "lancamentos.html"; return; }
     render();
-    setText("form-msg", `Gasto lançado: ${brl(tx.valor)} — ${tx.local} (${tx.pessoa}, ${formatISODate(tx.data)}).`);
+    // Baixa automática: se o gasto for uma conta cadastrada (fixa ou
+    // parcelada, mesmo valor e descrição), a conta já fica como paga.
+    const contaBaixada = await tentarBaixaAutomatica(tx);
+    setText("form-msg", `Gasto lançado: ${brl(tx.valor)} — ${tx.local} (${tx.pessoa}, ${formatISODate(tx.data)}).${contaBaixada ? ` Conta ${contaBaixada.descricao} marcada como paga ✓` : ""}`);
     form.reset();
     el("f-data").value = todayISO();
     // Mantém quem gastou / pagamento / cartão / categoria do último uso.
