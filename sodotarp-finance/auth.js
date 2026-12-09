@@ -365,6 +365,57 @@ const Auth = {
     return "index.html";
   },
 
+  async initPasswordReset(hash, setMsg) {
+    document.querySelector("#login-forms .tabs").hidden = true;
+    document.getElementById("form-entrar").hidden = true;
+    const form = document.getElementById("form-nova-senha");
+    const recoveryToken = hash.get("type") === "recovery" && hash.get("access_token");
+    const invalid = () => {
+      setMsg("Link de recuperação inválido ou expirado. Volte ao login e solicite um novo link.", true);
+      const back = document.createElement("a");
+      back.href = "login";
+      back.textContent = "Voltar ao login";
+      form.after(back);
+    };
+
+    if (!recoveryToken) {
+      invalid();
+      return;
+    }
+
+    try {
+      const client = await this.client();
+      const { data, error } = await client.auth.getSession();
+      if (error || data.session?.access_token !== recoveryToken) {
+        invalid();
+        return;
+      }
+      history.replaceState(null, "", location.pathname + location.search);
+      form.hidden = false;
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const password = document.getElementById("nova-senha").value;
+        if (password !== document.getElementById("confirmar-nova-senha").value) {
+          setMsg("As senhas não coincidem.", true);
+          return;
+        }
+        const button = form.querySelector('[type="submit"]');
+        button.disabled = true;
+        try {
+          const result = await client.auth.updateUser({ password });
+          if (result.error) throw result.error;
+          form.reset();
+          this._go("index.html");
+        } catch (err) {
+          setMsg(err.code === "same_password" ? "Escolha uma senha diferente da anterior." : "Não foi possível salvar a senha. Solicite um novo link e tente novamente.", true);
+          button.disabled = false;
+        }
+      });
+    } catch {
+      invalid();
+    }
+  },
+
   initLoginPage() {
     const off = document.getElementById("login-off");
     const forms = document.getElementById("login-forms");
@@ -382,6 +433,16 @@ const Auth = {
       if (forms) forms.hidden = true;
       return;
     }
+
+    const callback = new URLSearchParams(location.search);
+    const hash = new URLSearchParams(location.hash.slice(1));
+    if (callback.has("recuperacao") || hash.get("type") === "recovery") {
+      this.initPasswordReset(hash, setMsg);
+      return;
+    }
+
+    const formRecuperar = document.getElementById("form-recuperar");
+    const recoveryEmail = document.getElementById("recuperar-email");
 
     // Já logado? Vai direto para o app.
     this.getSession()
@@ -406,11 +467,37 @@ const Auth = {
       if (tabEntrar) tabEntrar.classList.toggle("active", entrar);
       if (tabCriar) tabCriar.classList.toggle("active", !entrar);
       if (formEntrar) formEntrar.hidden = !entrar;
-      if (formCriar) formCriar.hidden = entrar;
+      if (formCriar) formCriar.hidden = qual !== "criar";
+      if (formRecuperar) formRecuperar.hidden = qual !== "recuperar";
       setMsg("");
     };
     if (tabEntrar) tabEntrar.addEventListener("click", () => showTab("entrar"));
     if (tabCriar) tabCriar.addEventListener("click", () => showTab("criar"));
+
+    document.getElementById("esqueci-senha")?.addEventListener("click", () => {
+      showTab("recuperar");
+      recoveryEmail.value = document.getElementById("login-email").value;
+      recoveryEmail.focus();
+    });
+    document.getElementById("voltar-login")?.addEventListener("click", () => showTab("entrar"));
+    formRecuperar?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = formRecuperar.querySelector('[type="submit"]');
+      button.disabled = true;
+      setMsg("Solicitando link…");
+      try {
+        const client = await this.client();
+        const { error } = await client.auth.resetPasswordForEmail(recoveryEmail.value.trim(), {
+          redirectTo: "https://finance.sodotarp.com.br/login?recuperacao=1",
+        });
+        if (error && ![400, 404].includes(error.status)) throw error;
+        setMsg("Se houver uma conta com esse e-mail, você receberá um link para redefinir a senha.");
+      } catch {
+        setMsg("Não foi possível solicitar o link agora. Tente novamente em alguns minutos.", true);
+      } finally {
+        button.disabled = false;
+      }
+    });
 
     if (formEntrar) {
       formEntrar.addEventListener("submit", async (e) => {
