@@ -10,13 +10,13 @@
  *
  * Espaços (modelo Individual / Casal / Família do Seiva original):
  *   - Pessoal: só a pessoa logada vê. workspace_id = uid do usuário.
- *   - Casal: espaço compartilhado por dois logins (Robson + Yanca).
+
  *     O vínculo é a tabela workspace_members: os dois entram no mesmo
  *     workspace_id — um cria o espaço e passa o código de convite, o
  *     outro entra com o código na página do Dashboard.
- * O histórico de 259 lançamentos vive na tabela `lancamentos` com
+
  * historico=true e só aparece para os membros do espaço Casal de
- * Robson+Yanca (via RLS). Sem isso, ele não vaza para ninguém.
+
  */
 
 const SUPABASE_CDN_AUTH =
@@ -343,18 +343,13 @@ const Auth = {
     const code = String(codigo || "").trim().toUpperCase();
     if (!code) throw new Error("Informe o código de convite.");
     const client = await this.client();
-    const { data: rows, error } = await client.rpc("find_workspace_by_code", {
+    const { data: rows, error } = await client.rpc("join_casal_by_code", {
       p_codigo: code,
+      p_nome: this.displayName(),
     });
-    const ws = rows && rows.length ? rows[0] : null;
-    if (error || !ws) throw new Error("Código de convite não encontrado.");
-    const { error: memErr } = await client.from("workspace_members").insert({
-      workspace_id: ws.id,
-      user_id: uid,
-      papel: "membro",
-      nome: this.displayName(),
-    });
-    if (memErr) throw memErr;
+    if (error) throw error;
+    const ws = rows?.[0];
+    if (!ws) throw new Error("Código de convite não encontrado.");
     return ws;
   },
 
