@@ -269,8 +269,9 @@ const Store = {
 
   // Parcela do mês `mes` (YYYY-MM): meses desde inicio_mes + 1. Sem
   // inicio_mes, a conta vale desde sempre e a parcela é a atual.
+  // Parcelado com 1 parcela se comporta como Única (sem parcela derivada).
   _parcelaNoMes(conta, mes) {
-    if (!conta || conta.categoria !== "Parcelado") return null;
+    if (!conta || conta.categoria !== "Parcelado" || Number(conta.parcelas) <= 1) return null;
     const inicio = conta.inicio_mes || mes;
     const [y1, m1] = inicio.split("-").map(Number);
     const [y2, m2] = mes.split("-").map(Number);
@@ -714,7 +715,7 @@ const Store = {
       // se o mês virou, atualiza a linha no banco para não ficar defasada.
       const mesAtual = this._mesAtual();
       for (const c of remote) {
-        if (c.categoria !== "Parcelado" || !c.ativa) continue;
+        if (c.categoria !== "Parcelado" || Number(c.parcelas) <= 1 || !c.ativa) continue;
         const esperada = Math.min(c.parcelas, Math.max(1, this._parcelaNoMes(c, mesAtual) || 1));
         if (esperada !== c.parcela_atual) {
           c.parcela_atual = esperada;
@@ -1263,9 +1264,11 @@ const Store = {
     const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
     this.saveLocalContasPag([...othersPag, ...this.contasPag]);
     let quitada = false;
-    if (conta.categoria === "Parcelado") {
+    if (conta.categoria === "Parcelado" && Number(conta.parcelas) > 1) {
       const parc = this._parcelaNoMes(conta, mes);
       if (parc !== null && parc >= conta.parcelas) quitada = true;
+    } else if (conta.classe !== "Fixa" && mes === (conta.inicio_mes || mes)) {
+      quitada = true; // avulsa (única/1 parcela) paga no mês de início
     }
     if (quitada) {
       conta.ativa = false;
