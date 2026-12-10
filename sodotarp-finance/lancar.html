@@ -4,61 +4,61 @@
 <script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sodotarp Finance — Lançar gasto</title>
-  <meta property="og:title" content="Sodotarp Finance — Lançar gasto">
+<title>Sodotarp Finance - Lan�ar gasto</title>
+  <meta property="og:title" content="Sodotarp Finance - Lan�ar gasto">
   <meta property="og:description" content="Registre um gasto em segundos.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancar.html">
-<link rel="stylesheet" href="styles.css?v=71">
+<link rel="stylesheet" href="styles.css?v=77">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 </head>
 <body data-page="lancar">
 <header>
-  <h1>💰 Sodotarp Finance</h1>
+  <h1>?? Sodotarp Finance</h1>
 </header>
 <nav class="topnav">
-  <div class="space-switch" role="group" aria-label="Espaço">
-    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
-    <button type="button" data-espaco="casal">💑 Casal</button>
+  <div class="space-switch" role="group" aria-label="Espa�o">
+    <button type="button" data-espaco="pessoal">?? Pessoal</button>
+    <button type="button" data-espaco="casal">?? Casal</button>
   </div>
   <div class="page-nav">
-    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
-    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
-    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
-    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
-    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
-    <a class="nav-btn" href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
-    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span class="nav-ico">💳</span><span>Cartões</span></a>
-    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
-    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
-    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">??</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">??</span><span>Lan�amentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">??</span><span>Relat�rio</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">??</span><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">??</span><span>Despesas fixas</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span class="nav-ico">??</span><span>Contas</span></a>
+    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span class="nav-ico">??</span><span>Cart�es</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">?</span><span>Lan�ar gasto</span></a>
+    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">??</span><span>Bot</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">?</span><span>Ajuda</span></a>
   </div>
-  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando…</span>
+  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando.</span>
   <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
 </nav>
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card">
-    <h2>➕ Lançar gasto</h2>
-    <div class="tg-banner">🤖 <b>Lançar pelo Telegram</b> — mande a foto da notinha ou digite o valor no bot e ele lança aqui no seu Pessoal. <a class="btn btn-small" id="btn-tg-lancar" href="https://t.me/sodotarpfinance_bot" target="_blank" rel="noopener">Abrir o bot no Telegram</a></div>
+    <h2>? Lan�ar gasto</h2>
+    <div class="tg-banner">?? <b>Lan�ar pelo Telegram</b> - mande a foto da notinha ou digite o valor no bot e ele lan�a aqui no seu Pessoal. <a class="btn btn-small" id="btn-tg-lancar" href="https://t.me/sodotarpfinance_bot" target="_blank" rel="noopener">Abrir o bot no Telegram</a></div>
     <form id="gasto-form">
       <div class="row">
         <div><label for="f-pessoa">Quem gastou</label>
           <select id="f-pessoa"></select></div>
-        <div><label for="f-valor">Valor (R$) — ex.: 45,90</label>
+        <div><label for="f-valor">Valor (R$) - ex.: 45,90</label>
           <input id="f-valor" inputmode="decimal" placeholder="45,90" required></div>
       </div>
       <div class="row">
-        <div><label for="f-local">Local / descrição</label>
+        <div><label for="f-local">Local / descri��o</label>
           <input id="f-local" placeholder="Ex.: Mercado, Padaria, Uber" required></div>
         <div><label for="f-data">Data do gasto</label>
           <input id="f-data" type="date" required></div>
       </div>
       <div class="row">
         <div><label for="f-pagamento">Forma de pagamento</label>
-          <select id="f-pagamento"><option>Pix</option><option>Débito</option><option>Crédito</option><option>Cartão</option><option>Dinheiro</option></select></div>
-        <div><label for="f-cartao">Cartão / conta</label>
+          <select id="f-pagamento"><option>Pix</option><option>D�bito</option><option>Cr�dito</option><option>Cart�o</option><option>Dinheiro</option></select></div>
+        <div><label for="f-cartao">Cart�o / conta</label>
           <select id="f-cartao"></select></div>
       </div>
       <div class="row">
@@ -67,31 +67,31 @@
         <div></div>
       </div>
       <label class="check"><input type="checkbox" id="f-interna">
-        <span>É transferência interna entre contas nossas (não é despesa — não entra no total)</span></label>
-      <button class="btn" type="submit">Lançar gasto</button>
+        <span>� transfer�ncia interna entre contas nossas (n�o � despesa - n�o entra no total)</span></label>
+      <button class="btn" type="submit">Lan�ar gasto</button>
       <p id="form-msg" role="status"></p>
     </form>
-    <p class="muted">Data de hoje e quem gastou já vêm preenchidos; pagamento, cartão e categoria lembram o último uso. O gasto aparece na hora no Dashboard e na lista de Lançamentos, no espaço selecionado acima (Pessoal ou Casal).</p>
+    <p class="muted">Data de hoje e quem gastou j� v�m preenchidos; pagamento, cart�o e categoria lembram o �ltimo uso. O gasto aparece na hora no Dashboard e na lista de Lan�amentos, no espa�o selecionado acima (Pessoal ou Casal).</p>
   </section>
 
   <section class="card">
-    <h2>Últimos lançamentos neste app</h2>
+    <h2>�ltimos lan�amentos neste app</h2>
     <div id="recent-list"></div>
   </section>
 </main>
-<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<footer>Sodotarp Finance � sincroniza��o via Supabase</footer>
 <script src="config.js?v=73"></script>
 <script src="data.js?v=69"></script>
 <script src="store.js?v=72"></script>
-<script src="auth.js?v=72"></script>
-<script src="app.js?v=72"></script>
-<nav class="bottomnav" aria-label="Navegação rápida">
-  <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
-  <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>
-  <a href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
-  <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Gastos</span></a>
-  <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
-  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
+<script src="auth.js?v=77"></script>
+<script src="app.js?v=77"></script>
+<nav class="bottomnav" aria-label="Navega��o r�pida">
+  <a href="index.html" data-nav="dashboard"><span class="nav-ico">??</span><span>Dashboard</span></a>
+  <a href="lancar.html" data-nav="lancar"><span class="nav-ico">?</span><span>Lan�ar</span></a>
+  <a href="contas.html" data-nav="contas"><span class="nav-ico">??</span><span>Contas</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">??</span><span>Gastos</span></a>
+  <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">??</span><span>Relat�rio</span></a>
+  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">??</span><span>Bot</span></a>
 </nav>
 </body>
 </html>
