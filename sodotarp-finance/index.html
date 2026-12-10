@@ -4,9 +4,9 @@
 <script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sodotarp Finance - Dashboard</title>
+<title>Sodotarp Finance — Dashboard</title>
   <meta property="og:title" content="Sodotarp Finance">
-  <meta property="og:description" content="Controle as despesas da casa, sozinho ou em casal. Teste 30 dias gr�tis.">
+  <meta property="og:description" content="Controle as despesas da casa, sozinho ou em casal. Teste 30 dias grátis.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/">
 <link rel="stylesheet" href="styles.css?v=77">
@@ -15,26 +15,26 @@
 </head>
 <body data-page="dashboard">
 <header>
-  <h1>?? Sodotarp Finance</h1>
+  <h1>💰 Sodotarp Finance</h1>
 </header>
 <nav class="topnav">
-  <div class="space-switch" role="group" aria-label="Espa�o">
-    <button type="button" data-espaco="pessoal">?? Pessoal</button>
-    <button type="button" data-espaco="casal">?? Casal</button>
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
+    <button type="button" data-espaco="casal">💑 Casal</button>
   </div>
   <div class="page-nav">
-    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">??</span><span>Dashboard</span></a>
-    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">??</span><span>Lan�amentos</span></a>
-    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">??</span><span>Relat�rio</span></a>
-    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">??</span><span>Metas</span></a>
-    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">??</span><span>Despesas fixas</span></a>
-    <a class="nav-btn" href="contas.html" data-nav="contas"><span class="nav-ico">??</span><span>Contas</span></a>
-    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span class="nav-ico">??</span><span>Cart�es</span></a>
-    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">?</span><span>Lan�ar gasto</span></a>
-    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">??</span><span>Bot</span></a>
-    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">?</span><span>Ajuda</span></a>
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
+    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span class="nav-ico">💳</span><span>Cartões</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
   </div>
-  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando.</span>
+  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando…</span>
   <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
 </nav>
 <main>
@@ -42,87 +42,87 @@
   <p class="muted" id="base-note"></p>
 
   <section class="card" id="casal-setup" hidden>
-    <h2>Espa�o Casal</h2>
-    <p class="muted">Voc�s dois veem os mesmos dados quando est�o no mesmo espa�o Casal. Crie o espa�o aqui - ou entre com o c�digo que a outra pessoa te passou.</p>
+    <h2>Espaço Casal</h2>
+    <p class="muted">Vocês dois veem os mesmos dados quando estão no mesmo espaço Casal. Crie o espaço aqui — ou entre com o código que a outra pessoa te passou.</p>
     <div id="casal-setup-criar">
-      <div class="row"><div><label for="casal-setup-nome">Nome do espa�o</label><input id="casal-setup-nome" value="Casal"></div></div>
-      <button class="btn" id="btn-criar-casal" type="button">Criar espa�o Casal</button>
+      <div class="row"><div><label for="casal-setup-nome">Nome do espaço</label><input id="casal-setup-nome" value="Casal"></div></div>
+      <button class="btn" id="btn-criar-casal" type="button">Criar espaço Casal</button>
     </div>
     <div id="casal-setup-entrar">
-      <div class="row"><div><label for="casal-setup-codigo-input">C�digo de convite</label><input id="casal-setup-codigo-input" placeholder="Ex.: K7M2QX" style="text-transform:uppercase"></div></div>
-      <button class="btn" id="btn-entrar-casal" type="button">Entrar com o c�digo</button>
+      <div class="row"><div><label for="casal-setup-codigo-input">Código de convite</label><input id="casal-setup-codigo-input" placeholder="Ex.: K7M2QX" style="text-transform:uppercase"></div></div>
+      <button class="btn" id="btn-entrar-casal" type="button">Entrar com o código</button>
     </div>
     <p id="casal-setup-codigo" class="muted"></p>
     <p id="casal-setup-msg" role="status"></p>
   </section>
 
   <section class="card" id="periodo-card">
-    <h2>Per�odo</h2>
-    <div class="periodo-btns" role="group" aria-label="Per�odo">
-      <button type="button" data-periodo="mes-atual" class="active">M�s atual</button>
-      <button type="button" data-periodo="mes-anterior">M�s anterior</button>
+    <h2>Período</h2>
+    <div class="periodo-btns" role="group" aria-label="Período">
+      <button type="button" data-periodo="mes-atual" class="active">Mês atual</button>
+      <button type="button" data-periodo="mes-anterior">Mês anterior</button>
       <button type="button" data-periodo="ano-atual">Ano atual</button>
       <button type="button" data-periodo="personalizado">Personalizado</button>
     </div>
     <div class="row" id="periodo-custom" hidden>
       <div><label for="f-periodo-inicio">De</label><input id="f-periodo-inicio" type="date"></div>
-      <div><label for="f-periodo-fim">At�</label><input id="f-periodo-fim" type="date"></div>
+      <div><label for="f-periodo-fim">Até</label><input id="f-periodo-fim" type="date"></div>
     </div>
     <div class="actions">
-      <button class="btn-ghost" id="btn-atualizar" type="button">?? Atualizar</button>
+      <button class="btn-ghost" id="btn-atualizar" type="button">🔄 Atualizar</button>
       <span class="muted" id="atualizado-em" role="status"></span>
     </div>
     <p class="muted" id="periodo-resumo"></p>
   </section>
 
   <section class="kpis">
-    <div class="kpi"><div class="label">Total gasto <button class="info-btn" type="button" data-info="Soma de todos os gastos do per�odo escolhido, no espa�o atual (Pessoal ou Casal)." aria-label="O que � isto?">i</button></div><div class="value" id="kpi-total">-</div><div class="sub" id="kpi-count"></div></div>
-    <div class="kpi" id="kpi-card-robson"><div class="label"><span id="kpi-robson-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no per�odo, no espa�o atual." aria-label="O que � isto?">i</button></div><div class="value" id="kpi-robson">-</div><div class="sub" id="kpi-robson-sub"></div></div>
-    <div class="kpi" id="kpi-card-yanca"><div class="label"><span id="kpi-yanca-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no per�odo, no espa�o atual." aria-label="O que � isto?">i</button></div><div class="value" id="kpi-yanca">-</div><div class="sub" id="kpi-yanca-sub"></div></div>
-    <div class="kpi"><div class="label">Ticket m�dio <button class="info-btn" type="button" data-info="Valor m�dio por lan�amento no per�odo: total gasto dividido pela quantidade de lan�amentos." aria-label="O que � isto?">i</button></div><div class="value" id="kpi-ticket">-</div><div class="sub" id="kpi-ticket-sub"></div></div>
-    <div class="kpi"><div class="label">No app <button class="info-btn" type="button" data-info="Gastos lan�ados direto neste app, sem contar a base hist�rica de 259 lan�amentos." aria-label="O que � isto?">i</button></div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
+    <div class="kpi"><div class="label">Total gasto <button class="info-btn" type="button" data-info="Soma de todos os gastos do período escolhido, no espaço atual (Pessoal ou Casal)." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
+    <div class="kpi" id="kpi-card-robson"><div class="label"><span id="kpi-robson-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
+    <div class="kpi" id="kpi-card-yanca"><div class="label"><span id="kpi-yanca-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
+    <div class="kpi"><div class="label">Ticket médio <button class="info-btn" type="button" data-info="Valor médio por lançamento no período: total gasto dividido pela quantidade de lançamentos." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
+    <div class="kpi"><div class="label">No app <button class="info-btn" type="button" data-info="Gastos lançados direto neste app, sem contar a base histórica de 259 lançamentos." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
   </section>
 
   <section class="card" id="fx-card">
-    <h2>Fixos x Vari�veis <button class="info-btn" type="button" data-info="Quanto do gasto do per�odo � fixo (aluguel, internet, banho dos cachorros...) e quanto � vari�vel (mercado, lazer...). Um lan�amento conta como fixo quando foi lan�ado a partir de uma despesa fixa cadastrada ou casa com uma (mesma descri��o, categoria e valor)." aria-label="O que � isto?">i</button></h2>
+    <h2>Fixos x Variáveis <button class="info-btn" type="button" data-info="Quanto do gasto do período é fixo (aluguel, internet, banho dos cachorros...) e quanto é variável (mercado, lazer...). Um lançamento conta como fixo quando foi lançado a partir de uma despesa fixa cadastrada ou casa com uma (mesma descrição, categoria e valor)." aria-label="O que é isto?">i</button></h2>
     <div class="fx-bar"><div class="fx-fill-fixo" id="fx-bar-fixo"></div><div class="fx-fill-var" id="fx-bar-var"></div></div>
     <div class="fx-rows">
-      <div class="fx-row"><span class="fx-dot fx-dot-fixo"></span> Fixos <b id="fx-fixo">-</b> <span class="muted" id="fx-fixo-pct"></span></div>
-      <div class="fx-row"><span class="fx-dot fx-dot-var"></span> Vari�veis <b id="fx-variavel">-</b> <span class="muted" id="fx-variavel-pct"></span></div>
+      <div class="fx-row"><span class="fx-dot fx-dot-fixo"></span> Fixos <b id="fx-fixo">—</b> <span class="muted" id="fx-fixo-pct"></span></div>
+      <div class="fx-row"><span class="fx-dot fx-dot-var"></span> Variáveis <b id="fx-variavel">—</b> <span class="muted" id="fx-variavel-pct"></span></div>
     </div>
     <p class="muted" id="fx-previsto"></p>
   </section>
 
   <section class="card">
-    <h2>Evolu��o mensal <button class="info-btn" type="button" data-info="Total gasto em cada m�s. Toque numa barra para ver o valor do m�s." aria-label="O que � isto?">i</button></h2>
+    <h2>Evolução mensal <button class="info-btn" type="button" data-info="Total gasto em cada mês. Toque numa barra para ver o valor do mês." aria-label="O que é isto?">i</button></h2>
     <div class="vbars" id="monthly-chart"></div>
   </section>
 
   <div class="grid2">
-    <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no per�odo escolhido." aria-label="O que � isto?">i</button></h2><div id="cat-chart"></div></section>
-    <section class="card"><h2>Por pagamento <button class="info-btn" type="button" data-info="Quanto foi gasto por forma de pagamento (Pix, Cr�dito, D�bito, Dinheiro) no per�odo." aria-label="O que � isto?">i</button></h2><div id="pay-chart"></div></section>
-    <section class="card"><h2>Por cart�o <button class="info-btn" type="button" data-info="Quanto foi gasto em cada cart�o ou conta no per�odo escolhido." aria-label="O que � isto?">i</button></h2><div id="card-chart"></div></section>
+    <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no período escolhido." aria-label="O que é isto?">i</button></h2><div id="cat-chart"></div></section>
+    <section class="card"><h2>Por pagamento <button class="info-btn" type="button" data-info="Quanto foi gasto por forma de pagamento (Pix, Crédito, Débito, Dinheiro) no período." aria-label="O que é isto?">i</button></h2><div id="pay-chart"></div></section>
+    <section class="card"><h2>Por cartão <button class="info-btn" type="button" data-info="Quanto foi gasto em cada cartão ou conta no período escolhido." aria-label="O que é isto?">i</button></h2><div id="card-chart"></div></section>
     <section class="card">
-      <h2 id="daily-title">Evolu��o di�ria <button class="info-btn" type="button" data-info="Gasto de cada dia do m�s, separado por pessoa." aria-label="O que � isto?">i</button></h2>
+      <h2 id="daily-title">Evolução diária <button class="info-btn" type="button" data-info="Gasto de cada dia do mês, separado por pessoa." aria-label="O que é isto?">i</button></h2>
       <p class="legend" id="daily-legend"></p>
       <div class="vbars" id="daily-chart"></div>
     </section>
   </div>
 
 </main>
-<footer>Sodotarp Finance � sincroniza��o via Supabase</footer>
-<script src="config.js?v=73"></script>
+<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=72"></script>
+<script src="store.js?v=77"></script>
 <script src="auth.js?v=77"></script>
 <script src="app.js?v=77"></script>
-<nav class="bottomnav" aria-label="Navega��o r�pida">
-  <a href="index.html" data-nav="dashboard"><span class="nav-ico">??</span><span>Dashboard</span></a>
-  <a href="lancar.html" data-nav="lancar"><span class="nav-ico">?</span><span>Lan�ar</span></a>
-  <a href="contas.html" data-nav="contas"><span class="nav-ico">??</span><span>Contas</span></a>
-  <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">??</span><span>Gastos</span></a>
-  <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">??</span><span>Relat�rio</span></a>
-  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">??</span><span>Bot</span></a>
+<nav class="bottomnav" aria-label="Navegação rápida">
+  <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+  <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>
+  <a href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Gastos</span></a>
+  <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
 </nav>
 </body>
 </html>

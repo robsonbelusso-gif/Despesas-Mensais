@@ -1271,7 +1271,7 @@ const Store = {
         if (conta.classe !== "Fixa") { conta.ativa = false; mudouConta = true; }
       } else {
         // Última parcela de uma parcelada (começou em mês anterior).
-        conta.parcelas = 0;
+
         conta.ativa = false;
         mudouConta = true;
       }
@@ -1290,7 +1290,8 @@ const Store = {
           .upsert({ conta_id: contaId, mes }, { onConflict: "conta_id,mes" });
         if (error) throw error;
         if (mudouConta) {
-          await client.from(SUPABASE_CONTAS).update({ parcelas: conta.parcelas, ativa: conta.ativa }).eq("id", contaId);
+          const { error: contaError } = await client.from(SUPABASE_CONTAS).update({ parcelas: conta.parcelas, ativa: conta.ativa }).eq("id", contaId);
+          if (contaError) throw contaError;
         }
         this._setStatus("sync");
       } catch (e) {
@@ -1339,7 +1340,8 @@ const Store = {
           .eq("mes", mes);
         if (error) throw error;
         if (mudouConta) {
-          await client.from(SUPABASE_CONTAS).update({ parcelas: conta.parcelas, ativa: conta.ativa }).eq("id", contaId);
+          const { error: contaError } = await client.from(SUPABASE_CONTAS).update({ parcelas: conta.parcelas, ativa: conta.ativa }).eq("id", contaId);
+          if (contaError) throw contaError;
         }
         this._setStatus("sync");
       } catch (e) {

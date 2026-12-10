@@ -4,9 +4,9 @@
 <script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sodotarp Finance - Lan�amentos</title>
-  <meta property="og:title" content="Sodotarp Finance - Lan�amentos">
-  <meta property="og:description" content="Veja todos os lan�amentos da casa, por pessoa, categoria e cart�o.">
+<title>Sodotarp Finance — Lançamentos</title>
+  <meta property="og:title" content="Sodotarp Finance — Lançamentos">
+  <meta property="og:description" content="Veja todos os lançamentos da casa, por pessoa, categoria e cartão.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancamentos.html">
 <link rel="stylesheet" href="styles.css?v=77">
@@ -15,70 +15,70 @@
 </head>
 <body data-page="lancamentos">
 <header>
-  <h1>?? Sodotarp Finance</h1>
+  <h1>💰 Sodotarp Finance</h1>
 </header>
 <nav class="topnav">
-  <div class="space-switch" role="group" aria-label="Espa�o">
-    <button type="button" data-espaco="pessoal">?? Pessoal</button>
-    <button type="button" data-espaco="casal">?? Casal</button>
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
+    <button type="button" data-espaco="casal">💑 Casal</button>
   </div>
   <div class="page-nav">
-    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">??</span><span>Dashboard</span></a>
-    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">??</span><span>Lan�amentos</span></a>
-    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">??</span><span>Relat�rio</span></a>
-    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">??</span><span>Metas</span></a>
-    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">??</span><span>Despesas fixas</span></a>
-    <a class="nav-btn" href="contas.html" data-nav="contas"><span class="nav-ico">??</span><span>Contas</span></a>
-    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span class="nav-ico">??</span><span>Cart�es</span></a>
-    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">?</span><span>Lan�ar gasto</span></a>
-    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">??</span><span>Bot</span></a>
-    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">?</span><span>Ajuda</span></a>
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
+    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span class="nav-ico">💳</span><span>Cartões</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
+    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
   </div>
-  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando.</span>
+  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando…</span>
   <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
 </nav>
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card">
-    <h2>Lan�amentos</h2>
+    <h2>Lançamentos</h2>
     <div class="filters">
       <select id="f-mes"></select>
       <select id="f-pessoa"><option value="todos">Todas as pessoas</option></select>
       <select id="f-categoria-f"></select>
       <select id="f-pagamento-f"></select>
       <select id="f-cartao-f"></select>
-      <input id="f-busca" type="search" placeholder="Buscar por local.">
+      <input id="f-busca" type="search" placeholder="Buscar por local…">
     </div>
     <p class="muted" id="list-count"></p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Data</th><th>Local</th><th>Quem</th><th>Categoria</th><th>Pagto.</th><th>Cart�o</th><th class="num">Valor</th><th></th></tr></thead>
+        <thead><tr><th>Data</th><th>Local</th><th>Quem</th><th>Categoria</th><th>Pagto.</th><th>Cartão</th><th class="num">Valor</th><th></th></tr></thead>
         <tbody id="tx-body"></tbody>
       </table>
     </div>
     <div class="actions">
-      <button class="btn-ghost" id="btn-atualizar" type="button">?? Atualizar</button>
+      <button class="btn-ghost" id="btn-atualizar" type="button">🔄 Atualizar</button>
       <span class="muted" id="atualizado-em" role="status"></span>
-      <button class="btn-ghost" id="btn-export-novos" type="button">Exportar lan�amentos novos (CSV)</button>
+      <button class="btn-ghost" id="btn-export-novos" type="button">Exportar lançamentos novos (CSV)</button>
       <button class="btn-ghost" id="btn-export-todos" type="button">Exportar tudo (CSV)</button>
-      <button class="btn-ghost" id="btn-limpar-novos" type="button">Apagar lan�amentos novos</button>
+      <button class="btn-ghost" id="btn-limpar-novos" type="button">Apagar lançamentos novos</button>
     </div>
-    <p class="muted">Os lan�amentos novos ficam salvos no Supabase quando a sincroniza��o est� ativa (ver SUPABASE_SETUP.md); sem ela, ficam s� neste navegador (localStorage). A base hist�rica de 259 lan�amentos n�o pode ser editada nem apagada por aqui. Exporte o CSV dos novos lan�amentos para juntar com os arquivos limpos no fim do m�s.</p>
+    <p class="muted">Os lançamentos novos ficam salvos no Supabase quando a sincronização está ativa (ver SUPABASE_SETUP.md); sem ela, ficam só neste navegador (localStorage). A base histórica de 259 lançamentos não pode ser editada nem apagada por aqui. Exporte o CSV dos novos lançamentos para juntar com os arquivos limpos no fim do mês.</p>
   </section>
 </main>
-<footer>Sodotarp Finance � sincroniza��o via Supabase</footer>
-<script src="config.js?v=73"></script>
+<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=72"></script>
+<script src="store.js?v=77"></script>
 <script src="auth.js?v=77"></script>
 <script src="app.js?v=77"></script>
-<nav class="bottomnav" aria-label="Navega��o r�pida">
-  <a href="index.html" data-nav="dashboard"><span class="nav-ico">??</span><span>Dashboard</span></a>
-  <a href="lancar.html" data-nav="lancar"><span class="nav-ico">?</span><span>Lan�ar</span></a>
-  <a href="contas.html" data-nav="contas"><span class="nav-ico">??</span><span>Contas</span></a>
-  <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">??</span><span>Gastos</span></a>
-  <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">??</span><span>Relat�rio</span></a>
-  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">??</span><span>Bot</span></a>
+<nav class="bottomnav" aria-label="Navegação rápida">
+  <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
+  <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>
+  <a href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Gastos</span></a>
+  <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
+  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
 </nav>
 </body>
 </html>
