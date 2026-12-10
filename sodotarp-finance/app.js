@@ -1898,7 +1898,7 @@ function cfgAssinatura() {
   return {
     owners: cfg.OWNER_USER_IDS || [],
     preco: Number(cfg.PRECO_MENSAL || 19.99),
-    precoCasal: Number(cfg.PRECO_CASAL || 29.90),
+    precoCasal: Number(cfg.PRECO_CASAL || 29.99),
     trialDias: Number(cfg.TRIAL_DIAS || 30),
     pixChave: cfg.PIX_CHAVE || "",
     pixNome: cfg.PIX_NOME || "",
