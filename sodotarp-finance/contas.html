@@ -9,7 +9,7 @@
   <meta property="og:description" content="Contas fixas e parceladas do mês, o rateio entre o casal e o que já foi pago.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/contas.html">
-<link rel="stylesheet" href="styles.css?v=71">
+<link rel="stylesheet" href="styles.css?v=77">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 </head>
@@ -47,6 +47,7 @@
       <button class="btn-ghost" id="btn-mes-atual" type="button">Mês atual</button>
       <button class="btn-ghost" id="btn-mes-prox" type="button">Próximo mês ›</button>
       <button class="btn-ghost" id="btn-atualizar" type="button">🔄 Atualizar</button>
+      <button class="btn" id="btn-cadastrar-conta" type="button">Cadastrar conta</button>
     </div>
     <p class="muted" id="atualizado-em" role="status"></p>
     <p class="muted" id="ct-resumo"></p>
@@ -66,7 +67,7 @@
   </section>
 
   <section class="card">
-    <h2>Parceladas <button class="info-btn" type="button" data-info="Compras em parcelas: cada mês vence uma parcela, até acabar. O número de parcelas é o que ainda falta — ao dar baixa, ele diminui sozinho. Quando chega a zero, a conta vira Quitada e sai da lista." aria-label="O que é isto?">i</button></h2>
+    <h2>Parceladas e avulsas <button class="info-btn" type="button" data-info="Compras em parcelas: cada mês vence uma parcela, até acabar. O número de parcelas é o que ainda falta — ao dar baixa, ele diminui sozinho. Quando chega a zero, a conta vira Quitada e sai da lista." aria-label="O que é isto?">i</button></h2>
     <div id="contas-parceladas-list"></div>
   </section>
 
@@ -75,7 +76,7 @@
     <div id="contas-quitadas-list"></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="cadastro-conta">
     <h2>Cadastrar / editar conta <button class="info-btn" type="button" data-info="Cadastre uma conta fixa (mesmo valor todo mês) ou parcelada (valor total dividido em parcelas). Para editar uma conta, toque em “editar” na lista — o formulário abre preenchido." aria-label="O que é isto?">i</button></h2>
     <form id="conta-form">
       <input type="hidden" id="f-conta-edit-id" value="">
@@ -163,11 +164,11 @@
   </section>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
-<script src="config.js?v=73"></script>
+<script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=72"></script>
-<script src="auth.js?v=72"></script>
-<script src="app.js?v=74"></script>
+<script src="store.js?v=77"></script>
+<script src="auth.js?v=77"></script>
+<script src="app.js?v=77"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>

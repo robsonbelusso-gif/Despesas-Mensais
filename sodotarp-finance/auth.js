@@ -532,10 +532,30 @@ const Auth = {
           setMsg("Login feito! Abrindo o app…");
           this._go(this._nextPage());
         } catch (err) {
-          setMsg("Não foi possível entrar: " + (err.message || "verifique e-mail e senha."), true);
+          setMsg(err.code === "email_not_confirmed" || err.message === "Email not confirmed"
+            ? "Seu e-mail ainda não foi confirmado. Abra o link enviado ao seu e-mail e confira também a pasta de spam."
+            : "Não foi possível entrar: " + (err.message || "verifique e-mail e senha."), true);
         }
       });
     }
+
+    document.getElementById("reenviar-confirmacao")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      const field = document.getElementById("login-email");
+      if (!field.reportValidity()) return;
+      button.disabled = true;
+      setMsg("Solicitando novo link de confirmação…");
+      try {
+        const client = await this.client();
+        const { error } = await client.auth.resend({ type: "signup", email: field.value.trim() });
+        if (error) throw error;
+        setMsg("Se o cadastro estiver pendente, procure o novo link na caixa de entrada ou no spam.");
+      } catch {
+        setMsg("Não foi possível reenviar a confirmação agora. Aguarde alguns minutos e tente novamente.", true);
+      } finally {
+        button.disabled = false;
+      }
+    });
 
     if (formCriar) {
       formCriar.addEventListener("submit", async (e) => {
@@ -559,10 +579,9 @@ const Auth = {
             setMsg("Acesso criado! Abrindo o app…");
             this._go(this._nextPage());
           } else {
-            setMsg(
-              "Acesso criado! Confirme seu e-mail (chegou um link na sua caixa de entrada) e depois volte aqui para entrar.",
-            );
             showTab("entrar");
+            document.getElementById("login-email").value = email;
+            setMsg("Cadastro enviado. Procure o link de confirmação na caixa de entrada ou no spam. Depois de confirmar, volte aqui para entrar.");
           }
         } catch (err) {
           setMsg("Não foi possível criar o acesso: " + (err.message || "tente outro e-mail."), true);
