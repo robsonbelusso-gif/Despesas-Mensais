@@ -2113,6 +2113,15 @@ function tourMostrar(i) {
   tourIdx = Math.max(0, Math.min(TOUR_STEPS.length - 1, i));
   const step = TOUR_STEPS[tourIdx];
   tourFechar(false);
+  if (step.pagina) {
+    const destino = new URL(step.pagina, location.href);
+    const rota = (path) => path.replace(/\.html$/, "").replace(/\/index$/, "/");
+    if (rota(location.pathname) !== rota(destino.pathname)) {
+      destino.searchParams.set("tour", String(tourIdx));
+      location.assign(destino);
+      return;
+    }
+  }
   const overlay = document.createElement("div");
   overlay.id = "tour-overlay";
   overlay.innerHTML = `
