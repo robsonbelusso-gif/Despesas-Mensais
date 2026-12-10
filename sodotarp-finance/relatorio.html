@@ -4,66 +4,66 @@
 <script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sodotarp Finance — Relatório mensal</title>
-  <meta property="og:title" content="Sodotarp Finance — Relatório">
-  <meta property="og:description" content="Resumo do mês: por pessoa, por categoria e fixos x variáveis.">
+<title>Sodotarp Finance - Relat�rio mensal</title>
+  <meta property="og:title" content="Sodotarp Finance - Relat�rio">
+  <meta property="og:description" content="Resumo do m�s: por pessoa, por categoria e fixos x vari�veis.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/relatorio.html">
-<link rel="stylesheet" href="styles.css?v=71">
+<link rel="stylesheet" href="styles.css?v=77">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 </head>
 <body data-page="relatorio">
 <header>
-  <h1>💰 Sodotarp Finance</h1>
+  <h1>?? Sodotarp Finance</h1>
 </header>
 <nav class="topnav">
-  <div class="space-switch" role="group" aria-label="Espaço">
-    <button type="button" data-espaco="pessoal">👤 Pessoal</button>
-    <button type="button" data-espaco="casal">💑 Casal</button>
+  <div class="space-switch" role="group" aria-label="Espa�o">
+    <button type="button" data-espaco="pessoal">?? Pessoal</button>
+    <button type="button" data-espaco="casal">?? Casal</button>
   </div>
   <div class="page-nav">
-    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
-    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Lançamentos</span></a>
-    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
-    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">🎯</span><span>Metas</span></a>
-    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">🔁</span><span>Despesas fixas</span></a>
-    <a class="nav-btn" href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
-    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span class="nav-ico">💳</span><span>Cartões</span></a>
-    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar gasto</span></a>
-    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
-    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">❓</span><span>Ajuda</span></a>
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span class="nav-ico">??</span><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">??</span><span>Lan�amentos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span class="nav-ico">??</span><span>Relat�rio</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span class="nav-ico">??</span><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span class="nav-ico">??</span><span>Despesas fixas</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span class="nav-ico">??</span><span>Contas</span></a>
+    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span class="nav-ico">??</span><span>Cart�es</span></a>
+    <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span class="nav-ico">?</span><span>Lan�ar gasto</span></a>
+    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">??</span><span>Bot</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span class="nav-ico">?</span><span>Ajuda</span></a>
   </div>
-  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando…</span>
+  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando.</span>
   <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
 </nav>
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card">
-    <h2 id="rel-mes-titulo">Relatório</h2>
+    <h2 id="rel-mes-titulo">Relat�rio</h2>
     <div class="filters">
       <select id="f-mes-rel"></select>
     </div>
     <div class="kpis">
-      <div class="kpi"><div class="label">Total do mês <button class="info-btn" type="button" data-info="Total gasto no mês escolhido no seletor acima." aria-label="O que é isto?">i</button></div><div class="value" id="rel-total">—</div><div class="sub" id="rel-total-sub"></div></div>
-      <div class="kpi"><div class="label">Mês anterior <button class="info-btn" type="button" data-info="Total gasto no mês anterior ao escolhido, para comparar." aria-label="O que é isto?">i</button></div><div class="value" id="rel-ant">—</div><div class="sub" id="rel-ant-sub"></div></div>
+      <div class="kpi"><div class="label">Total do m�s <button class="info-btn" type="button" data-info="Total gasto no m�s escolhido no seletor acima." aria-label="O que � isto?">i</button></div><div class="value" id="rel-total">-</div><div class="sub" id="rel-total-sub"></div></div>
+      <div class="kpi"><div class="label">M�s anterior <button class="info-btn" type="button" data-info="Total gasto no m�s anterior ao escolhido, para comparar." aria-label="O que � isto?">i</button></div><div class="value" id="rel-ant">-</div><div class="sub" id="rel-ant-sub"></div></div>
     </div>
   </section>
   <div class="grid2">
-    <section class="card"><h2>Por pessoa <button class="info-btn" type="button" data-info="Quanto cada um gastou no mês escolhido." aria-label="O que é isto?">i</button></h2><div id="rel-pessoa"></div></section>
-    <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no mês escolhido." aria-label="O que é isto?">i</button></h2><div id="rel-cat"></div></section>
+    <section class="card"><h2>Por pessoa <button class="info-btn" type="button" data-info="Quanto cada um gastou no m�s escolhido." aria-label="O que � isto?">i</button></h2><div id="rel-pessoa"></div></section>
+    <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no m�s escolhido." aria-label="O que � isto?">i</button></h2><div id="rel-cat"></div></section>
   </div>
   <section class="card">
-    <h2>Fixos x Variáveis <button class="info-btn" type="button" data-info="Quanto do gasto do mês é fixo (aluguel, internet, banho dos cachorros...) e quanto é variável. Um lançamento conta como fixo quando foi lançado a partir de uma despesa fixa cadastrada ou casa com uma (mesma descrição, categoria e valor)." aria-label="O que é isto?">i</button></h2>
+    <h2>Fixos x Vari�veis <button class="info-btn" type="button" data-info="Quanto do gasto do m�s � fixo (aluguel, internet, banho dos cachorros...) e quanto � vari�vel. Um lan�amento conta como fixo quando foi lan�ado a partir de uma despesa fixa cadastrada ou casa com uma (mesma descri��o, categoria e valor)." aria-label="O que � isto?">i</button></h2>
     <div class="fx-bar"><div class="fx-fill-fixo" id="rel-bar-fixo"></div><div class="fx-fill-var" id="rel-bar-var"></div></div>
     <div class="fx-rows">
-      <div class="fx-row"><span class="fx-dot fx-dot-fixo"></span> Fixos <b id="rel-fixo">—</b> <span class="muted" id="rel-fixo-pct"></span></div>
-      <div class="fx-row"><span class="fx-dot fx-dot-var"></span> Variáveis <b id="rel-variavel">—</b> <span class="muted" id="rel-variavel-pct"></span></div>
+      <div class="fx-row"><span class="fx-dot fx-dot-fixo"></span> Fixos <b id="rel-fixo">-</b> <span class="muted" id="rel-fixo-pct"></span></div>
+      <div class="fx-row"><span class="fx-dot fx-dot-var"></span> Vari�veis <b id="rel-variavel">-</b> <span class="muted" id="rel-variavel-pct"></span></div>
     </div>
     <p class="muted" id="rel-previsto"></p>
   </section>
   <section class="card">
-    <h2>Maiores gastos do mês <button class="info-btn" type="button" data-info="Os 5 maiores gastos do mês escolhido." aria-label="O que é isto?">i</button></h2>
+    <h2>Maiores gastos do m�s <button class="info-btn" type="button" data-info="Os 5 maiores gastos do m�s escolhido." aria-label="O que � isto?">i</button></h2>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Data</th><th>Local</th><th>Quem</th><th>Categoria</th><th class="num">Valor</th></tr></thead>
@@ -72,19 +72,19 @@
     </div>
   </section>
 </main>
-<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<footer>Sodotarp Finance � sincroniza��o via Supabase</footer>
 <script src="config.js?v=73"></script>
 <script src="data.js?v=69"></script>
 <script src="store.js?v=72"></script>
-<script src="auth.js?v=72"></script>
-<script src="app.js?v=72"></script>
-<nav class="bottomnav" aria-label="Navegação rápida">
-  <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
-  <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>
-  <a href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
-  <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Gastos</span></a>
-  <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
-  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>
+<script src="auth.js?v=77"></script>
+<script src="app.js?v=77"></script>
+<nav class="bottomnav" aria-label="Navega��o r�pida">
+  <a href="index.html" data-nav="dashboard"><span class="nav-ico">??</span><span>Dashboard</span></a>
+  <a href="lancar.html" data-nav="lancar"><span class="nav-ico">?</span><span>Lan�ar</span></a>
+  <a href="contas.html" data-nav="contas"><span class="nav-ico">??</span><span>Contas</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">??</span><span>Gastos</span></a>
+  <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">??</span><span>Relat�rio</span></a>
+  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">??</span><span>Bot</span></a>
 </nav>
 </body>
 </html>

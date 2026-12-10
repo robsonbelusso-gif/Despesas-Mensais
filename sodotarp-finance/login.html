@@ -4,12 +4,12 @@
 <script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sodotarp Finance — Entrar</title>
-  <meta property="og:title" content="Sodotarp Finance — Entrar">
-  <meta property="og:description" content="Controle as despesas da casa, sozinho ou em casal. Crie seu acesso e teste 30 dias grátis.">
+<title>Sodotarp Finance - Entrar</title>
+  <meta property="og:title" content="Sodotarp Finance - Entrar">
+  <meta property="og:description" content="Controle as despesas da casa, sozinho ou em casal. Crie seu acesso e teste 30 dias gr�tis.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://finance.sodotarp.com.br/login">
-<link rel="stylesheet" href="styles.css?v=69">
+<link rel="stylesheet" href="styles.css?v=77">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 <style>
@@ -22,12 +22,12 @@
 </head>
 <body data-page="login">
 <header>
-  <h1>💰 Sodotarp Finance</h1>
+  <h1>?? Sodotarp Finance</h1>
 </header>
 <main>
   <section class="card auth-card">
     <h2>Entrar no app</h2>
-    <p class="muted" id="login-off" hidden>O login ainda não está ativado neste app — ele só passa a valer depois que o Supabase for configurado e o Auth ligado (ver SUPABASE_SETUP.md). Por enquanto o app funciona sem login: <a href="index.html">voltar ao Dashboard</a>.</p>
+    <p class="muted" id="login-off" hidden>O login ainda n�o est� ativado neste app - ele s� passa a valer depois que o Supabase for configurado e o Auth ligado (ver SUPABASE_SETUP.md). Por enquanto o app funciona sem login: <a href="index.html">voltar ao Dashboard</a>.</p>
     <div id="login-forms">
       <div class="tabs" role="tablist">
         <button type="button" class="tab active" id="tab-entrar">Entrar</button>
@@ -40,15 +40,16 @@
         <input id="login-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
         <button class="btn btn-block" type="submit">Entrar</button>
         <button class="btn-ghost" type="button" id="esqueci-senha">Esqueci minha senha</button>
+        <button class="btn btn-small" id="reenviar-confirmacao" type="button">Reenviar confirma��o</button>
       </form>
       <form id="form-recuperar" hidden>
         <label for="recuperar-email">E-mail da conta</label>
         <input id="recuperar-email" type="email" required autocomplete="email">
-        <button class="btn btn-block" type="submit">Enviar link de recuperação</button>
+        <button class="btn btn-block" type="submit">Enviar link de recupera��o</button>
         <button class="btn-ghost" type="button" id="voltar-login">Voltar para o login</button>
       </form>
       <form id="form-nova-senha" hidden>
-        <label for="nova-senha">Nova senha (mín. 6 caracteres)</label>
+        <label for="nova-senha">Nova senha (m�n. 6 caracteres)</label>
         <input id="nova-senha" type="password" required minlength="6" autocomplete="new-password">
         <label for="confirmar-nova-senha">Confirmar nova senha</label>
         <input id="confirmar-nova-senha" type="password" required minlength="6" autocomplete="new-password">
@@ -59,21 +60,21 @@
         <input id="criar-nome" type="text" autocomplete="name" placeholder="Seu nome">
         <label for="criar-email">E-mail</label>
         <input id="criar-email" type="email" required autocomplete="email" placeholder="voce@email.com">
-        <label for="criar-senha">Senha (mín. 6 caracteres)</label>
+        <label for="criar-senha">Senha (m�n. 6 caracteres)</label>
         <input id="criar-senha" type="password" required minlength="6" autocomplete="new-password" placeholder="Crie uma senha">
         <label for="criar-senha2">Confirmar senha</label>
         <input id="criar-senha2" type="password" required minlength="6" autocomplete="new-password" placeholder="Repita a senha">
         <button class="btn btn-block" type="submit">Criar meu acesso</button>
-        <p class="muted">Cada pessoa cria o próprio acesso com e-mail e senha. Depois de entrar, você escolhe o espaço Pessoal (só os seus gastos) ou Casal (compartilhado com a outra pessoa).</p>
+        <p class="muted">Cada pessoa cria o pr�prio acesso com e-mail e senha. Depois de entrar, voc� escolhe o espa�o Pessoal (s� os seus gastos) ou Casal (compartilhado com a outra pessoa).</p>
       </form>
       <p id="login-msg" role="status"></p>
-      <p class="muted">O acesso é por e-mail e senha — cada pessoa cria o próprio.</p>
-      <p class="muted">Ao criar o acesso você concorda com os <a href="termos.html">Termos de Uso e Privacidade</a>.</p>
+      <p class="muted">O acesso � por e-mail e senha - cada pessoa cria o pr�prio.</p>
+      <p class="muted">Ao criar o acesso voc� concorda com os <a href="termos.html">Termos de Uso e Privacidade</a>.</p>
     </div>
   </section>
 </main>
-<footer>Sodotarp Finance · sincronização via Supabase</footer>
+<footer>Sodotarp Finance � sincroniza��o via Supabase</footer>
 <script src="config.js?v=73"></script>
-<script src="auth.js?v=76"></script>
+<script src="auth.js?v=77"></script>
 </body>
 </html>
