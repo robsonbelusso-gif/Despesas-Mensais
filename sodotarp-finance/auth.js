@@ -1,21 +1,21 @@
-/* Sodotarp Finance - autentica��o e espa�os (auth.js)
+/* Sodotarp Finance — autenticação e espaços (auth.js)
  *
  * Login com Supabase Auth (e-mail/senha), com cadastro feito pela
- * pr�pria pessoa na p�gina login.html ("Criar acesso"). Nenhum usu�rio
- * � criado por aqui e nenhuma senha fica no c�digo.
+ * própria pessoa na página login.html ("Criar acesso"). Nenhum usuário
+ * é criado por aqui e nenhuma senha fica no código.
  *
- * O login S� vale quando o Supabase estiver configurado E AUTH_ENABLED
+ * O login SÓ vale quando o Supabase estiver configurado E AUTH_ENABLED
  * for true em config.js. Sem isso, o app funciona exatamente como antes,
- * sem login (modo local, s� com os lan�amentos deste aparelho).
+ * sem login (modo local, só com os lançamentos deste aparelho).
  *
- * Espa�os (modelo Individual / Casal / Fam�lia do Seiva original):
- *   - Pessoal: s� a pessoa logada v�. workspace_id = uid do usu�rio.
+ * Espaços (modelo Individual / Casal / Família do Seiva original):
+ *   - Pessoal: só a pessoa logada vê. workspace_id = uid do usuário.
 
- *     O v�nculo � a tabela workspace_members: os dois entram no mesmo
- *     workspace_id - um cria o espa�o e passa o c�digo de convite, o
- *     outro entra com o c�digo na p�gina do Dashboard.
+ *     O vínculo é a tabela workspace_members: os dois entram no mesmo
+ *     workspace_id — um cria o espaço e passa o código de convite, o
+ *     outro entra com o código na página do Dashboard.
 
- * historico=true e s� aparece para os membros do espa�o Casal de
+ * historico=true e só aparece para os membros do espaço Casal de
 
  */
 
@@ -36,7 +36,7 @@ const Auth = {
     return Boolean(c.SUPABASE_URL && c.SUPABASE_ANON_KEY);
   },
 
-  // O login s� passa a valer com Supabase configurado E Auth ligado.
+  // O login só passa a valer com Supabase configurado E Auth ligado.
   isEnabled() {
     return this.isConfigured() && this._cfg().AUTH_ENABLED === true;
   },
@@ -63,13 +63,13 @@ const Auth = {
 
   async client() {
     if (this._client) return this._client;
-    // Reaproveita o cliente do Store quando ele j� existe.
+    // Reaproveita o cliente do Store quando ele já existe.
     if (typeof Store !== "undefined" && Store.client) {
       this._client = Store.client;
       return this._client;
     }
     if (!this.isConfigured()) {
-      throw new Error("Supabase n�o configurado (ver config.js).");
+      throw new Error("Supabase não configurado (ver config.js).");
     }
     await this._loadClientScript();
     const c = this._cfg();
@@ -103,16 +103,16 @@ const Auth = {
       : null;
   },
 
-  // Guarda das p�ginas do app. Retorna true quando redirecionou para o
-  // login (quem chamou deve parar por a�). Retorna false quando pode
-  // seguir (login desligado ou sess�o v�lida).
+  // Guarda das páginas do app. Retorna true quando redirecionou para o
+  // login (quem chamou deve parar por aí). Retorna false quando pode
+  // seguir (login desligado ou sessão válida).
   async requireSession() {
     if (!this.isEnabled()) return false;
     let session = null;
     try {
       session = await this.getSession();
     } catch (e) {
-      console.warn("N�o foi poss�vel verificar a sess�o:", e);
+      console.warn("Não foi possível verificar a sessão:", e);
       const page = (location.pathname.split("/").pop() || "index.html").split("?")[0];
       this._go(`login.html?next=${encodeURIComponent(page)}&erro=verificar`);
       return true;
@@ -145,7 +145,7 @@ const Auth = {
     if (error) throw error;
     this._session = data.session || null;
     this._sessionLoaded = true;
-    return data; // { user, session } - session pode ser null se a confirma��o de e-mail estiver ligada
+    return data; // { user, session } — session pode ser null se a confirmação de e-mail estiver ligada
   },
 
   // Nome da pessoa logada: o informado no cadastro, ou a parte do e-mail
@@ -159,7 +159,7 @@ const Auth = {
       if (saved) return saved;
     } catch { /* ignora */ }
     const email = user && user.email ? user.email : "";
-    const local = email.split("@")[0] || "Voc�";
+    const local = email.split("@")[0] || "Você";
     return local.charAt(0).toUpperCase() + local.slice(1);
   },
 
@@ -178,10 +178,10 @@ const Auth = {
           this._session.user.user_metadata = { ...(this._session.user.user_metadata || {}), nome: clean };
         }
       }
-    } catch (e) { console.warn("N�o foi poss�vel salvar o nome no servidor:", e); }
+    } catch (e) { console.warn("Não foi possível salvar o nome no servidor:", e); }
   },
 
-  // Nome j� salvo na linha de membro do casal (ex.: backfill ou cadastro).
+  // Nome já salvo na linha de membro do casal (ex.: backfill ou cadastro).
   async ownMemberName() {
     try {
       const session = await this.getSession();
@@ -201,12 +201,12 @@ const Auth = {
       }
       return null;
     } catch (e) {
-      console.warn("N�o foi poss�vel carregar o nome do membro:", e);
+      console.warn("Não foi possível carregar o nome do membro:", e);
       return null;
     }
   },
 
-  // Nomes dos membros de um espa�o Casal (para o cabe�alho din�mico).
+  // Nomes dos membros de um espaço Casal (para o cabeçalho dinâmico).
   async casalMemberNames(workspaceId) {
     if (!workspaceId || String(workspaceId).startsWith("local-")) return [];
     try {
@@ -219,7 +219,7 @@ const Auth = {
       const names = [...new Set((data || []).map((m) => (m.nome || "").trim()).filter(Boolean))];
       return names.sort((a, b) => a.localeCompare(b, "pt-BR"));
     } catch (e) {
-      console.warn("N�o foi poss�vel carregar os nomes do casal:", e);
+      console.warn("Não foi possível carregar os nomes do casal:", e);
       return [];
     }
   },
@@ -236,7 +236,7 @@ const Auth = {
     this._go("login.html");
   },
 
-  // Mostra o bot�o "Sair" s� quando o login est� ligado e h� sess�o.
+  // Mostra o botão "Sair" só quando o login está ligado e há sessão.
   updateLogoutButton() {
     const btn = document.getElementById("btn-sair");
     if (!btn) return;
@@ -248,10 +248,10 @@ const Auth = {
     }
   },
 
-  /* ---------- Espa�os ---------- */
+  /* ---------- Espaços ---------- */
 
   // Retorna [{tipo:'pessoal', workspaceId, nome}, {tipo:'casal', workspaceId|null, nome, codigo}]
-  // Em modo local (login desligado), os ids s�o 'local-pessoal'/'local-casal'.
+  // Em modo local (login desligado), os ids são 'local-pessoal'/'local-casal'.
   async loadSpaces() {
     if (!this.isEnabled()) {
       return [
@@ -290,7 +290,7 @@ const Auth = {
         }
       }
     } catch (e) {
-      console.warn("N�o foi poss�vel carregar os espa�os do casal:", e);
+      console.warn("Não foi possível carregar os espaços do casal:", e);
     }
     return [pessoal, casal];
   },
@@ -312,7 +312,7 @@ const Auth = {
   async createCasalWorkspace(nome) {
     const session = await this.getSession();
     const uid = session && session.user ? session.user.id : null;
-    if (!uid) throw new Error("Fa�a login para criar o espa�o Casal.");
+    if (!uid) throw new Error("Faça login para criar o espaço Casal.");
     const client = await this.client();
     const codigo = this._codigoConvite();
     const { data: ws, error } = await client
@@ -339,9 +339,9 @@ const Auth = {
   async joinCasalWorkspace(codigo) {
     const session = await this.getSession();
     const uid = session && session.user ? session.user.id : null;
-    if (!uid) throw new Error("Fa�a login para entrar no espa�o Casal.");
+    if (!uid) throw new Error("Faça login para entrar no espaço Casal.");
     const code = String(codigo || "").trim().toUpperCase();
-    if (!code) throw new Error("Informe o c�digo de convite.");
+    if (!code) throw new Error("Informe o código de convite.");
     const client = await this.client();
     const { data: rows, error } = await client.rpc("join_casal_by_code", {
       p_codigo: code,
@@ -349,11 +349,11 @@ const Auth = {
     });
     if (error) throw error;
     const ws = rows?.[0];
-    if (!ws) throw new Error("C�digo de convite n�o encontrado.");
+    if (!ws) throw new Error("Código de convite não encontrado.");
     return ws;
   },
 
-  /* ---------- P�gina de login ---------- */
+  /* ---------- Página de login ---------- */
 
   _nextPage() {
     try {
@@ -371,7 +371,7 @@ const Auth = {
     const form = document.getElementById("form-nova-senha");
     const recoveryToken = hash.get("type") === "recovery" && hash.get("access_token");
     const invalid = () => {
-      setMsg("Link de recupera��o inv�lido ou expirado. Volte ao login e solicite um novo link.", true);
+      setMsg("Link de recuperação inválido ou expirado. Volte ao login e solicite um novo link.", true);
       const back = document.createElement("a");
       back.href = "login";
       back.textContent = "Voltar ao login";
@@ -396,7 +396,7 @@ const Auth = {
         event.preventDefault();
         const password = document.getElementById("nova-senha").value;
         if (password !== document.getElementById("confirmar-nova-senha").value) {
-          setMsg("As senhas n�o coincidem.", true);
+          setMsg("As senhas não coincidem.", true);
           return;
         }
         const button = form.querySelector('[type="submit"]');
@@ -407,7 +407,7 @@ const Auth = {
           form.reset();
           this._go("index.html");
         } catch (err) {
-          setMsg(err.code === "same_password" ? "Escolha uma senha diferente da anterior." : "N�o foi poss�vel salvar a senha. Solicite um novo link e tente novamente.", true);
+          setMsg(err.code === "same_password" ? "Escolha uma senha diferente da anterior." : "Não foi possível salvar a senha. Solicite um novo link e tente novamente.", true);
           button.disabled = false;
         }
       });
@@ -427,7 +427,7 @@ const Auth = {
     };
 
     if (!this.isEnabled()) {
-      // Login ainda n�o ativado: n�o quebra nada, s� avisa e mostra o
+      // Login ainda não ativado: não quebra nada, só avisa e mostra o
       // caminho de volta ao app (que segue funcionando sem login).
       if (off) off.hidden = false;
       if (forms) forms.hidden = true;
@@ -466,17 +466,17 @@ const Auth = {
     const formRecuperar = document.getElementById("form-recuperar");
     const recoveryEmail = document.getElementById("recuperar-email");
 
-    // J� logado? Vai direto para o app.
+    // Já logado? Vai direto para o app.
     this.getSession()
       .then((session) => {
         if (session) this._go(this._nextPage());
       })
-      .catch((e) => console.warn("Sess�o indispon�vel:", e));
+      .catch((e) => console.warn("Sessão indisponível:", e));
 
     try {
       const params = new URLSearchParams(location.search);
       if (params.get("erro") === "verificar") {
-        setMsg("N�o foi poss�vel verificar sua sess�o. Entre novamente.", true);
+        setMsg("Não foi possível verificar sua sessão. Entre novamente.", true);
       }
     } catch (e) { /* ignora */ }
 
@@ -506,16 +506,16 @@ const Auth = {
       event.preventDefault();
       const button = formRecuperar.querySelector('[type="submit"]');
       button.disabled = true;
-      setMsg("Solicitando link.");
+      setMsg("Solicitando link…");
       try {
         const client = await this.client();
         const { error } = await client.auth.resetPasswordForEmail(recoveryEmail.value.trim(), {
           redirectTo: "https://finance.sodotarp.com.br/login?recuperacao=1",
         });
         if (error && ![400, 404].includes(error.status)) throw error;
-        setMsg("Se houver uma conta com esse e-mail, voc� receber� um link para redefinir a senha.");
+        setMsg("Se houver uma conta com esse e-mail, você receberá um link para redefinir a senha.");
       } catch {
-        setMsg("N�o foi poss�vel solicitar o link agora. Tente novamente em alguns minutos.", true);
+        setMsg("Não foi possível solicitar o link agora. Tente novamente em alguns minutos.", true);
       } finally {
         button.disabled = false;
       }
@@ -524,17 +524,17 @@ const Auth = {
     if (formEntrar) {
       formEntrar.addEventListener("submit", async (e) => {
         e.preventDefault();
-        setMsg("Entrando.");
+        setMsg("Entrando…");
         const email = document.getElementById("login-email").value.trim();
         const password = document.getElementById("login-senha").value;
         try {
           await this.signIn(email, password);
-          setMsg("Login feito! Abrindo o app.");
+          setMsg("Login feito! Abrindo o app…");
           this._go(this._nextPage());
         } catch (err) {
           setMsg(err.code === "email_not_confirmed" || err.message === "Email not confirmed"
-            ? "Seu e-mail ainda n�o foi confirmado. Abra o link enviado ao seu e-mail e confira tamb�m a pasta de spam."
-            : "N�o foi poss�vel entrar: " + (err.message || "verifique e-mail e senha."), true);
+            ? "Seu e-mail ainda não foi confirmado. Abra o link enviado ao seu e-mail e confira também a pasta de spam."
+            : "Não foi possível entrar: " + (err.message || "verifique e-mail e senha."), true);
         }
       });
     }
@@ -544,14 +544,14 @@ const Auth = {
       const field = document.getElementById("login-email");
       if (!field.reportValidity()) return;
       button.disabled = true;
-      setMsg("Solicitando novo link de confirma��o.");
+      setMsg("Solicitando novo link de confirmação…");
       try {
         const client = await this.client();
         const { error } = await client.auth.resend({ type: "signup", email: field.value.trim() });
         if (error) throw error;
         setMsg("Se o cadastro estiver pendente, procure o novo link na caixa de entrada ou no spam.");
       } catch {
-        setMsg("N�o foi poss�vel reenviar a confirma��o agora. Aguarde alguns minutos e tente novamente.", true);
+        setMsg("Não foi possível reenviar a confirmação agora. Aguarde alguns minutos e tente novamente.", true);
       } finally {
         button.disabled = false;
       }
@@ -560,13 +560,13 @@ const Auth = {
     if (formCriar) {
       formCriar.addEventListener("submit", async (e) => {
         e.preventDefault();
-        setMsg("Criando seu acesso.");
+        setMsg("Criando seu acesso…");
         const email = document.getElementById("criar-email").value.trim();
         const nome = document.getElementById("criar-nome")?.value.trim() || "";
         const password = document.getElementById("criar-senha").value;
         const password2 = document.getElementById("criar-senha2").value;
         if (password !== password2) {
-          setMsg("As senhas n�o coincidem.", true);
+          setMsg("As senhas não coincidem.", true);
           return;
         }
         if (password.length < 6) {
@@ -576,15 +576,15 @@ const Auth = {
         try {
           const data = await this.signUp(email, password, nome);
           if (data && data.session) {
-            setMsg("Acesso criado! Abrindo o app.");
+            setMsg("Acesso criado! Abrindo o app…");
             this._go(this._nextPage());
           } else {
             showTab("entrar");
             document.getElementById("login-email").value = email;
-            setMsg("Cadastro enviado. Procure o link de confirma��o na caixa de entrada ou no spam. Depois de confirmar, volte aqui para entrar.");
+            setMsg("Cadastro enviado. Procure o link de confirmação na caixa de entrada ou no spam. Depois de confirmar, volte aqui para entrar.");
           }
         } catch (err) {
-          setMsg("N�o foi poss�vel criar o acesso: " + (err.message || "tente outro e-mail."), true);
+          setMsg("Não foi possível criar o acesso: " + (err.message || "tente outro e-mail."), true);
         }
       });
     }
@@ -597,7 +597,7 @@ if (typeof document !== "undefined") {
       try {
         Auth.initLoginPage();
       } catch (e) {
-        console.error("Falha ao iniciar a p�gina de login:", e);
+        console.error("Falha ao iniciar a página de login:", e);
       }
     }
   });

@@ -16,9 +16,9 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 .muted { color: var(--muted); font-size: .9rem; }
 #base-note { margin: 0 0 12px; }
 
-/* Navega��o do topo: bot�es grandes, claros, com destaque forte na p�gina atual.
-   A vers�o v2 tinha links pequenos sem estado ativo - era f�cil n�o saber onde
-   se estava, e no celular a �rea de toque era pequena demais. */
+/* Navegação do topo: botões grandes, claros, com destaque forte na página atual.
+   A versão v2 tinha links pequenos sem estado ativo — era fácil não saber onde
+   se estava, e no celular a área de toque era pequena demais. */
 .topnav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #fff; border-bottom: 1px solid var(--line); padding: 10px 14px; position: sticky; top: 0; z-index: 10; }
 .space-switch { display: inline-flex; background: #eef2ee; border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 3px; }
 .space-switch button { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: .95rem; font-weight: 600; padding: 10px 16px; border-radius: 999px; cursor: pointer; min-height: 44px; }
@@ -36,10 +36,10 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 .nav-logout { border: 1.5px solid #c9d2c9; background: #fff; color: var(--ink); font: inherit; font-weight: 700; min-height: 44px; padding: 8px 14px; border-radius: 12px; cursor: pointer; }
 .nav-logout:hover { border-color: var(--danger); color: var(--danger); }
 @media (max-width: 899px) {
-  /* Telas compactas (celular em p� e deitado): o menu vira coluna -
-     troca de espa�o em cima, abas embaixo ocupando a largura toda
+  /* Telas compactas (celular em pé e deitado): o menu vira coluna —
+     troca de espaço em cima, abas embaixo ocupando a largura toda
      (antes, no deitado, as abas ficavam espremidas e enroladas num
-     bloco no meio da tela e ningu�m achava). */
+     bloco no meio da tela e ninguém achava). */
   .topnav { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; }
   .space-switch { width: 100%; }
   .space-switch button { flex: 1; }
@@ -52,11 +52,11 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
   .topnav-status { display: contents; }
 }
 
-/* Menu lateral esquerdo em telas largas e altas: os bot�es ficam numa coluna
-   fixa � esquerda e o conte�do ocupa o resto da tela. Em telas estreitas
-   (celular em p� ou deitado) continua o menu do topo com rolagem horizontal
-   + barra inferior; no celular deitado a altura � curta demais para a
-   coluna lateral, por isso ela s� aparece com altura m�nima. */
+/* Menu lateral esquerdo em telas largas e altas: os botões ficam numa coluna
+   fixa à esquerda e o conteúdo ocupa o resto da tela. Em telas estreitas
+   (celular em pé ou deitado) continua o menu do topo com rolagem horizontal
+   + barra inferior; no celular deitado a altura é curta demais para a
+   coluna lateral, por isso ela só aparece com altura mínima. */
 @media (min-width: 900px) and (min-height: 600px) {
   body { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "header header" "nav main" "footer footer"; }
   header { grid-area: header; }
@@ -71,15 +71,15 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
   .nav-logout { width: 100%; }
 }
 
-/* Banner do Telegram na p�gina de lan�ar + aviso de novidade (2 dias). */
+/* Banner do Telegram na página de lançar + aviso de novidade (2 dias). */
 .tg-banner { background: #e8f3ec; border: 1.5px solid var(--green); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: .95rem; line-height: 1.5; }
 .tg-banner .btn { margin-left: 8px; }
 .novidade-banner { background: #e8f3ec; border: 1.5px solid var(--green); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; font-size: .95rem; line-height: 1.5; display: flex; gap: 10px; align-items: flex-start; }
 .novidade-banner .novidade-texto { flex: 1; }
 .novidade-banner .btn { flex-shrink: 0; }
 .novidade-fechar { border: 0; background: transparent; font-size: 1.2rem; line-height: 1; color: var(--muted); padding: 4px 6px; cursor: pointer; flex-shrink: 0; }
-   (os valores ficavam "-"). Agora qualquer falha de inicializa��o aparece
-   aqui, em vez de uma p�gina em branco. */
+   (os valores ficavam "—"). Agora qualquer falha de inicialização aparece
+   aqui, em vez de uma página em branco. */
 .error-banner { display: block; background: #fdecea; color: #7a1f18; border: 1.5px solid #f5c6c2; border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; font-weight: 600; }
 .error-banner[hidden] { display: none; }
 
@@ -90,8 +90,8 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 .kpi .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
 .kpi .sub { font-size: .85rem; color: var(--muted); margin-top: 2px; }
 /* Celular: 2 colunas de indicadores (em 1 coluna virava uma pilha longa),
-   valores do gr�fico de barras escondidos (com 24+ dias eles se sobrep�em)
-   e o bal�ozinho "i" de hover desligado - no toque, o "i" abre o texto. */
+   valores do gráfico de barras escondidos (com 24+ dias eles se sobrepõem)
+   e o balãozinho "i" de hover desligado — no toque, o "i" abre o texto. */
 @media (max-width: 720px) {
   .kpis { grid-template-columns: 1fr 1fr; }
   .kpi .value { font-size: 1.2rem; }
@@ -104,7 +104,7 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
 
-/* Gr�ficos de barras (renderizados por app.js: .hbar-row e .vbar) */
+/* Gráficos de barras (renderizados por app.js: .hbar-row e .vbar) */
 .hbar-row { display: grid; grid-template-columns: 170px 1fr 150px; gap: 8px; align-items: center; margin: 6px 0; font-size: .9rem; }
 .hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hbar-track { background: #eef2ee; border-radius: 6px; height: 14px; overflow: hidden; }
@@ -123,7 +123,7 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 .dot-r, .dot-y { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .dot-r { background: var(--robson); } .dot-y { background: var(--yanca); }
 
-/* Formul�rios */
+/* Formulários */
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 @media (max-width: 720px) { .row { grid-template-columns: 1fr; } }
 label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
@@ -187,8 +187,8 @@ button { cursor: pointer; }
 .filters select, .filters input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; min-height: 44px; }
 .filters input { flex: 1; min-width: 160px; }
 .table-wrap { overflow-x: auto; }
-/* No celular a tabela vira cart�es: um cart�o por lan�amento, sem rolar
-   para o lado. Cada campo mostra seu r�tulo (data-label no HTML). */
+/* No celular a tabela vira cartões: um cartão por lançamento, sem rolar
+   para o lado. Cada campo mostra seu rótulo (data-label no HTML). */
 @media (max-width: 720px) {
   .table-wrap { overflow-x: visible; }
   .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
@@ -213,7 +213,7 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 
 /* Metas mensais: gasto vs. teto, com alerta quando estoura.
    Estrutura real (app.js renderMetas): .meta-row > .meta-cat, .meta-vals,
-   .meta-track > .meta-fill (.over/.warn no pr�prio fill), .meta-edit > input. */
+   .meta-track > .meta-fill (.over/.warn no próprio fill), .meta-edit > input. */
 .meta-row { display: grid; grid-template-columns: 150px 1fr; gap: 4px 10px; align-items: center; margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .meta-row:last-child { border-bottom: 0; }
 .meta-row .meta-cat { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -225,18 +225,18 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 .meta-edit { grid-column: 1 / -1; font-size: .85rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .meta-edit input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; width: 140px; }
 
-/* Despesas fixas: linha com descri��o, valor, selo (paga/pendente) e a��es.
+/* Despesas fixas: linha com descrição, valor, selo (paga/pendente) e ações.
    Estrutura real (app.js renderFixas): .fixa-row > .fixa-desc, .fixa-valor,
    .badge (.badge-paga/.badge-pendente), [data-lancar-fixa], [data-del-fixa]. */
 .fixa-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .fixa-row:last-child { border-bottom: 0; }
 .fixa-row .fixa-desc { font-weight: 600; flex: 1; min-width: 140px; }
 .fixa-row .fixa-valor { font-weight: 700; font-variant-numeric: tabular-nums; }
-/* Cart�es cadastrados (aba Cart�es): mesmo padr�o das despesas fixas. */
+/* Cartões cadastrados (aba Cartões): mesmo padrão das despesas fixas. */
 .cartao-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .cartao-row:last-child { border-bottom: 0; }
 .cartao-row .cartao-desc { font-weight: 600; flex: 1; min-width: 140px; }
-/* Contas (aba Contas): mesmo padr�o das despesas fixas.
+/* Contas (aba Contas): mesmo padrão das despesas fixas.
    Estrutura real (app.js renderContas): .conta-row > .conta-desc,
    .conta-valor, .badge (.badge-paga/.badge-pendente), [data-dar-baixa],
    [data-desfazer-baixa], [data-edit-conta], [data-del-conta]. */
@@ -244,34 +244,34 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 .conta-row:last-child { border-bottom: 0; }
 .conta-row .conta-desc { font-weight: 600; flex: 1; min-width: 140px; }
 .conta-row .conta-valor { font-weight: 700; font-variant-numeric: tabular-nums; }
-/* Selo vermelho com o n�mero de pagamentos aguardando confirma��o, no bot�o Admin. */
+/* Selo vermelho com o número de pagamentos aguardando confirmação, no botão Admin. */
 .admin-badge { background: var(--danger); color: #fff; border-radius: 999px; padding: 1px 7px; font-size: .75rem; font-weight: 800; margin-left: 6px; }
 .badge-paga { background: var(--accent); color: var(--green-dark); }
 .badge-pendente { background: #fdf3e3; color: #8a5a00; }
 .btn-mini { padding: 8px 12px; min-height: 40px; }
 
-/* Login: cart�o centrado, abas Entrar / Criar acesso. */
+/* Login: cartão centrado, abas Entrar / Criar acesso. */
 .auth-card { max-width: 480px; margin: 24px auto; }
 .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
 .tab { flex: 1; border: 1.5px solid var(--line); background: #fff; font: inherit; font-weight: 700; min-height: 48px; padding: 10px; border-radius: 10px; cursor: pointer; }
 .tab.active { background: var(--green); border-color: var(--green); color: #fff; }
 .btn-block { width: 100%; }
 
-/* Cart�o do espa�o Casal no Dashboard. */
+/* Cartão do espaço Casal no Dashboard. */
 #casal-setup .row { margin-bottom: 4px; }
 #casal-setup .btn { margin-right: 8px; }
 #casal-setup-codigo { font-weight: 700; color: var(--green-dark); }
 
 @media (max-width: 899px) and (orientation: landscape) {
-  /* No celular deitado a altura � curta: o menu do topo rola junto com a
-     p�gina (n�o fica grudado no topo comendo metade da tela). A navega��o
-     r�pida continua na barra inferior, que fica fixa. */
+  /* No celular deitado a altura é curta: o menu do topo rola junto com a
+     página (não fica grudado no topo comendo metade da tela). A navegação
+     rápida continua na barra inferior, que fica fixa. */
   .topnav { position: static; }
 }
 
-/* Barra inferior no celular (em p� ou deitado): as 5 a��es principais
-   sempre ao alcance do polegar. S� aparece em telas compactas; no
-   computador fica s� o menu. */
+/* Barra inferior no celular (em pé ou deitado): as 5 ações principais
+   sempre ao alcance do polegar. Só aparece em telas compactas; no
+   computador fica só o menu. */
 .bottomnav { display: none; }
 @media (max-width: 899px) {
   body { padding-bottom: 76px; }
