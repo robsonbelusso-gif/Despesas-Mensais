@@ -156,9 +156,12 @@ button { cursor: pointer; }
 .admin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .badge-pendente { background: #fff3cd; color: #7a5b00; border: 1px solid #f0c040; }
 .btn-danger { background: #c0392b; border-color: #c0392b; color: #fff; }
-#tour-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; z-index: 100; padding: 16px; }
-.tour-card { position: relative; z-index: 102; max-height: calc(100dvh - 32px); overflow-y: auto; background: #fff; border-radius: 16px; padding: 20px 22px; max-width: 480px; width: 100%; box-shadow: 0 8px 32px rgba(0,0,0,.3); }
+body:has(#tour-overlay)::after { content: ''; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 100; }
+#tour-overlay { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; z-index: 102; padding: 16px; }
+.tour-card { max-height: calc(100dvh - 32px); overflow-y: auto; background: #fff; border-radius: 16px; padding: 20px 22px; max-width: 480px; width: 100%; box-shadow: 0 8px 32px rgba(0,0,0,.3); }
 .tour-card h2 { margin: 0 0 8px; }
+.login-secondary-link { border: 0; background: transparent; color: var(--green-dark); font: inherit; font-size: .85rem; text-decoration: underline; cursor: pointer; padding: 8px 10px; }
+.login-secondary-link:disabled { opacity: .6; cursor: wait; }
 .tour-highlight { outline: 3px solid var(--green); outline-offset: 4px; border-radius: 12px; position: relative; z-index: 101; }
 @media (min-width: 720px) { #tour-overlay { justify-content: flex-end; } }
 .info-btn:hover .info-tip, .info-btn:focus-visible .info-tip { display: block; }
