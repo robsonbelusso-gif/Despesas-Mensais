@@ -60,15 +60,15 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
 @media (min-width: 900px) and (min-height: 600px) {
   body { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "header header" "nav main" "footer footer"; }
   header { grid-area: header; }
-  nav.topnav { grid-area: nav; position: sticky; top: 0; align-self: start; flex-direction: column; align-items: stretch; border-bottom: 0; border-right: 1px solid var(--line); max-height: 100dvh; overflow-y: auto; overscroll-behavior-y: contain; padding: 14px 12px; }
+  nav.topnav { grid-area: nav; position: sticky; top: 0; align-self: start; flex-direction: column; flex-wrap: nowrap; align-items: stretch; min-width: 0; border-bottom: 0; border-right: 1px solid var(--line); max-height: 100dvh; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px; }
   main { grid-area: main; }
   footer { grid-area: footer; }
-  .space-switch { flex-direction: column; border-radius: 12px; }
+  .space-switch { flex: none; flex-direction: column; border-radius: 12px; }
   .space-switch button { text-align: left; }
-  .page-nav { flex-direction: column; flex: none; }
+  .page-nav { flex-direction: column; flex-wrap: nowrap; flex: none; min-width: 0; }
   .nav-btn { width: 100%; justify-content: flex-start; }
-  .sync-badge { text-align: center; }
-  .nav-logout { width: 100%; }
+  .sync-badge { flex: none; text-align: center; white-space: normal; }
+  .nav-logout { flex: none; width: 100%; }
 }
 
 /* Banner do Telegram na página de lançar + aviso de novidade (2 dias). */
