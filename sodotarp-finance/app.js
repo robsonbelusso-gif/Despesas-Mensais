@@ -1017,7 +1017,7 @@ function addMonths(ym, n) {
 // Parcelado com 1 parcela se comporta como Única: a recorrência vem da
 // classe (Fixa repete todo mês; Extra/Variável é avulsa, só no início).
 function categoriaEfetiva(conta) {
-  return (conta && conta.categoria === "Parcelado" && Number(conta.parcelas) > 1) ? "Parcelado" : "Única";
+  return (conta && conta.categoria === "Parcelado" && (conta.classe !== "Fixa" || Number(conta.parcelas) > 1)) ? "Parcelado" : "Única";
 }
 // "Parcelas" = quantas FALTAM (o número da planilha: ele reduz o número
 // conforme paga). É o restante a partir do mês atual: no mês M, faltam
@@ -1056,8 +1056,6 @@ function contaNoMes(conta, mes, pagamentos, mesAtual) {
 }
 function contaQuitada(conta, mesAtual, pagamentos) {
   if (conta.ativa === false) return true;
-  // Categoria crua aqui: com 0 restantes, categoriaEfetiva a trataria
-  // como Única (parcelas <= 1) e a conta nunca iria para Quitadas.
   if (conta.categoria !== "Parcelado") return false;
   return Number(conta.parcelas) <= 0; // não falta nenhuma parcela: quitada
 }
@@ -1257,8 +1255,8 @@ function renderContas() {
   const visiveis = contas
     .map((c) => ({ conta: c, st: contaNoMes(c, contasMes, contasPag, mesAtual) }))
     .filter((x) => x.st.visivel);
-  renderLista("contas-fixas-list", visiveis.filter((x) => categoriaEfetiva(x.conta) === "Única"), "Nenhuma conta fixa neste mês e espaço.");
-  renderLista("contas-parceladas-list", visiveis.filter((x) => categoriaEfetiva(x.conta) === "Parcelado"), "Nenhuma conta parcelada neste mês e espaço.");
+  renderLista("contas-fixas-list", visiveis.filter((x) => x.conta.classe === "Fixa" && categoriaEfetiva(x.conta) === "Única"), "Nenhuma conta fixa neste mês e espaço.");
+  renderLista("contas-parceladas-list", visiveis.filter((x) => x.conta.classe !== "Fixa" || categoriaEfetiva(x.conta) === "Parcelado"), "Nenhuma conta parcelada ou avulsa neste mês e espaço.");
   const quitadas = contas.filter((c) => contaQuitada(c, mesAtual, contasPag));
   const qCard = el("contas-quitadas-card");
   if (qCard) qCard.hidden = !quitadas.length;
@@ -1422,6 +1420,10 @@ function initContas() {
   el("f-conta-categoria")?.addEventListener("change", onCat);
   el("f-conta-total")?.addEventListener("input", onCat);
   el("f-conta-parcelas")?.addEventListener("input", onCat);
+  el("btn-cadastrar-conta")?.addEventListener("click", () => {
+    el("cadastro-conta")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    el("conta-form")?.querySelector("input")?.focus({ preventScroll: true });
+  });
   atualizarFormConta();
   el("btn-mes-ant")?.addEventListener("click", () => { contasMes = addMonths(contasMes, -1); render(); });
   el("btn-mes-prox")?.addEventListener("click", () => { contasMes = addMonths(contasMes, 1); render(); });
@@ -1547,7 +1549,7 @@ function aplicarBaixaLocal(conta, mes, desfazer) {
       if (conta.classe !== "Fixa") { conta.ativa = false; mudou = true; }
     } else {
       // Última parcela de uma parcelada (começou em mês anterior).
-      conta.parcelas = 0;
+
       conta.ativa = false;
       mudou = true;
     }
@@ -1896,7 +1898,7 @@ function cfgAssinatura() {
   return {
     owners: cfg.OWNER_USER_IDS || [],
     preco: Number(cfg.PRECO_MENSAL || 19.99),
-    precoCasal: Number(cfg.PRECO_CASAL || 29.90),
+    precoCasal: Number(cfg.PRECO_CASAL || 29.99),
     trialDias: Number(cfg.TRIAL_DIAS || 30),
     pixChave: cfg.PIX_CHAVE || "",
     pixNome: cfg.PIX_NOME || "",
@@ -1990,7 +1992,17 @@ async function mostrarAvisoPagamentos() {
   }
   const owners = cfgAssinatura().owners || [];
   const n = rows.filter((r) => r.pagamento_pendente).length;
-  const novos = rows.filter((r) => !owners.includes(r.user_id) && r.created_at && Date.now() - new Date(r.created_at).getTime() < 7 * 24 * 60 * 60 * 1000).length;
+  const seenKey = "sodotarp-admin-cadastros:" + Auth.getUserId();
+  let seen = {};
+  try { seen = JSON.parse(localStorage.getItem(seenKey)) || {}; } catch { /* storage unavailable */ }
+  const recentes = rows.filter((r) => !owners.includes(r.user_id) && r.created_at && Date.now() - new Date(r.created_at).getTime() < 7 * 24 * 60 * 60 * 1000);
+  const abriuAdmin = document.body.dataset.page === "admin";
+  if (abriuAdmin) {
+    try {
+      localStorage.setItem(seenKey, JSON.stringify(Object.fromEntries(recentes.map((r) => [r.user_id, r.created_at]))));
+    } catch { /* storage unavailable */ }
+  }
+  const novos = abriuAdmin ? 0 : recentes.filter((r) => seen[r.user_id] !== r.created_at).length;
   const total = n + novos;
   if (!total) return;
   const adminBtn = document.querySelector('[data-nav="admin"]');
@@ -2072,29 +2084,44 @@ async function checkAssinatura() {
   }
 }
 /* ---------- Tour inicial ---------- */
-const LS_TOUR = "seiva-casal-tour-v3";
+// Ao adicionar ou alterar um fluxo do app, atualize seus passos, destinos e o alvo do Tour.
+const LS_TOUR = "sodotarp-finance-tour-v4";
+const tourStorageKey = () => LS_TOUR + ":" + (Auth.getUserId() || "local");
 const TOUR_STEPS = [
-  { titulo: "Bem-vindo ao Sodotarp Finance! 💰", texto: "Aqui você controla as despesas da casa, sozinho ou em casal. Este tour rápido mostra onde fica cada coisa. Leva menos de 1 minuto.", seletor: null },
-  { titulo: "Espaços: Pessoal e Casal", texto: "No Pessoal, só os seus gastos, só você vê. No Casal, os gastos dos dois juntos, no mesmo lugar. Troque aqui em cima quando quiser.", seletor: ".space-switch" },
-  { titulo: "Lançar gasto", texto: "É por aqui que você registra um gasto: valor, local, forma de pagamento, cartão e categoria. A data já vem preenchida com hoje e o app lembra suas últimas escolhas.", seletor: '[data-nav="lancar"]' },
-  { titulo: "Lançar pelo Bot 🤖", texto: "Novidade: dá para lançar gasto pelo Telegram também! Gere o código em Ajuda → Telegram, abra o bot e envie a foto da notinha ou digite como você fala (ex.: 45,90 Bono Mercado ou gastei 30 reais no futebol). Ele lê, você escolhe a categoria, o pagamento (só se ele não ler da nota) e o cartão (se foi no cartão), depois o espaço (Pessoal ou Casal) e o gasto aparece lá. Depois de lançar, o bot pergunta se você quer levar o gasto para Contas — aí ele já cadastra a conta (fixa ou parcelada) para você.", seletor: '[data-nav="telegram"]' },
-  { titulo: "Cadastre seus cartões 💳", texto: "Em Cartões você cadastra os cartões e contas que usa — só o nome do cartão, o banco e de quem é (sem número e sem senha). O app e o bot passam a oferecer os seus cartões na hora de lançar.", seletor: '[data-nav="cartoes"]' },
-  { titulo: "Contas: fixas e parceladas 🧾", texto: "Em Contas você cadastra as contas do mês: fixas (aluguel, internet, energia — mesmo valor todo mês) e parceladas (geladeira, financiamento — valor total dividido em parcelas). Dá para editar cada linha, ver o que falta pagar e dar baixa quando pagar. No Pessoal, o resumo ainda mostra seu salário e quanto sobra no mês; no Casal, só as contas e a parte de cada um.", seletor: '[data-nav="contas"]' },
-  { titulo: "Baixa automática ✅", texto: "Quando você lança um gasto com o mesmo valor e descrição de uma conta cadastrada, o app marca a conta como paga sozinho — e nas parceladas diminui uma parcela. Se não casar com nenhuma conta, nada muda: a baixa continua manual, em Contas. Gasto variável do dia a dia (mercado, lazer...) nunca vira baixa sozinho.", seletor: '[data-nav="contas"]' },
-  { titulo: "Filtro de período e Fixos x Variáveis", texto: "Escolha ver o mês atual, o anterior, o ano ou um período personalizado. Logo abaixo, o cartão Fixos x Variáveis mostra quanto é gasto fixo (aluguel, internet...) e quanto é variável (mercado, lazer...).", seletor: "#periodo-card" },
-  { titulo: "Metas, Cartões, Despesas fixas e Relatório", texto: "Em Metas você define um teto por categoria. Em Cartões cadastra os cartões e contas que usa. Em Despesas fixas cadastra aluguel, internet, banho dos cachorros... e em Contas acompanha as fixas e parceladas, com baixa e rateio entre o casal. Em Relatório vê o resumo do mês, por pessoa e por categoria.", seletor: '[data-nav="metas"]' },
-  { titulo: "Teste grátis e assinatura", texto: "Você tem 30 dias grátis para testar tudo. Depois, a assinatura é de R$ 19,99/mês (Individual) ou R$ 29,90/mês (Casal, vale para os dois), no Pix. Sem cartão cadastrado e sem cobrança automática. Para rever este tour, vá em Ajuda. Bom uso! 🎉", seletor: null },
+  {"pagina":"","titulo":"Bem-vindo ao Sodotarp Finance","texto":"Aprenda a navegar e registrar seus primeiros dados.","seletor":".space-switch"},
+  {"pagina":"index.html","titulo":"Pessoal e Casal","texto":"Alterne entre seu espaço pessoal e o espaço compartilhado. Ao selecionar Casal, o painel oferece criar o espaço ou entrar com um código de convite.","seletor":".space-switch"},
+  {"pagina":"index.html","titulo":"Dashboard e períodos","texto":"Use os filtros para acompanhar a evolução, os totais e os gastos por período.","seletor":"#periodo-card"},
+  {"pagina":"lancar.html","titulo":"Lançar gasto","texto":"Preencha data, valor, descrição, categoria e pagamento, e salve no espaço selecionado.","seletor":"#gasto-form"},
+  {"pagina":"lancamentos.html","titulo":"Consultar lançamentos","texto":"Use os filtros para localizar gastos e as ações de cada lançamento para corrigir registros.","seletor":"main .card"},
+  {"pagina":"relatorio.html","titulo":"Relatório","texto":"Consulte o resumo dos gastos por período e categoria e, no Casal, a divisão entre as pessoas.","seletor":"main .card"},
+  {"pagina":"metas.html","titulo":"Metas","texto":"Defina limites mensais por categoria e acompanhe quanto já foi gasto.","seletor":"#metas-list"},
+  {"pagina":"despesas-fixas.html","titulo":"Despesas fixas","texto":"Cadastre despesas recorrentes nesta tela e acompanhe os vencimentos.","seletor":"#fixa-form"},
+  {"pagina":"contas.html","titulo":"Contas","texto":"Veja os valores do mês, o que foi pago e as parcelas restantes. Use Dar baixa quando pagar uma conta.","seletor":"#ct-resumo"},
+  {"pagina":"contas.html","titulo":"Cadastrar conta","texto":"Use Cadastrar conta para descer até o formulário. Uma compra de 1x pode ser cadastrada como parcelada sem virar recorrente.","seletor":"#btn-cadastrar-conta"},
+  {"pagina":"contas.html","titulo":"Preencher a conta","texto":"Informe descrição, classe, categoria, valor e vencimento. No Casal, informe também o rateio.","seletor":"#conta-form"},
+  {"pagina":"cartoes.html","titulo":"Cartões","texto":"Cadastre nome, banco e titular. O app não pede o número nem a senha do cartão.","seletor":"#cartao-form"},
+  {"pagina":"ajuda.html","titulo":"Bot do Telegram","texto":"Gere um código para vincular o bot e registrar despesas pela conversa no espaço escolhido.","seletor":"#btn-gerar-codigo-tg"},
+  {"pagina":"ajuda.html","titulo":"Ajuda e assinatura","texto":"Consulte as orientações do app e volte aqui para repetir o Tour. Os valores vigentes aparecem na tela de assinatura.","seletor":"#btn-ver-tour"},
 ];
 let tourIdx = 0;
 function tourFechar(marcarVisto) {
   document.getElementById("tour-overlay")?.remove();
   document.querySelectorAll(".tour-highlight").forEach((e) => e.classList.remove("tour-highlight"));
-  if (marcarVisto) { try { localStorage.setItem(LS_TOUR, "visto"); } catch { /* segue */ } }
+  if (marcarVisto) { try { localStorage.setItem(tourStorageKey(), "visto"); } catch { /* segue */ } }
 }
 function tourMostrar(i) {
   tourIdx = Math.max(0, Math.min(TOUR_STEPS.length - 1, i));
   const step = TOUR_STEPS[tourIdx];
   tourFechar(false);
+  if (step.pagina) {
+    const destino = new URL(step.pagina, location.href);
+    const rota = (path) => path.replace(/\.html$/, "").replace(/\/index$/, "/");
+    if (rota(location.pathname) !== rota(destino.pathname)) {
+      destino.searchParams.set("tour", String(tourIdx));
+      location.assign(destino);
+      return;
+    }
+  }
   const overlay = document.createElement("div");
   overlay.id = "tour-overlay";
   overlay.innerHTML = `
@@ -2140,11 +2167,19 @@ function initTour() {
       if (msg) msg.textContent = "Não foi possível gerar o código. Tente de novo.";
     }
   });
+  const url = new URL(location.href);
+  if (url.searchParams.has("tour")) {
+    const passo = Number(url.searchParams.get("tour"));
+    url.searchParams.delete("tour");
+    history.replaceState(null, "", url);
+    if (Number.isInteger(passo) && TOUR_STEPS[passo]) requestAnimationFrame(() => tourMostrar(passo));
+    return;
+  }
   // Primeira vez no Dashboard: mostra o tour sozinho.
   const page = document.body.dataset.page || "dashboard";
   if (page !== "dashboard") return;
   let visto = null;
-  try { visto = localStorage.getItem(LS_TOUR); } catch { /* segue */ }
+  try { visto = localStorage.getItem(tourStorageKey()); } catch { /* segue */ }
   if (!visto) setTimeout(tourIniciar, 600);
 }
 
