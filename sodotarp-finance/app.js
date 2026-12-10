@@ -2016,11 +2016,11 @@ async function mostrarAvisoPagamentos() {
   if (!main || document.getElementById("pagamento-banner")) return;
   const partes = [];
   if (novos) partes.push(`<b>🆕 ${novos} cadastro(s) novo(s)</b>`);
-  if (n) partes.push(`<b>💰 ${n} pagamento(s) aguardando confirmação</b>`);
+  if (n) partes.push(`<b>💰 ${n} pagamento(s) informado(s) — conferir Pix</b>`);
   const div = document.createElement("div");
   div.id = "pagamento-banner";
-  div.className = "trial-banner trial-banner-urgente";
-  div.innerHTML = `${partes.join(" · ")} — veja no Admin. <a class="btn btn-small" href="admin.html">Abrir Admin</a>`;
+  div.className = "trial-banner trial-banner-urgente admin-notice";
+  div.innerHTML = `<span class="admin-notice-text">${partes.join(" · ")} — veja no Admin.</span><a class="btn btn-small" href="admin.html">Abrir Admin</a>`;
   main.prepend(div);
 }
 function mostrarPaywall() {
@@ -2223,7 +2223,7 @@ function renderAdmin() {
       const owners = cfgAssinatura().owners || [];
       const eNovo = (r) => !owners.includes(r.user_id) && r.created_at && Date.now() - new Date(r.created_at).getTime() < 7 * 24 * 60 * 60 * 1000;
       const novos = rows.filter(eNovo).length;
-      setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado · ${pendentes} pagamento(s) aguardando confirmação${novos ? ` · ${novos} novo(s)` : ""}`);
+      setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado.\n${novos ? `${novos} cadastro(s) nos últimos 7 dias. Não precisam de aprovação para acessar.\n` : ""}${pendentes ? `${pendentes} pagamento(s) informado(s) pelos usuários aguardando conferência do Pix.` : "Nenhum pagamento informado aguardando conferência do Pix."}`);
       host.innerHTML = rows.map((r) => {
         const pendente = r.pagamento_pendente ? ` <span class="badge badge-pendente">pagamento a confirmar${r.plano_solicitado ? ` (${r.plano_solicitado})` : ""}</span>` : "";
         const dono = owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
