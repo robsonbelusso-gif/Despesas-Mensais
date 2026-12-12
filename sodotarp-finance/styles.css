@@ -217,10 +217,10 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 /* Metas mensais: gasto vs. teto, com alerta quando estoura.
    Estrutura real (app.js renderMetas): .meta-row > .meta-cat, .meta-vals,
    .meta-track > .meta-fill (.over/.warn no próprio fill), .meta-edit > input. */
-.meta-row { display: grid; grid-template-columns: 150px 1fr; gap: 4px 10px; align-items: center; margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.meta-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 12px; align-items: center; margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .meta-row:last-child { border-bottom: 0; }
-.meta-row .meta-cat { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta-row .meta-vals { font-size: .9rem; text-align: right; font-variant-numeric: tabular-nums; }
+.meta-row .meta-cat { font-weight: 600; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.meta-row .meta-vals { min-width:0;max-width:100%;overflow-wrap:anywhere;font-size:.9rem;text-align:right;font-variant-numeric:tabular-nums; }
 .meta-track { grid-column: 1 / -1; height: 14px; background: #eef2ee; border-radius: 999px; overflow: hidden; }
 .meta-track .meta-fill { height: 100%; background: var(--green); border-radius: 999px; }
 .meta-track .meta-fill.over { background: var(--danger); }
@@ -515,3 +515,9 @@ body[data-page="relatorio"] #f-mes-rel { min-height:44px;padding:8px 10px;font-s
 #couple-budget summary { cursor:pointer;padding:12px 0;font-weight:600; }
 #couple-budget .couple-budget-breakdown p { overflow-wrap:anywhere; }
 @media(max-width:600px){#couple-budget .kpis{grid-template-columns:minmax(0,1fr)}#couple-budget .actions{align-items:end}#couple-budget input[type=month]{max-width:100%;min-height:44px}}
+
+@media(max-width:600px) {
+ .meta-row { grid-template-columns:minmax(0,1fr); }
+ .meta-row .meta-vals { text-align:left;overflow-wrap:anywhere; }
+}
+#page-loading { padding:10px 12px;border-left:3px solid var(--green);background:var(--surface-muted);border-radius:8px; }
