@@ -1422,9 +1422,9 @@ function limparFormConta() {
   el("f-conta-inicio").value = contasMes;
   el("f-conta-split").value = "50";
   const btn = el("conta-submit-btn");
-  if (btn) btn.textContent = "Adicionar conta";
+  if (btn) btn.textContent = "Adicionar despesa mensal";
   const cancel = el("conta-cancel-edit");
-  if (cancel) cancel.hidden = true;
+  if (cancel) { cancel.hidden = false; cancel.textContent = "Cancelar"; }
   atualizarFormConta();
 }
 
@@ -1502,7 +1502,7 @@ function initContas() {
   });
   atualizarFormConta();
 
-  el("conta-cancel-edit")?.addEventListener("click", () => { limparFormConta(); setText("conta-msg", "Edição cancelada."); });
+  el("conta-cancel-edit")?.addEventListener("click", () => { limparFormConta(); mensalEditingWorkspace=null; setText("conta-msg", "Formulário limpo. Nenhuma alteração foi salva."); });
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     const descricao = el("f-conta-desc").value.trim();
@@ -2562,7 +2562,25 @@ function renderMonthlyAccounts(){
   desc.textContent=c.descricao+" · "+c.classe+" · "+c.categoria+" · dia "+c.dia+" · "+brl(c.valor_parcela)+(c.ativa===false?" · Inativa/quitada":"")+(legacy?.tipo==="recorrente"?" · Recorrência anterior preservada":"")+(legacy?.unificacao_revisar?" · Revisar: cadastro anterior "+brl(legacy.valor)+" / dia "+legacy.dia:"");
   const edit=document.createElement("button");edit.type="button";edit.className="btn-ghost btn-mini";edit.textContent="Editar";
   edit.addEventListener("click",()=>{mensalEditingWorkspace=Store.space.workspaceId;preencherFormConta(c.id);});
-  row.append(desc,edit);host.append(row);
+  const remove=document.createElement("button");remove.type="button";remove.className="btn-link";remove.textContent="Excluir";
+  remove.addEventListener("click",async()=>{
+   if(!appPronto || remove.disabled)return;
+   if(!confirm('Excluir a despesa mensal "'+c.descricao+'"? O cadastro e suas baixas serão removidos. Os gastos já lançados ou importados serão preservados.'))return;
+   const workspace=Store.space.workspaceId;
+   remove.disabled=true;edit.disabled=true;
+   const buttons=[...document.querySelectorAll("[data-espaco]")],previous=buttons.map(b=>b.disabled);
+   buttons.forEach(b=>b.disabled=true);
+   const ready=appPronto;appPronto=false;
+   try{
+    await persistContaRemove(c.id);
+    if(el("f-conta-edit-id").value===c.id){limparFormConta();mensalEditingWorkspace=null;}
+    if(Store.space.workspaceId===workspace){Store.fixas=await Store._loadFixasFor(Store.space);fixas=Store.fixas;}
+    setText("conta-msg","Despesa mensal excluída. Os gastos registrados foram preservados.");render();
+   }catch(err){setText("conta-msg","Não foi possível confirmar a exclusão: "+(err.message||"Confira a conexão."));remove.disabled=false;edit.disabled=false;}
+   finally{appPronto=ready;buttons.forEach((b,i)=>b.disabled=previous[i]);}
+  });
+  const actions=document.createElement("div");actions.className="actions";actions.style.margin="0";actions.append(edit,remove);
+  row.append(desc,actions);host.append(row);
  }
  const requested=new URLSearchParams(location.search).get("editConta");
  if(requested && !form.dataset.requested && contas.some(c=>c.id===requested)){
