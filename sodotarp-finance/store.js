@@ -613,6 +613,8 @@ const Store = {
         nome: r.nome,
         banco: r.banco,
         pessoa: r.pessoa,
+        fechamento_dia: r.fechamento_dia || null,
+        vencimento_dia: r.vencimento_dia || null,
         workspace_id: r.workspace_id,
       }));
       if (remote.length === 0 && local.length > 0) {
@@ -634,6 +636,8 @@ const Store = {
             nome: c.nome,
             banco: c.banco,
             pessoa: c.pessoa,
+            fechamento_dia: c.fechamento_dia || null,
+            vencimento_dia: c.vencimento_dia || null,
           }));
           const { error: upErr } = await client.from(SUPABASE_CARTOES).insert(rows);
           if (upErr) throw upErr;
@@ -1117,6 +1121,8 @@ const Store = {
       nome: String(cartao.nome || "").trim(),
       banco: String(cartao.banco || "").trim(),
       pessoa: String(cartao.pessoa || "").trim(),
+      fechamento_dia: Number(cartao.fechamento_dia) || null,
+      vencimento_dia: Number(cartao.vencimento_dia) || null,
     };
     const next = [...this.cartoes, item];
     this.cartoes = next;
@@ -1132,6 +1138,8 @@ const Store = {
           nome: item.nome,
           banco: item.banco,
           pessoa: item.pessoa,
+          fechamento_dia: item.fechamento_dia,
+          vencimento_dia: item.vencimento_dia,
         });
         if (error) throw error;
         this._setStatus("sync");

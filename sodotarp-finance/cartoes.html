@@ -9,7 +9,7 @@
   <meta property="og:description" content="Cadastre os cartões e contas que você usa.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/cartoes.html">
-<link rel="stylesheet" href="styles.css?v=83">
+<link rel="stylesheet" href="styles.css?v=84">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
 <meta name="theme-color" content="#202124">
@@ -70,18 +70,24 @@
           
         </select></div>
       </div>
+      <div class="row"><div><label for="f-cartao-fechamento">Dia do fechamento (opcional)</label><input id="f-cartao-fechamento" type="number" min="1" max="31"></div><div><label for="f-cartao-vencimento">Dia do vencimento (opcional)</label><input id="f-cartao-vencimento" type="number" min="1" max="31"></div></div>
       <button class="btn" type="submit">Adicionar cartão</button>
     </form>
     <p id="cartoes-msg" role="status"></p>
     <p class="muted">Só o nome, o banco e de quem é o cartão — sem número, sem senha, sem dados sensíveis.</p>
   </section>
+<section class="card"><h2>Faturas por cartão</h2>
+<p class="muted">Estimativa com as compras registradas como Crédito ou Cartão. Compras após o fechamento entram no ciclo seguinte. Confira a fatura oficial do banco. Ajustar o ciclo recalcula os agrupamentos exibidos.</p>
+<details><summary>Configurar um cartão existente</summary><form id="invoice-settings"><label for="invoice-card-select">Cartão</label><select id="invoice-card-select"></select><div class="row"><div><label for="invoice-closing">Fecha dia</label><input id="invoice-closing" type="number" min="1" max="31" required></div><div><label for="invoice-due">Vence dia</label><input id="invoice-due" type="number" min="1" max="31" required></div></div><button class="btn-ghost" type="submit">Salvar ciclo</button></form></details>
+<div id="invoice-list"></div></section>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=77"></script>
+<script src="store.js?v=84"></script>
 <script src="auth.js?v=77"></script>
-<script src="app.js?v=83"></script>
+<script src="app.js?v=84"></script>
+<script src="experience.js?v=84"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
