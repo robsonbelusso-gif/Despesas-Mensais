@@ -506,3 +506,12 @@ body[data-page="relatorio"] #f-mes-rel { min-height:44px;padding:8px 10px;font-s
 .admin-tabs a[aria-current=page] { background:var(--green);color:white; }
 #support-notice:not(:empty) { padding:12px;background:var(--surface-muted);border-left:3px solid var(--green);border-radius:8px;overflow-wrap:anywhere; }
 @media(max-width:899px){.support-layout{grid-template-columns:minmax(0,1fr)}#support-list{max-height:45dvh;overflow-y:auto}#support-create .row{display:block}.support-ticket{font-size:.95rem}}
+
+#couple-budget .kpis { grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0; }
+#couple-budget .kpi .value { font-size:clamp(1rem,2vw,1.45rem);overflow-wrap:anywhere; }
+#couple-budget label { display:block; }
+#couple-budget .check { display:flex;gap:10px;align-items:flex-start;margin:12px 0; }
+#couple-budget input[type=checkbox] { width:22px;height:22px;flex-shrink:0;margin-top:2px; }
+#couple-budget summary { cursor:pointer;padding:12px 0;font-weight:600; }
+#couple-budget .couple-budget-breakdown p { overflow-wrap:anywhere; }
+@media(max-width:600px){#couple-budget .kpis{grid-template-columns:minmax(0,1fr)}#couple-budget .actions{align-items:end}#couple-budget input[type=month]{max-width:100%;min-height:44px}}
