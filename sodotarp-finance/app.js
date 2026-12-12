@@ -557,7 +557,7 @@ function renderKpis(list) {
   // "No app": SÓ os lançamentos feitos no app — o histórico migrado não entra.
   const soApp = appTx(novos);
   setText("kpi-novos", String(soApp.length));
-  setText("kpi-novos-sub", soApp.length ? `${brl(soApp.reduce((s, t) => s + t.valor, 0))} lançados neste app` : "nenhum lançamento novo ainda");
+  setText("kpi-novos-sub", soApp.length ? `${brl(soApp.reduce((s, t) => s + t.valor, 0))} em gastos registrados no app` : "nenhum gasto registrado ainda");
   // Fixos x Variáveis no período filtrado
   const fv = fixoVariavel(all);
   const fixoPrevisto = fixas.reduce((s, f) => s + f.valor, 0);
