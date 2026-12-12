@@ -12,7 +12,7 @@ function coupleBudgetValues(data){
  return {income,expenses,shared,result:income!=null&&expenses!=null?income-expenses:null,hasPair};
 }
 function initCoupleBudget(){
- if(!["dashboard","contas"].includes(document.body.dataset.page))return;
+ if(document.body.dataset.page!=="contas")return;
  coupleBudgetHost=document.createElement("section");coupleBudgetHost.className="card";coupleBudgetHost.id="couple-budget";coupleBudgetHost.hidden=true;
  const before=document.querySelector("main .kpis");if(before)before.before(coupleBudgetHost);else document.querySelector("main")?.append(coupleBudgetHost);
  renderCoupleBudget();

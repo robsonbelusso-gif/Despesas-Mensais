@@ -47,7 +47,7 @@
       <select id="f-mes-rel"></select>
     </div>
     <div class="kpis">
-      <div class="kpi"><div class="label">Total do mês <button class="info-btn" type="button" data-info="Total gasto no mês escolhido no seletor acima." aria-label="O que é isto?">i</button></div><div class="value" id="rel-total">—</div><div class="sub" id="rel-total-sub"></div></div>
+      <div class="kpi"><div class="label">Gasto realizado no mês <button class="info-btn" type="button" data-info="Lançamentos e contas pagas, sem duplicar correspondências de nome, valor e mês. Contas pagas usam seu mês de competência." aria-label="O que é isto?">i</button></div><div class="value" id="rel-total">—</div><div class="sub" id="rel-total-sub"></div></div>
       <div class="kpi"><div class="label">Mês anterior <button class="info-btn" type="button" data-info="Total gasto no mês anterior ao escolhido, para comparar." aria-label="O que é isto?">i</button></div><div class="value" id="rel-ant">—</div><div class="sub" id="rel-ant-sub"></div></div>
     </div>
   </section>
@@ -55,8 +55,8 @@
     <section class="card"><h2>Por pessoa <button class="info-btn" type="button" data-info="Quanto cada um gastou no mês escolhido." aria-label="O que é isto?">i</button></h2><div id="rel-pessoa"></div></section>
     <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no mês escolhido." aria-label="O que é isto?">i</button></h2><div id="rel-cat"></div></section>
   </div>
-  <section class="card"><h2>Gastos registrados por classe</h2><div class="kpis" id="report-expense-totals"></div><p class="muted">Somente gastos registrados no mês. A identificação de fixas e extras usa os cadastros atuais; os demais ficam em Variáveis.</p></section>
-  <section class="card"><h2>Contas previstas e pagamentos</h2><div class="kpis" id="report-account-totals"></div><div id="report-account-list"></div><p class="muted">Segue o mês do relatório. No Pessoal, contas pessoais; no Casal, compartilhadas. Valores pagos e pendentes compõem o total previsto. Não some este total aos gastos registrados: uma mesma despesa pode estar nas duas visões.</p></section>
+  <section class="card"><h2>Gasto realizado por classe</h2><div class="kpis" id="report-expense-totals"></div><p class="muted">Inclui lançamentos e contas pagas sem lançamento correspondente. A classe usa Despesas mensais; gastos avulsos sem vínculo ficam em Variáveis.</p></section>
+  <section class="card"><h2>Realizado, pendências e saldo</h2><div class="kpis" id="report-account-totals"></div><div id="report-account-list"></div><p class="muted">Segue o mês do relatório e o espaço selecionado. Previsão de gasto é realizado mais contas pendentes sem lançamento correspondente. O saldo previsto desconta essa previsão das entradas; no Pessoal inclui sua parte das contas do Casal. No Casal, contas pessoais dependem de autorização e gastos avulsos pessoais não são compartilhados. Não é extrato nem saldo bancário. Baixas são atribuídas ao mês de competência.</p></section>
   <section class="card">
     <h2>Maiores gastos do mês <button class="info-btn" type="button" data-info="Os 5 maiores gastos do mês escolhido." aria-label="O que é isto?">i</button></h2>
     <div class="table-wrap">
@@ -71,11 +71,11 @@
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=104"></script>
+<script src="store.js?v=114"></script>
 <script src="auth.js?v=77"></script>
 <script src="trust.js?v=92"></script>
-<script src="app.js?v=112"></script>
-<script src="experience.js?v=108"></script>
+<script src="app.js?v=114"></script>
+<script src="experience.js?v=114"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>

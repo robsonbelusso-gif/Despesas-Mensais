@@ -30,7 +30,7 @@ async function initExperience() {
   const output = textElement('p', '', 'muted');
   output.id = 'experience-status'; output.setAttribute('role', 'status'); main.append(output);
   const initialLoads = [];
-  if (document.getElementById('forecast-content') || document.body.dataset.page === 'contas' || document.getElementById('report-account-totals')) {
+  if (document.getElementById('forecast-content') || document.body.dataset.page === 'contas' || document.getElementById('report-account-totals') || document.getElementById('dashboard-planned-totals')) {
     initialLoads.push(Store.loadContasAll({ reuseCurrent: true }).then(() => syncContasFromStore())
       .catch(() => featureMessage('Não foi possível completar a previsão das contas. Tente atualizar.')));
   }

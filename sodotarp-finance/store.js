@@ -679,7 +679,8 @@ const Store = {
     const localPag = localPagAll.filter((p) => (p.espaco || "casal") === space.tipo);
     const localEntAll = this.loadLocalEntradas();
     const localEnt = localEntAll.filter((e) => (e.espaco || "casal") === space.tipo);
-    const vazio = { contas: local, pagamentos: localPag, entradas: localEnt };
+    let reconciliationCache={};try{reconciliationCache=JSON.parse(localStorage.getItem(this._dataKey("finance-reconciliation"))||"{}");}catch{}
+    const vazio = { contas: local, pagamentos: localPag, entradas: localEnt, reconciliacoes:reconciliationCache[space.workspaceId]||[] };
     if (!this._authOn() || !space.workspaceId || String(space.workspaceId).startsWith("local-")) {
       return vazio;
     }
@@ -727,10 +728,10 @@ const Store = {
       if (ids.length) {
         const { data: pag, error: pagErr } = await client
           .from(SUPABASE_CONTAS_PAG)
-          .select("conta_id,mes,pago_em")
+          .select("*")
           .in("conta_id", ids);
         if (pagErr) throw pagErr;
-        pagamentos = (pag || []).map((p) => ({ conta_id: p.conta_id, mes: p.mes, pago_em: p.pago_em, espaco: space.tipo }));
+        pagamentos = (pag || []).map(p=>({...p,espaco:space.tipo}));
         if (pagamentos.length === 0 && localPag.length > 0) {
           const subidas = localPag.filter((p) => ids.includes(p.conta_id));
           const rows = subidas.map((p) => ({ conta_id: p.conta_id, mes: p.mes }));
@@ -780,7 +781,11 @@ const Store = {
         const others = localEntAll.filter((e) => (e.espaco || "casal") !== space.tipo);
         this.saveLocalEntradas([...others, ...entradas]);
       }
-      return { contas: remote, pagamentos, entradas };
+      const reconciliation=await client.from("finance_account_reconciliation").select("conta_id,mes,manter_separado").eq("workspace_id",space.workspaceId);
+      if(reconciliation.error)throw reconciliation.error;
+      reconciliationCache[space.workspaceId]=reconciliation.data||[];
+      try{localStorage.setItem(this._dataKey("finance-reconciliation"),JSON.stringify(reconciliationCache));}catch{}
+      return { contas: remote, pagamentos, entradas, reconciliacoes:reconciliation.data||[] };
     } catch (e) {
       console.warn("Supabase indisponível para contas, usando modo local:", e);
       return vazio;
@@ -816,7 +821,7 @@ const Store = {
     for (const space of this.spaces || []) {
       await this._respectMonthlyReset(space);
       out[space.tipo] = reuseCurrent && space.workspaceId === this.space.workspaceId && space.tipo === this.space.tipo
-        ? { contas: this.contas, pagamentos: this.contasPag, entradas: this.entradas }
+        ? { contas: this.contas, pagamentos: this.contasPag, entradas: this.entradas, reconciliacoes:this.reconciliacoes||[] }
         : await this._loadContasBundleFor(space);
     }
     this.contasPorEspaco = out;
@@ -824,6 +829,7 @@ const Store = {
     this.contas = cur.contas;
     this.contasPag = cur.pagamentos;
     this.entradas = cur.entradas;
+    this.reconciliacoes=cur.reconciliacoes||[];
     return out;
   },
 
@@ -852,7 +858,7 @@ const Store = {
       this._loadFixasFor(space), this._loadCartoesFor(space),
       this._loadContasBundleFor(space),
     ]);
-    return { novos, metas, fixas, cartoes, contas: bundle.contas, contasPag: bundle.pagamentos, entradas: bundle.entradas };
+    return { novos, metas, fixas, cartoes, contas: bundle.contas, contasPag: bundle.pagamentos, entradas: bundle.entradas, reconciliacoes:bundle.reconciliacoes||[] };
   },
 
   /* ---------- Inicialização ---------- */
@@ -1255,7 +1261,8 @@ const Store = {
     const conta = this.contas.find((c) => c.id === contaId);
     if (!conta) return this.contasPag;
     if (this.contasPag.some((p) => p.conta_id === contaId && p.mes === mes)) return this.contasPag;
-    const row = { conta_id: contaId, mes, pago_em: new Date().toISOString(), espaco: this.space.tipo };
+    const row = { conta_id: contaId, mes, pago_em: new Date().toISOString(), espaco: this.space.tipo,
+      valor_pago:conta.valor_parcela,descricao_paga:conta.descricao,classe_paga:conta.classe,categoria_gasto_paga:conta.categoria_gasto||"Outros",pagamento_registrado:conta.conta_pagamento,banco_registrado:conta.banco,split_user_id_pago:conta.split_user_id,split_pct_pago:conta.split_pct };
     this.contasPag = [...this.contasPag, row];
     const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
     this.saveLocalContasPag([...othersPag, ...this.contasPag]);
@@ -1284,10 +1291,11 @@ const Store = {
     if (this._isRemote()) {
       try {
         const client = await this._ensureClient();
-        const { error } = await client
+        const { data, error } = await client
           .from(SUPABASE_CONTAS_PAG)
-          .upsert({ conta_id: contaId, mes }, { onConflict: "conta_id,mes" });
+          .upsert({ conta_id: contaId, mes }, { onConflict: "conta_id,mes" }).select("*");
         if (error) throw error;
+        if(data?.[0]){Object.assign(row,data[0]);this.saveLocalContasPag([...othersPag,...this.contasPag]);}
         if (mudouConta) {
           const { error: contaError } = await client.from(SUPABASE_CONTAS).update({ parcelas: conta.parcelas, ativa: conta.ativa }).eq("id", contaId);
           if (contaError) throw contaError;
