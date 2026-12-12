@@ -1,0 +1,261 @@
+/* Preferências pertencem à pessoa e ao espaço selecionado. */
+let financePreferences = { favoritos: [], lembretes_ativos: false, lembretes_dias: 3 };
+let preferenceContext = null;
+let undoAction = null;
+
+function featureMessage(text) {
+  const output = document.getElementById('experience-status');
+  if (output) output.textContent = text;
+}
+function textElement(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+async function saveFinancePreferences(patch) {
+  if (!preferenceContext) throw new Error('Entre na sua conta para salvar.');
+  const context = { ...preferenceContext };
+  const next = { ...financePreferences, ...patch };
+  const client = await Auth.client();
+  const { error } = await client.from('finance_preferencias').upsert({
+    ...context, ...next, updated_at: new Date().toISOString(),
+  }, { onConflict: 'user_id,workspace_id' });
+  if (error) throw error;
+  if (preferenceContext?.user_id === context.user_id && preferenceContext?.workspace_id === context.workspace_id) financePreferences = next;
+}
+async function initExperience() {
+  const main = document.querySelector('main');
+  if (!main || typeof Store === 'undefined') return;
+  const output = textElement('p', '', 'muted');
+  output.id = 'experience-status'; output.setAttribute('role', 'status'); main.append(output);
+  if (document.getElementById('forecast-content')) {
+    try { await Store.loadContasAll(); syncContasFromStore(); }
+    catch { featureMessage('Não foi possível completar a previsão das contas. Tente atualizar.'); }
+  }
+  await reloadExperiencePreferences();
+  initInvoiceSettings();
+  const favoriteButton = document.getElementById('favorite-save');
+  favoriteButton?.addEventListener('click', async () => {
+    const local = document.getElementById('f-local').value.trim();
+    const valor = parseValor(document.getElementById('f-valor').value);
+    if (!local || !Number.isFinite(valor) || valor <= 0) { featureMessage('Preencha descrição e valor para salvar um favorito.'); return; }
+    const item = { id: crypto.randomUUID(), local, valor, pagamento: document.getElementById('f-pagamento').value,
+      cartao: document.getElementById('f-cartao').value, categoria: document.getElementById('f-categoria').value };
+    favoriteButton.disabled = true;
+    try {
+      const list = financePreferences.favoritos || [];
+      if (list.length >= 30) throw new Error('Você pode guardar até 30 favoritos por espaço.');
+      await saveFinancePreferences({ favoritos: [...list, item] });
+      featureMessage('Favorito salvo. Ao usá-lo, confira os campos e toque em Lançar gasto.'); renderFavorites();
+    } catch (error) { featureMessage(error.message || 'Não foi possível salvar o favorito.'); }
+    finally { favoriteButton.disabled = false; }
+  });
+  const reminderForm = document.getElementById('reminder-form');
+  if (reminderForm) {
+    document.getElementById('reminders-enabled').checked = financePreferences.lembretes_ativos;
+    document.getElementById('reminders-days').value = String(financePreferences.lembretes_dias);
+    reminderForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = reminderForm.querySelector('button'); button.disabled = true;
+      try {
+        await saveFinancePreferences({ lembretes_ativos: document.getElementById('reminders-enabled').checked,
+          lembretes_dias: Math.min(14, Math.max(0, Number(document.getElementById('reminders-days').value))) });
+        featureMessage('Preferências salvas. Os avisos aparecem no app ao abrir Dashboard ou Contas.'); renderExperience();
+      } catch { featureMessage('Não foi possível salvar suas preferências.'); }
+      finally { button.disabled = false; }
+    });
+  }
+}
+function renderFavorites() {
+  const host = document.getElementById('favorites-list'); if (!host) return;
+  host.replaceChildren();
+  const list = financePreferences.favoritos || [];
+  if (!list.length) { host.append(textElement('p', 'Salve um gasto frequente para preencher novamente em um toque.', 'muted')); return; }
+  for (const item of list) {
+    const row = textElement('div', '', 'favorite-row');
+    const use = textElement('button', item.local + ' · ' + brl(item.valor), 'btn-ghost'); use.type = 'button';
+    use.addEventListener('click', () => {
+      document.getElementById('f-local').value = item.local;
+      document.getElementById('f-valor').value = String(item.valor).replace('.', ',');
+      document.getElementById('f-data').value = todayISO();
+      for (const [id, value] of [['f-pagamento', item.pagamento], ['f-cartao', item.cartao], ['f-categoria', item.categoria]]) {
+        const field = document.getElementById(id);
+        if ([...field.options].some((option) => option.value === value)) field.value = value;
+      }
+      document.getElementById('f-valor').focus();
+      featureMessage('Favorito preenchido. Confira e toque em Lançar gasto para registrar.');
+    });
+    const remove = textElement('button', 'Remover', 'btn-link'); remove.type = 'button';
+    remove.addEventListener('click', async () => {
+      remove.disabled = true;
+      try { await saveFinancePreferences({ favoritos: list.filter((favorite) => favorite.id !== item.id) }); renderFavorites(); }
+      catch { featureMessage('Não foi possível remover o favorito.'); remove.disabled = false; }
+    });
+    row.append(use, remove); host.append(row);
+  }
+}
+function dueDateForMonth(month, day) {
+  const [year, number] = month.split('-').map(Number);
+  return `${month}-${String(Math.min(day, new Date(year, number, 0).getDate())).padStart(2, '0')}`;
+}
+function unpaidAccounts(month, bundle = { contas, pagamentos: contasPag }) {
+  return (bundle.contas || []).map((conta) => ({ conta, state: contaNoMes(conta, month, bundle.pagamentos || [], currentMonth()) }))
+    .filter((entry) => entry.state.visivel && !entry.state.paga);
+}
+function renderForecast() {
+  const host = document.getElementById('forecast-content'); if (!host) return;
+  const month = currentMonth(), totals = resumoContas(month);
+  const current = unpaidAccounts(month);
+  const personalRemaining = current.reduce((sum, item) => sum + Number(item.conta.valor_parcela), 0);
+  const coupleRemaining = spaceTipo === 'pessoal' ? unpaidAccounts(month, contasOutro).reduce((sum, item) => {
+    const conta = item.conta;
+    const percentage = !conta.split_user_id ? 50 : conta.split_user_id === Store.uid ? Number(conta.split_pct ?? 50) : 100 - Number(conta.split_pct ?? 50);
+    return sum + Number(conta.valor_parcela) * percentage / 100;
+  }, 0) : 0;
+  const remaining = arredondar(personalRemaining + coupleRemaining);
+  host.replaceChildren(textElement('p', `Ainda a pagar em ${monthName(month)}: ${brl(remaining)}`, 'forecast-total'));
+  if (spaceTipo === 'pessoal') {
+    host.append(textElement('p', `Entradas cadastradas: ${brl(totals.entradasEu)} · saldo previsto após as contas: ${brl(totals.caixa)}`, 'muted'));
+    if (!totals.entradasEu) host.append(textElement('p', 'Cadastre suas entradas em Contas para completar a previsão do mês.', 'muted'));
+    host.append(textElement('p', 'Estimativa com as entradas e contas cadastradas, incluindo sua parte do Casal. Gastos avulsos e saldo bancário não entram nessa estimativa.', 'muted'));
+  } else host.append(textElement('p', 'Total das contas compartilhadas que ainda não receberam baixa neste mês.', 'muted'));
+}
+function renderReminders() {
+  let banner = document.getElementById('due-reminders');
+  if (!financePreferences.lembretes_ativos || !['dashboard', 'contas'].includes(document.body.dataset.page)) { banner?.remove(); return; }
+  const today = todayISO();
+  const end = new Date(`${today}T12:00:00`); end.setDate(end.getDate() + Number(financePreferences.lembretes_dias));
+  const endISO = `${end.getFullYear()}-${String(end.getMonth()+1).padStart(2,'0')}-${String(end.getDate()).padStart(2,'0')}`;
+  const months = [...new Set([today.slice(0,7), endISO.slice(0,7)])];
+  const items = months.flatMap((month) => unpaidAccounts(month).map(({ conta, state }) => ({ conta,
+    date: dueDateForMonth(month, Number(conta.dia)), overdue: state.vencida })) )
+    .filter((item) => item.date <= endISO);
+  if (!items.length) { banner?.remove(); return; }
+  if (!banner) { banner = textElement('section', '', 'card'); banner.id = 'due-reminders'; document.querySelector('main').prepend(banner); }
+  banner.replaceChildren(textElement('h2', 'Vencimentos próximos'));
+  const list = document.createElement('ul');
+  for (const item of items) list.append(textElement('li', `${item.conta.descricao} · ${brl(item.conta.valor_parcela)} · ${formatISODate(item.date)}${item.overdue || item.date < today ? ' · vencida' : ''}`));
+  banner.append(list);
+}
+function renderCoupleSummary() {
+  const host = document.getElementById('couple-month-summary'); if (!host) return;
+  host.hidden = spaceTipo !== 'casal'; if (host.hidden) return;
+  const month = reportMes || currentMonth();
+  const list = expenseTx(allTx()).filter((item) => monthOfDate(item.data) === month);
+  const byPerson = totaisPorPessoa(list), totals = resumoContas(month);
+  host.replaceChildren(textElement('h2', 'Resumo do Casal'));
+  for (const [person, total] of byPerson) host.append(textElement('p', `${person}: ${brl(total)} em gastos registrados`));
+  host.append(textElement('p', `Contas compartilhadas: ${brl(totals.totalCasal)} · sua parte: ${brl(totals.parteEu)} · outra parte: ${brl(totals.parteOutro)}`));
+  if (byPerson.length === 2) {
+    const difference = arredondar((byPerson[0][1] - byPerson[1][1]) / 2);
+    host.append(textElement('p', `Se todos os gastos registrados forem divididos igualmente, a compensação estimada é ${brl(Math.abs(difference))}${difference ? ` para ${difference > 0 ? byPerson[0][0] : byPerson[1][0]}` : ''}.`, 'muted'));
+  }
+  host.append(textElement('p', 'A baixa de uma conta confirma o pagamento, mas não identifica quem pagou. O rateio das contas segue os percentuais cadastrados; a compensação acima considera apenas os lançamentos e divisão 50/50.', 'muted'));
+}
+function cardInvoiceMonth(dateISO, closing) {
+  const [year, month, day] = dateISO.split('-').map(Number);
+  const close = Math.min(closing, new Date(year, month, 0).getDate());
+  const date = new Date(year, month-1 + (day > close ? 1 : 0), 1);
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
+}
+function renderInvoices() {
+  const host = document.getElementById('invoice-list'); if (!host) return;
+  host.replaceChildren();
+  const scheduled = cartoes.filter((card) => card.fechamento_dia && card.vencimento_dia);
+  if (!scheduled.length) { host.append(textElement('p', 'Informe fechamento e vencimento ao cadastrar um cartão para organizar as faturas.', 'muted')); return; }
+  for (const card of scheduled) {
+    const section = textElement('section', '', 'invoice-card'); section.append(textElement('h3', card.nome));
+    section.append(textElement('p', `Fecha dia ${card.fechamento_dia} · vence dia ${card.vencimento_dia}`, 'muted'));
+    const totals = {};
+    for (const transaction of expenseTx(allTx()).filter((item) => item.cartao === card.nome && ['Crédito','Cartão'].includes(item.pagamento))) {
+      const month = cardInvoiceMonth(transaction.data, Number(card.fechamento_dia));
+      totals[month] = (totals[month] || 0) + transaction.valor;
+    }
+    for (const month of Object.keys(totals).sort().reverse()) {
+      const [year, number] = month.split('-').map(Number);
+      const due = new Date(year, number-1 + (Number(card.vencimento_dia) <= Number(card.fechamento_dia) ? 1 : 0), 1);
+      const dueMonth = `${due.getFullYear()}-${String(due.getMonth()+1).padStart(2,'0')}`;
+      section.append(textElement('p', `${monthName(month)} · ${brl(totals[month])} · vence ${formatISODate(dueDateForMonth(dueMonth,Number(card.vencimento_dia)))}`));
+    }
+    if (!Object.keys(totals).length) section.append(textElement('p','Nenhuma compra a crédito registrada neste cartão.','muted'));
+    host.append(section);
+  }
+}
+function offerUndo(label, action) {
+  const host = document.getElementById('undo-notice') || document.createElement('div');
+  host.id = 'undo-notice'; host.className = 'undo-notice'; host.setAttribute('role','status');
+  undoAction = action; host.replaceChildren(textElement('span', label));
+  const button = textElement('button','Desfazer','btn-ghost'); button.type='button';
+  button.addEventListener('click', async () => {
+    if (!undoAction) return;
+    button.disabled=true; const undo = undoAction;
+    try { await undo(); undoAction=null; host.remove(); render(); featureMessage('Ação desfeita.'); }
+    catch { button.disabled=false; featureMessage('Não foi possível desfazer agora. Tente novamente.'); }
+  });
+  const close = textElement('button','Fechar','btn-link'); close.type='button';close.addEventListener('click',()=>{undoAction=null;host.remove();});
+  host.append(button,close);document.body.append(host);
+}
+function renderExperience() {
+  renderFavorites(); renderForecast(); renderReminders(); renderCoupleSummary(); renderInvoices(); populateInvoiceSettings();
+}
+
+async function reloadExperiencePreferences() {
+  financePreferences = { favoritos: [], lembretes_ativos: false, lembretes_dias: 3 };
+  preferenceContext = Store.uid && Store.space?.workspaceId ? { user_id: Store.uid, workspace_id: Store.space.workspaceId } : null;
+  if (preferenceContext) {
+    const context = { ...preferenceContext };
+    try {
+      const client = await Auth.client();
+      const { data, error } = await client.from('finance_preferencias').select('favoritos,lembretes_ativos,lembretes_dias')
+        .eq('user_id', context.user_id).eq('workspace_id', context.workspace_id).maybeSingle();
+      if (error) throw error;
+      if (data && preferenceContext?.user_id === context.user_id && preferenceContext?.workspace_id === context.workspace_id) financePreferences = data;
+    } catch { featureMessage('Preferências indisponíveis. Tente atualizar a página.'); }
+  }
+  const checkbox = document.getElementById('reminders-enabled');
+  if (checkbox) checkbox.checked = financePreferences.lembretes_ativos;
+  const days = document.getElementById('reminders-days');
+  if (days) days.value = String(financePreferences.lembretes_dias);
+}
+async function restoreTransaction(snapshot) {
+  if (Store.space?.workspaceId !== snapshot.workspace_id || Store.uid !== snapshot.user_id) throw new Error('Volte à conta e ao espaço do lançamento.');
+  const client = await Auth.client();
+  const existing = await client.from('lancamentos').select('id').eq('id', snapshot.id).maybeSingle();
+  if (existing.error) throw existing.error;
+  if (!existing.data) {
+    const { error } = await client.from('lancamentos').insert(Store._toRow(snapshot));
+    if (error) throw error;
+  }
+  const data = await Store.refreshAll(); syncStoreData(data);
+}
+function populateInvoiceSettings() {
+  const select = document.getElementById('invoice-card-select'); if (!select) return;
+  const old = select.value;
+  select.replaceChildren(...cartoes.map((card) => new Option(card.nome, card.id)));
+  if (cartoes.some((card) => card.id === old)) select.value = old;
+  const card = cartoes.find((item) => item.id === select.value);
+  document.getElementById('invoice-closing').value = card?.fechamento_dia || '';
+  document.getElementById('invoice-due').value = card?.vencimento_dia || '';
+}
+function initInvoiceSettings() {
+  const form = document.getElementById('invoice-settings'); if (!form) return;
+  document.getElementById('invoice-card-select').addEventListener('change', populateInvoiceSettings);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const id = document.getElementById('invoice-card-select').value;
+    const card = cartoes.find((item) => item.id === id);
+    if (!card) { featureMessage('Cadastre um cartão antes de configurar a fatura.'); return; }
+    const closing = Number(document.getElementById('invoice-closing').value), due = Number(document.getElementById('invoice-due').value);
+    if (![closing,due].every((day) => Number.isInteger(day) && day >= 1 && day <= 31)) return;
+    const button = form.querySelector('button'); button.disabled = true;
+    try {
+      const client = await Auth.client();
+      const { data, error } = await client.from('cartoes').update({ fechamento_dia: closing, vencimento_dia: due })
+        .eq('id', id).eq('workspace_id', Store.space.workspaceId).select('id').single();
+      if (error || !data) throw error || new Error('Cartão indisponível.');
+      syncStoreData(await Store.refreshAll()); render(); featureMessage('Ciclo da fatura atualizado.');
+    } catch { featureMessage('Não foi possível salvar o ciclo da fatura.'); }
+    finally { button.disabled = false; }
+  });
+}
