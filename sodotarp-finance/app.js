@@ -1565,6 +1565,32 @@ function fillEntradaPessoaOptions() {
   fillSelect("f-entrada-pessoa", nomesDoEspaco);
 }
 
+
+function monthlyDuplicateCandidates(candidate,records,excludeId=null){
+ const normalize=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+/g," ").trim();
+ const moneyEqual=(a,b)=>Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&Math.round(Number(a)*100)===Math.round(Number(b)*100);
+ return records.filter(r=>r.id!==excludeId).map(r=>{
+  const name=normalize(r.descricao)===normalize(candidate.descricao);
+  const value=moneyEqual(r.valor_parcela,candidate.valor_parcela);
+  const day=Number(r.dia??r.dia_vencimento)===Number(candidate.dia);
+  if(!name && !(value&&day))return null;
+  const reasons=[];
+  if(name)reasons.push("nome");
+  if(value)reasons.push("valor mensal");
+  if(moneyEqual(r.valor_total,candidate.valor_total))reasons.push("valor total");
+  if(day)reasons.push("dia do vencimento");
+  if(r.categoria===candidate.categoria)reasons.push("forma de cobrança");
+  if(r.categoria==="Parcelado"&&candidate.categoria==="Parcelado"&&Number(r.parcelas)===Number(candidate.parcelas))reasons.push("quantidade de parcelas");
+  if(r.inicio_mes===candidate.inicio_mes)reasons.push("primeiro mês");
+  return {record:r,reasons};
+ }).filter(Boolean);
+}
+function confirmMonthlyDuplicates(candidate,records,excludeId=null){
+ const matches=monthlyDuplicateCandidates(candidate,records,excludeId);if(!matches.length)return true;
+ const descriptions=matches.slice(0,4).map(({record:r,reasons})=>'"'+r.descricao+'" — '+brl(r.valor_parcela)+'/mês, dia '+(r.dia??r.dia_vencimento)+(r.ativa===false?" (inativa/quitada)":"")+"\nCoincide: "+reasons.join(", ")+".");
+ return confirm("Encontrei "+matches.length+" despesa(s) parecida(s) neste espaço.\n\n"+descriptions.join("\n\n")+(matches.length>4?"\n\nE mais "+(matches.length-4)+" cadastro(s).":"")+"\n\nDeseja "+(excludeId?"salvar a alteração":"cadastrar outra despesa")+" mesmo assim? Isso pode duplicar os valores previstos.\nCancelar mantém o formulário preenchido para você revisar.");
+}
+
 function initContas() {
   const requestedMonth=new URLSearchParams(location.search).get("mes");
   if(/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth||""))contasMes=requestedMonth;
@@ -1628,13 +1654,27 @@ function initContas() {
       ativa: true,
     };
     const submit=el("conta-submit-btn");submit.disabled=true;
+    const originalReady=appPronto,workspace=Store.space.workspaceId;
+    const spaceButtons=[...document.querySelectorAll("[data-espaco]")],buttonStates=spaceButtons.map(b=>b.disabled);
+    appPronto=false;spaceButtons.forEach(b=>b.disabled=true);
     try {
+      let existing=contas;
+      if(HAS_STORE&&Store._isRemote()){
+        const client=await Store._ensureClient();
+        const result=await client.from("contas").select("id,descricao,valor_parcela,valor_total,dia_vencimento,categoria,parcelas,inicio_mes,ativa").eq("workspace_id",workspace);
+        if(result.error)throw result.error;
+        existing=result.data||[];
+      }
+      if(Store.space.workspaceId!==workspace)throw new Error("O espaço mudou. Revise o cadastro novamente.");
+      if(!confirmMonthlyDuplicates(dados,existing,editId||null)){
+        setText("conta-msg","Não salvei a duplicação. O formulário continua preenchido para revisão.");return;
+      }
       if(editId){await persistContaUpdate(editId,dados);setText("conta-msg","Despesa mensal atualizada. Os pagamentos anteriores foram preservados.");}
       else {await persistContaAdd(dados);setText("conta-msg","Despesa mensal cadastrada. Ela já aparece em Contas a pagar.");}
       if(HAS_STORE){Store.fixas=await Store._loadFixasFor(Store.space);fixas=Store.fixas;}
       limparFormConta();render();
     }catch(err){setText("conta-msg","Não foi possível salvar: "+(err.message||"Confira a conexão."));}
-    finally{submit.disabled=false;}
+    finally{submit.disabled=false;appPronto=originalReady;spaceButtons.forEach((b,i)=>b.disabled=buttonStates[i]);}
 
   }));
   }
