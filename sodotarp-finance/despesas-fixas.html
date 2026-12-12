@@ -41,13 +41,13 @@
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card">
-    <h2 id="fixas-title">Despesas fixas <button class="info-btn" type="button" data-info="Contas a pagar que se repetem todo mês. Fixa: você lança com um toque. Recorrente: o app lança sozinho no vencimento." aria-label="O que é isto?">i</button></h2>
+    <h2 id="fixas-title">Despesas fixas <button class="info-btn" type="button" data-info="Cadastros de gastos mensais, com ou sem parcelas. Edite o cadastro para os próximos gastos ou use Editar gasto do mês para corrigir um já registrado. Parceladas param no último mês previsto." aria-label="O que é isto?">i</button></h2>
     <p class="muted" id="fixas-resumo"></p>
     <div id="fixas-list"></div>
     <form id="fixa-form">
       <div class="row">
         <div><label for="f-fixa-desc">Descrição</label><input id="f-fixa-desc" placeholder="Ex.: Aluguel, Internet" required></div>
-        <div><label for="f-fixa-valor">Valor (R$)</label><input id="f-fixa-valor" inputmode="decimal" placeholder="0,00" required></div>
+        <div><label id="fixa-valor-label" for="f-fixa-valor">Valor mensal (R$)</label><input id="f-fixa-valor" inputmode="decimal" placeholder="0,00" required></div>
       </div>
       <div class="row">
         <div><label for="f-fixa-categoria">Categoria</label><select id="f-fixa-categoria"></select></div>
@@ -59,7 +59,14 @@
           <option value="recorrente">Recorrente — lança sozinha no vencimento</option>
         </select></div>
       </div>
-      <button class="btn" type="submit">Adicionar despesa fixa</button>
+      <p><label><input type="checkbox" id="f-fixa-parcelada"> Despesa parcelada — tem um número limitado de parcelas</label></p>
+      <div class="row" id="fixa-parcelas-fields" hidden>
+        <div><label for="f-fixa-parcelas">Quantidade total de parcelas</label><input id="f-fixa-parcelas" type="number" min="1" max="600" step="1"></div>
+        <div><label for="f-fixa-inicio">Primeiro mês da primeira parcela</label><input id="f-fixa-inicio" type="month"></div>
+      </div>
+      <p class="muted">Para parceladas, informe o valor total. O app divide pelas parcelas e ajusta os centavos na última. O primeiro mês deve ser o da primeira parcela, inclusive se já houve pagamentos. Não cria gastos retroativos. Manual: você lança cada mês; Recorrente: lança a parcela do mês quando abrir o app após o vencimento.</p>
+      <button class="btn" type="submit" id="fixa-submit">Adicionar despesa fixa</button>
+      <button class="btn-ghost" type="button" id="fixa-cancel" hidden>Cancelar edição</button>
     </form>
     <p id="fixas-msg" role="status"></p>
     <p class="muted">Fixa: você toca em “Lançar agora” todo mês. Recorrente: o app lança sozinho no dia do vencimento, quando você abrir o app — e só lança se ainda não existir um gasto igual no mês, para não duplicar. Se o gasto já existir no mês com o mesmo valor e descrição, ela já aparece como paga.</p>
@@ -68,10 +75,10 @@
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=97"></script>
+<script src="store.js?v=102"></script>
 <script src="auth.js?v=77"></script>
 <script src="trust.js?v=92"></script>
-<script src="app.js?v=101"></script>
+<script src="app.js?v=102"></script>
 <script src="experience.js?v=97"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
