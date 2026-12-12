@@ -59,6 +59,15 @@ function paintCoupleBudget(ws,month){
  ]){
   const card=budgetElement("div",null,"kpi"),heading=budgetElement("div",label+" ","label");
   const info=budgetElement("button","i","info-btn");info.type="button";info.setAttribute("aria-label","Como funciona: "+label);
+  const hoverText={
+   "Entradas do casal":"Soma das entradas mensais autorizadas dos dois. Se aparece Aguardando autorização, cada integrante precisa liberar o total na própria conta em Controlar o compartilhamento dos meus totais.",
+   "Saídas previstas (contas)":"Contas pessoais autorizadas dos dois + contas compartilhadas do mês, sem duplicar o rateio. Não inclui gastos avulsos. Cada pessoa precisa autorizar suas contas pessoais para completar o total.",
+   "Saldo previsto":"Entradas do casal menos saídas previstas. É uma estimativa, não o saldo bancário. Depende da autorização dos dois para entradas e contas pessoais."
+  };
+  info.dataset.info=explanation;
+  const tip=budgetElement("span",hoverText[label],"info-tip");
+  tip.id="couple-budget-tip-"+cards.children.length;
+  tip.setAttribute("role","tooltip");info.setAttribute("aria-describedby",tip.id);info.append(tip);
   info.addEventListener("click",event=>{
    event.stopPropagation();
    if(!document.getElementById("info-modal")&&typeof initInfo==="function")initInfo();
