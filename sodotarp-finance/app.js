@@ -2209,14 +2209,6 @@ function initTour() {
     return;
   }
   // Primeira vez no Dashboard: mostra o tour sozinho.
-  const navLinks = topnav?.querySelector(".page-nav");
-  if (navLinks && !navLinks.querySelector('[data-nav="suporte"]')) {
-    const link=document.createElement("a");link.className="nav-btn";link.href="suporte.html";link.dataset.nav="suporte";link.textContent="Suporte";navLinks.append(link);
-  }
-  if (navLinks && isOwner() && !navLinks.querySelector('[data-nav="admin-suporte"]')) {
-    const link=document.createElement("a");link.className="nav-btn";link.href="admin-suporte.html";link.dataset.nav="admin-suporte";link.textContent="Admin · Suporte";navLinks.append(link);
-  }
-  void refreshSupportNav();
   const page = document.body.dataset.page || "dashboard";
   if (page !== "dashboard") return;
   let visto = null;
@@ -2705,6 +2697,14 @@ function initNav() {
       if (event.key === "Escape" && menu.open && !desktopMenu.matches) { menu.open = false; summary.focus(); }
     });
   }
+  const navLinks = topnav?.querySelector(".page-nav");
+  if (navLinks && !navLinks.querySelector('[data-nav="suporte"]')) {
+    const link=document.createElement("a");link.className="nav-btn";link.href="suporte.html";link.dataset.nav="suporte";link.textContent="Suporte";navLinks.append(link);
+  }
+  if (navLinks && isOwner() && !navLinks.querySelector('[data-nav="admin-suporte"]')) {
+    const link=document.createElement("a");link.className="nav-btn";link.href="admin-suporte.html";link.dataset.nav="admin-suporte";link.textContent="Admin · Suporte";navLinks.append(link);
+  }
+  void refreshSupportNav();
   const page = document.body.dataset.page || "dashboard";
   document.querySelectorAll("[data-nav]").forEach((a) => {
     if (a.dataset.nav === page) a.classList.add("active");
