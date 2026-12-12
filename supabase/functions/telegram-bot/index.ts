@@ -460,6 +460,20 @@ async function carregarCartoes(userId: string): Promise<string[]> {
 // só então pergunta o espaço (concluirLancamento).
 async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: string; userId: string; dados: { valor: number; data: string; hora?: string; loja: string; pagamento?: string; pagamentoCerto?: boolean; cartao?: string }; categoria: string }) {
   const d = opts.dados;
+  if(!(d as any).expenseIntent){
+    const updated={...d,categoria:opts.categoria,awaitingIntent:true};
+    const saved=await sb(`telegram_pendentes?id=eq.${opts.pendId}`,"PATCH",{dados:updated});
+    if(!saved.ok){await send(opts.chatId,"Não consegui continuar. Tente novamente.");return;}
+    const keyboard={inline_keyboard:[
+      [{text:"Gasto já pago",callback_data:`nat:${opts.pendId}:gasto`}],
+      [{text:"Despesa mensal",callback_data:`nat:${opts.pendId}:fixa`},{text:"Despesa parcelada",callback_data:`nat:${opts.pendId}:parcelada`}],
+      [{text:"Cancelar",callback_data:`cancel:${opts.pendId}:x`}]
+    ]};
+    const text="Como deseja registrar <b>"+escHtml(d.loja)+"</b>?\n\nGasto já pago: registra uma saída agora.\nDespesa mensal: cadastra um valor que se repete.\nDespesa parcelada: pede o valor TOTAL, quantidade de parcelas e primeiro mês.\n\nNenhum valor foi salvo como gasto ainda.";
+    if(opts.messageId)await tg("editMessageText",{chat_id:opts.chatId,message_id:opts.messageId,text,parse_mode:"HTML",reply_markup:keyboard});
+    else await send(opts.chatId,text,keyboard);
+    return;
+  }
   const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   if (!d.pagamentoCerto) {
     const teclado = { inline_keyboard: [
@@ -564,6 +578,7 @@ async function fixedWizard(chatId: number, userId: string, text: string): Promis
   const v=numeroSolto(text);if(v===null||v>999999999)return invalid("Informe um valor positivo, como 1200,00.");
   d.total=Math.round(v*100)/100;
   if(d.parcelada)await set("parcelas","Em quantas parcelas o valor TOTAL será dividido? Informe de 1 a 600.");
+  else if(d.modalidadeDefinida)await set("dia","Qual o dia do vencimento? Informe de 1 a 31.");
   else await set("modalidade","É parcelada? Responda sim para dividir o total em parcelas ou não para repetir o valor todo mês.");
   return true;
  }
@@ -587,6 +602,7 @@ async function fixedWizard(chatId: number, userId: string, text: string): Promis
  if(d.step==="dia"){
   const n=Number(text);if(!/^\d+$/.test(text)||n<1||n>31)return invalid("Informe um dia de 1 a 31.");
   d.dia=n;
+  if(d.categoria){await set("espaco","Onde cadastrar? Responda pessoal ou casal.");return true;}
   await set("categoria","Qual a categoria? Responda com o número:\n"+CATEGORIAS.map((c,i)=>(i+1)+". "+c).join("\n"));return true;
  }
  if(d.step==="categoria"){
@@ -876,6 +892,22 @@ serve(async (req) => {
         await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
         await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Cancelado — nada foi lançado.", parse_mode: "HTML" });
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        return new Response("ok");
+      }
+      if(acao==="nat"){
+        if(new Date(row.expira)<=new Date() || !row.dados?.awaitingIntent){await send(cb.message.chat.id,"Esta escolha já foi usada ou expirou. Continue pela última mensagem.");return new Response("ok");}
+        if(!["gasto","fixa","parcelada"].includes(terceiro))return new Response("ok");
+        if(terceiro==="gasto"){
+          const d={...row.dados,expenseIntent:true,awaitingIntent:false};
+          const saved=await sb(`telegram_pendentes?id=eq.${pendId}`,"PATCH",{dados:d});
+          if(!saved.ok){await send(cb.message.chat.id,"Não consegui continuar. Tente novamente.");return new Response("ok");}
+          await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});
+        }else{
+          const d={fixedWizard:true,step:"valor",parcelada:terceiro==="parcelada",modalidadeDefinida:true,descricao:row.dados.loja,categoria:row.dados.categoria};
+          const saved=await sb(`telegram_pendentes?id=eq.${pendId}`,"PATCH",{dados:d});
+          await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:saved.ok?
+            "Vamos cadastrar <b>"+escHtml(d.descricao)+"</b>.\n"+(d.parcelada?"Qual o valor TOTAL, somando todas as parcelas?":"Qual o valor mensal?")+" Ex.: 1200,00.\nNenhum gasto será lançado agora. Envie /cancelar para desistir.":"Não consegui iniciar o cadastro. Tente novamente.",parse_mode:"HTML"});
+        }
         return new Response("ok");
       }
       if (acao === "cat") {
