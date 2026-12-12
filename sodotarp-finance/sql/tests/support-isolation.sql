@@ -1,0 +1,41 @@
+
+begin;
+do $$ declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); w uuid:=gen_random_uuid(); ticket uuid; improvement uuid; req uuid:=gen_random_uuid(); denied boolean; begin
+insert into auth.users(id,email,created_at) values(a,'support-a@example.invalid',now()),(b,'support-b@example.invalid',now());
+insert into public.workspaces(id,nome,tipo,codigo_convite,created_by) values(w,'Teste suporte','casal',substr(w::text,1,8),a);
+insert into public.workspace_members(workspace_id,user_id,nome) values(w,a,'A'),(w,b,'B');
+perform set_config('support.test.a',a::text,true);perform set_config('support.test.b',b::text,true);
+perform set_config('request.jwt.claim.sub',a::text,true);
+ticket:=public.support_create(req,'melhoria','dashboard','visual','Total gasto','Teste de melhoria','Gostaria de melhorar este cartão.');
+if ticket<>public.support_create(req,'melhoria','dashboard','visual','Total gasto','Teste de melhoria','Gostaria de melhorar este cartão.') then raise exception 'duplicate ticket';end if;
+perform set_config('support.test.ticket',ticket::text,true);
+perform set_config('request.jwt.claim.sub',b::text,true);
+denied:=false;begin perform public.support_reply(ticket,gen_random_uuid(),'Tentativa de acesso indevido');exception when others then denied:=true;end;
+if not denied then raise exception 'partner reply allowed';end if;
+denied:=false;begin perform public.support_make_improvement(ticket);exception when others then denied:=true;end;
+if not denied then raise exception 'ordinary admin allowed';end if;
+perform set_config('request.jwt.claim.sub','ab051e38-9541-4f3e-9db4-fa05ed403e84',true);
+improvement:=public.support_make_improvement(ticket);
+if improvement<>public.support_make_improvement(ticket) then raise exception 'duplicate improvement';end if;
+perform public.support_reply(ticket,gen_random_uuid(),'Ajuste desenvolvido para você validar.');
+perform public.support_update_improvement(improvement,'concluida','normal');
+if (select status from public.finance_support_tickets where id=ticket)<>'aguardando_validacao' then raise exception 'missing validation stage';end if;
+perform set_config('request.jwt.claim.sub',a::text,true);
+perform public.support_user_resolution(ticket,gen_random_uuid(),'validar',null);
+if (select status from public.finance_support_tickets where id=ticket)<>'resolvida' then raise exception 'validation failed';end if;
+perform public.support_user_resolution(ticket,gen_random_uuid(),'reabrir','Precisa de outro ajuste no tamanho do cartão.');
+if (select status from public.finance_support_tickets where id=ticket)<>'aberta' then raise exception 'reopen failed';end if;
+if (select status from public.finance_support_improvements where id=improvement)<>'em_execucao' then raise exception 'backlog did not reopen';end if;
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub',current_setting('support.test.b'),true);
+do $$ begin
+if exists(select 1 from public.finance_support_tickets where id=current_setting('support.test.ticket')::uuid) then raise exception 'ticket RLS leaked to partner';end if;
+if exists(select 1 from public.finance_support_messages where ticket_id=current_setting('support.test.ticket')::uuid) then raise exception 'messages RLS leaked';end if;
+if exists(select 1 from public.finance_support_improvements) then raise exception 'backlog RLS leaked';end if;
+end $$;
+select set_config('request.jwt.claim.sub',current_setting('support.test.a'),true);
+do $$ begin if not exists(select 1 from public.finance_support_tickets where id=current_setting('support.test.ticket')::uuid) then raise exception 'own ticket invisible';end if;end $$;
+reset role;
+select 'Passed: private even for couple, authorization, idempotence, delivery, validation, reopening and RLS' as result;
+rollback;
