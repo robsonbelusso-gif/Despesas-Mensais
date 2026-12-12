@@ -692,8 +692,10 @@ function renderList() {
   document.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       if (confirm("Excluir este lançamento novo? A base histórica não pode ser alterada.")) {
+        const snapshot = novos.find((item) => item.id === btn.dataset.del);
         novos = await storeRemove(btn.dataset.del, novos);
         render();
+        if (snapshot && typeof offerUndo === "function") offerUndo("Lançamento excluído.", () => restoreTransaction(snapshot));
       }
     });
   });
@@ -716,8 +718,10 @@ function renderRecentNovos() {
   host.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       if (confirm("Excluir este lançamento novo?")) {
+        const snapshot = novos.find((item) => item.id === btn.dataset.del);
         novos = await storeRemove(btn.dataset.del, novos);
         render();
+        if (snapshot && typeof offerUndo === "function") offerUndo("Lançamento excluído.", () => restoreTransaction(snapshot));
       }
     });
   });
@@ -983,7 +987,10 @@ function initCartoes() {
     if (!nome) { setText("cartoes-msg", "Informe o nome do cartão."); return; }
     if (!banco) { setText("cartoes-msg", "Informe o banco."); return; }
     if (!pessoa) { setText("cartoes-msg", "Informe de quem é o cartão."); return; }
-    await persistCartaoAdd({ nome, banco, pessoa });
+    const fechamento = Number(el("f-cartao-fechamento")?.value) || null;
+    const vencimento = Number(el("f-cartao-vencimento")?.value) || null;
+    if (Boolean(fechamento) !== Boolean(vencimento)) { setText("cartoes-msg", "Informe fechamento e vencimento juntos, ou deixe os dois em branco."); return; }
+    await persistCartaoAdd({ nome, banco, pessoa, fechamento_dia: fechamento, vencimento_dia: vencimento });
     setText("cartoes-msg", `Cartão "${nome}" adicionado.`);
     form.reset();
     render();
@@ -1226,7 +1233,14 @@ function renderContas() {
     }).join("");
     host.querySelectorAll("[data-dar-baixa]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        await persistBaixa(btn.dataset.darBaixa, contasMes);
+        const paidId = btn.dataset.darBaixa;
+        const paidMonth = contasMes;
+        const paidWorkspace = Store.space.workspaceId;
+        await persistBaixa(paidId, paidMonth);
+        if (typeof offerUndo === "function") offerUndo("Baixa registrada.", async () => {
+          if (Store.space.workspaceId !== paidWorkspace) throw new Error("Volte ao espaço original para desfazer.");
+          await persistDesfazerBaixa(paidId, paidMonth);
+        });
         setText("contas-msg", "Baixa registrada — só marca como paga, não cria lançamento.");
         render();
       });
@@ -1887,6 +1901,7 @@ function initSpaceSwitch() {
         const data = await Store.switchSpace(tipo);
         syncStoreData(data);
         spaceTipo = tipo;
+        if (typeof reloadExperiencePreferences === "function") await reloadExperiencePreferences();
         state.mes = "todos";
         updateSpaceUI();
         await atualizarNomesDoEspaco();
@@ -2095,21 +2110,21 @@ async function checkAssinatura() {
 }
 /* ---------- Tour inicial ---------- */
 // Ao adicionar ou alterar um fluxo do app, atualize seus passos, destinos e o alvo do Tour.
-const LS_TOUR = "sodotarp-finance-tour-v4";
+const LS_TOUR = "sodotarp-finance-tour-v5";
 const tourStorageKey = () => LS_TOUR + ":" + (Auth.getUserId() || "local");
 const TOUR_STEPS = [
   {"pagina":"","titulo":"Bem-vindo ao Sodotarp Finance","texto":"Aprenda a navegar e registrar seus primeiros dados.","seletor":".space-switch"},
   {"pagina":"index.html","titulo":"Pessoal e Casal","texto":"Alterne entre seu espaço pessoal e o espaço compartilhado. Ao selecionar Casal, o painel oferece criar o espaço ou entrar com um código de convite.","seletor":".space-switch"},
   {"pagina":"index.html","titulo":"Dashboard e períodos","texto":"Use os filtros para acompanhar a evolução, os totais e os gastos por período.","seletor":"#periodo-card"},
-  {"pagina":"lancar.html","titulo":"Lançar gasto","texto":"Preencha data, valor, descrição, categoria e pagamento, e salve no espaço selecionado.","seletor":"#gasto-form"},
+  {"pagina":"lancar.html","titulo":"Lançar gasto e favoritos","texto":"Preencha valor, descrição, categoria e pagamento e salve o gasto. Salvar como favorito guarda o preenchimento para reutilizar, com a data de hoje, depois da sua conferência.","seletor":"#gasto-form"},
   {"pagina":"lancamentos.html","titulo":"Consultar lançamentos","texto":"Use os filtros para localizar gastos e as ações de cada lançamento para corrigir registros.","seletor":"main .card"},
   {"pagina":"relatorio.html","titulo":"Relatório","texto":"Consulte o resumo dos gastos por período e categoria e, no Casal, a divisão entre as pessoas.","seletor":"main .card"},
   {"pagina":"metas.html","titulo":"Metas","texto":"Defina limites mensais por categoria e acompanhe quanto já foi gasto.","seletor":"#metas-list"},
   {"pagina":"despesas-fixas.html","titulo":"Despesas fixas","texto":"Cadastre despesas recorrentes nesta tela e acompanhe os vencimentos.","seletor":"#fixa-form"},
-  {"pagina":"contas.html","titulo":"Contas","texto":"As contas estão separadas em vencidas, próximas e pagas, com o total de cada grupo. Use Dar baixa quando pagar e consulte as parcelas restantes.","seletor":"#ct-resumo"},
+  {"pagina":"contas.html","titulo":"Contas e lembretes","texto":"As contas estão separadas em vencidas, próximas e pagas. Use Dar baixa ao pagar. Configure os lembretes para ver avisos no app e use Desfazer para reverter uma baixa recente.","seletor":"#ct-resumo"},
   {"pagina":"contas.html","titulo":"Cadastrar conta","texto":"Use Cadastrar conta para descer até o formulário. Uma compra de 1x pode ser cadastrada como parcelada sem virar recorrente.","seletor":"#btn-cadastrar-conta"},
   {"pagina":"contas.html","titulo":"Preencher a conta","texto":"Informe descrição, classe, categoria, valor e vencimento. No Casal, informe também o rateio.","seletor":"#conta-form"},
-  {"pagina":"cartoes.html","titulo":"Cartões","texto":"Cadastre nome, banco e titular. O app não pede o número nem a senha do cartão.","seletor":"#cartao-form"},
+  {"pagina":"cartoes.html","titulo":"Cartões e faturas","texto":"Cadastre nome, banco e titular. Informe o fechamento e o vencimento para agrupar as compras registradas a crédito em faturas estimadas. Confira sempre a fatura do banco.","seletor":"#cartao-form"},
   {"pagina":"ajuda.html","titulo":"Bot do Telegram","texto":"Gere um código para vincular o bot e registrar despesas pela conversa no espaço escolhido.","seletor":"#btn-gerar-codigo-tg"},
   {"pagina":"ajuda.html","titulo":"Ajuda e assinatura","texto":"Consulte as orientações do app e volte aqui para repetir o Tour. Os valores vigentes aparecem na tela de assinatura.","seletor":"#btn-ver-tour"},
 ];
@@ -2311,6 +2326,7 @@ function render() {
   safe(renderBars, "pay-chart", sumBy(per, (t) => t.pagamento), per.reduce((s, t) => s + t.valor, 0));
   safe(renderBars, "card-chart", sumBy(per, (t) => t.cartao), per.reduce((s, t) => s + t.valor, 0));
   safe(renderDaily, per);
+  if (typeof renderExperience === "function") safe(renderExperience);
   safe(renderList);
   safe(renderRecentNovos);
   safe(renderMetas);
@@ -2695,6 +2711,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initConta);
   safe(initTour);
   safe(initAtualizar);
+  if (typeof initExperience === "function") await initExperience();
   try {
     render();
     appPronto = true;
