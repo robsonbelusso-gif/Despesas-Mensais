@@ -2249,6 +2249,9 @@ function renderAdmin() {
       const { data, error } = await client.rpc("admin_listar_assinaturas");
       if (error) throw error;
       const rows = data || [];
+      const confirmationResult = await client.rpc("admin_confirmacoes_email");
+      const confirmations = new Map((confirmationResult.data || []).map((r) => [r.user_id, r]));
+      const confirmationFailed = Boolean(confirmationResult.error);
       const pendentes = rows.filter((r) => r.pagamento_pendente).length;
       const ativos = rows.filter((r) => r.status === "ativa" || (r.status === "trial" && new Date(r.trial_fim) > new Date())).length;
       const owners = cfgAssinatura().owners || [];
@@ -2260,8 +2263,16 @@ function renderAdmin() {
         const pendente = r.pagamento_pendente ? ` <span class="badge badge-pendente">pagamento a confirmar${r.plano_solicitado ? ` (${r.plano_solicitado})` : ""}</span>` : "";
         const dono = owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
         const novo = eNovo(r) ? ' <span class="badge badge-fixo">🆕 Novo</span>' : "";
+        const confirmation = confirmations.get(r.user_id);
+        const emailStatus = confirmationFailed || !confirmation
+          ? '<span class="badge">Confirmação indisponível</span>'
+          : confirmation.email_confirmado_em
+            ? '<span class="badge badge-fixo">E-mail confirmado</span>'
+            : '<span class="badge badge-pendente">Aguardando confirmação do e-mail</span>';
+        const confirmedDate = confirmation?.email_confirmado_em ? ' · confirmado em ' + safe(new Date(confirmation.email_confirmado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })) : "";
+        const lastLogin = confirmation?.ultimo_acesso_em ? safe(new Date(confirmation.ultimo_acesso_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })) : (confirmationFailed || !confirmation ? "indisponível" : "ainda não entrou");
         return `<div class="admin-row">
-          <div><b>${safe(r.email || "(sem e-mail)")}</b>${dono}${novo}${pendente}<br>
+          <div><b>${safe(r.email || "(sem e-mail)")}</b>${dono}${novo}${pendente}<br>${emailStatus}<span class="muted">${confirmedDate}<br>Último acesso: ${lastLogin}</span><br>
           <span class="muted">Plano: ${r.plano || "individual"} · Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}<br>Identificador Pix: <b>${("SODOTARP" + String(r.user_id).replace(/-/g, "").slice(0, 8)).toUpperCase()}</b> — confira este código no extrato do banco</span></div>
           <div class="admin-actions">
             ${r.pagamento_pendente ? `<button class="btn" data-confirm="${r.user_id}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
