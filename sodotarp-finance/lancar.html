@@ -9,7 +9,7 @@
   <meta property="og:description" content="Registre um gasto em segundos.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancar.html">
-<link rel="stylesheet" href="styles.css?v=81">
+<link rel="stylesheet" href="styles.css?v=82">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 </head>
@@ -44,13 +44,13 @@
     <div class="tg-banner">🤖 <b>Lançar pelo Telegram</b> — mande a foto da notinha ou digite o valor no bot e ele lança aqui no seu Pessoal. <a class="btn btn-small" id="btn-tg-lancar" href="https://t.me/sodotarpfinance_bot" target="_blank" rel="noopener">Abrir o bot no Telegram</a></div>
     <form id="gasto-form">
       <div class="row">
-        <div><label for="f-pessoa">Quem gastou</label>
+        <div class="gasto-pessoa"><label for="f-pessoa">Quem gastou</label>
           <select id="f-pessoa"></select></div>
-        <div><label for="f-valor">Valor (R$) — ex.: 45,90</label>
+        <div class="gasto-valor"><label for="f-valor">Valor (R$) — ex.: 45,90</label>
           <input id="f-valor" inputmode="decimal" placeholder="45,90" required></div>
       </div>
       <div class="row">
-        <div><label for="f-local">Local / descrição</label>
+        <div class="gasto-local"><label for="f-local">Local / descrição</label>
           <input id="f-local" placeholder="Ex.: Mercado, Padaria, Uber" required></div>
         <div><label for="f-data">Data do gasto</label>
           <input id="f-data" type="date" required></div>
@@ -84,7 +84,7 @@
 <script src="data.js?v=69"></script>
 <script src="store.js?v=77"></script>
 <script src="auth.js?v=77"></script>
-<script src="app.js?v=81"></script>
+<script src="app.js?v=82"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>

@@ -9,7 +9,7 @@
   <meta property="og:description" content="Veja todos os lançamentos da casa, por pessoa, categoria e cartão.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancamentos.html">
-<link rel="stylesheet" href="styles.css?v=81">
+<link rel="stylesheet" href="styles.css?v=82">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 </head>
@@ -41,14 +41,15 @@
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card">
     <h2>Lançamentos</h2>
-    <div class="filters">
+    <details class="filter-panel"><summary>Filtrar lançamentos</summary><div class="filters">
       <select id="f-mes"></select>
       <select id="f-pessoa"><option value="todos">Todas as pessoas</option></select>
       <select id="f-categoria-f"></select>
       <select id="f-pagamento-f"></select>
       <select id="f-cartao-f"></select>
-      <input id="f-busca" type="search" placeholder="Buscar por local…">
+      <input id="f-busca" type="search" placeholder="Descrição, valor ou categoria…">
     </div>
+    </details>
     <p class="muted" id="list-count"></p>
     <div class="table-wrap">
       <table>
@@ -71,7 +72,7 @@
 <script src="data.js?v=69"></script>
 <script src="store.js?v=77"></script>
 <script src="auth.js?v=77"></script>
-<script src="app.js?v=81"></script>
+<script src="app.js?v=82"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>

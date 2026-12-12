@@ -250,7 +250,7 @@ function filteredTx() {
     if (state.categoria !== "todos" && t.categoria !== state.categoria) return false;
     if (state.pagamento !== "todos" && t.pagamento !== state.pagamento) return false;
     if (state.cartao !== "todos" && t.cartao !== state.cartao) return false;
-    if (state.busca && !normDesc(t.local).includes(normDesc(state.busca))) return false;
+    if (state.busca && !normDesc([t.local, t.categoria, t.pagamento, t.cartao, t.valor, brNum(t.valor)].join(" ")).includes(normDesc(state.busca))) return false;
     return true;
   });
 }
@@ -1255,8 +1255,17 @@ function renderContas() {
   const visiveis = contas
     .map((c) => ({ conta: c, st: contaNoMes(c, contasMes, contasPag, mesAtual) }))
     .filter((x) => x.st.visivel);
-  renderLista("contas-fixas-list", visiveis.filter((x) => x.conta.classe === "Fixa" && categoriaEfetiva(x.conta) === "Única"), "Nenhuma conta fixa neste mês e espaço.");
-  renderLista("contas-parceladas-list", visiveis.filter((x) => x.conta.classe !== "Fixa" || categoriaEfetiva(x.conta) === "Parcelado"), "Nenhuma conta parcelada ou avulsa neste mês e espaço.");
+  const estaVencida = (item) => !item.st.paga && (item.st.vencida || contasMes < mesAtual || (contasMes === mesAtual && Number(item.conta.dia) < new Date().getDate()));
+  const grupos = [
+    ["vencidas", visiveis.filter(estaVencida), "Nenhuma conta vencida."],
+    ["proximas", visiveis.filter((item) => !item.st.paga && !estaVencida(item)), "Nenhuma conta pendente neste período."],
+    ["pagas", visiveis.filter((item) => item.st.paga), "Nenhuma conta paga neste período."],
+  ];
+  for (const [nome, itens, vazio] of grupos) {
+    itens.sort((a, b) => Number(a.conta.dia) - Number(b.conta.dia));
+    setText(`contas-${nome}-total`, `${itens.length} conta(s) · ${brl(itens.reduce((total, item) => total + Number(item.conta.valor_parcela), 0))}`);
+    renderLista(`contas-${nome}-list`, itens, vazio);
+  }
   const quitadas = contas.filter((c) => contaQuitada(c, mesAtual, contasPag));
   const qCard = el("contas-quitadas-card");
   if (qCard) qCard.hidden = !quitadas.length;
@@ -2096,7 +2105,7 @@ const TOUR_STEPS = [
   {"pagina":"relatorio.html","titulo":"Relatório","texto":"Consulte o resumo dos gastos por período e categoria e, no Casal, a divisão entre as pessoas.","seletor":"main .card"},
   {"pagina":"metas.html","titulo":"Metas","texto":"Defina limites mensais por categoria e acompanhe quanto já foi gasto.","seletor":"#metas-list"},
   {"pagina":"despesas-fixas.html","titulo":"Despesas fixas","texto":"Cadastre despesas recorrentes nesta tela e acompanhe os vencimentos.","seletor":"#fixa-form"},
-  {"pagina":"contas.html","titulo":"Contas","texto":"Veja os valores do mês, o que foi pago e as parcelas restantes. Use Dar baixa quando pagar uma conta.","seletor":"#ct-resumo"},
+  {"pagina":"contas.html","titulo":"Contas","texto":"As contas estão separadas em vencidas, próximas e pagas, com o total de cada grupo. Use Dar baixa quando pagar e consulte as parcelas restantes.","seletor":"#ct-resumo"},
   {"pagina":"contas.html","titulo":"Cadastrar conta","texto":"Use Cadastrar conta para descer até o formulário. Uma compra de 1x pode ser cadastrada como parcelada sem virar recorrente.","seletor":"#btn-cadastrar-conta"},
   {"pagina":"contas.html","titulo":"Preencher a conta","texto":"Informe descrição, classe, categoria, valor e vencimento. No Casal, informe também o rateio.","seletor":"#conta-form"},
   {"pagina":"cartoes.html","titulo":"Cartões","texto":"Cadastre nome, banco e titular. O app não pede o número nem a senha do cartão.","seletor":"#cartao-form"},
@@ -2363,6 +2372,8 @@ function initForm() {
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit.disabled) return;
     setText("form-msg", "");
     const valor = parseValor(el("f-valor").value);
     if (!Number.isFinite(valor) || valor <= 0) { setText("form-msg", "Informe um valor válido maior que zero."); return; }
@@ -2387,7 +2398,17 @@ function initForm() {
     const patch = editTx
       ? { data: tx.data, hora: tx.hora, pessoa: tx.pessoa, pagamento: tx.pagamento, local: tx.local, valor: tx.valor, cartao: tx.cartao, categoria: tx.categoria, kind: tx.kind }
       : tx;
-    const salvar = editTx ? (t) => storeUpdate(editId, t, novos) : (t) => storeAdd(t, novos);
+    const salvar = async (dados) => {
+      submit.disabled = true;
+      const label = submit.textContent;
+      submit.textContent = "Salvando…";
+      try {
+        return await (editTx ? storeUpdate(editId, dados, novos) : storeAdd(dados, novos));
+      } finally {
+        submit.disabled = false;
+        submit.textContent = label;
+      }
+    };
 
     // Lembra as escolhas para o próximo lançamento rápido.
     saveUltimoUso({ pessoa: tx.pessoa, pagamento: tx.pagamento, cartao: tx.cartao, categoria: tx.categoria });
