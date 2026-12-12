@@ -923,7 +923,7 @@ function initFixas() {
   if (sel && !sel.options.length) {
     sel.innerHTML = CATEGORIAS.map((o) => `<option value="${o}">${o}</option>`).join("");
   }
-  form.addEventListener("submit", async (e) => {
+  form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     const descricao = el("f-fixa-desc").value.trim();
     const valor = parseValor(el("f-fixa-valor").value);
@@ -941,7 +941,7 @@ function initFixas() {
     setText("fixas-msg", `Despesa fixa "${descricao}" adicionada.`);
     form.reset();
     render();
-  });
+  }));
 }
 
 /* ---------- Cartões e contas ---------- */
@@ -979,7 +979,7 @@ function initCartoes() {
   const form = el("cartao-form");
   if (!form) return;
   safe(fillCartaoPessoaOptions);
-  form.addEventListener("submit", async (e) => {
+  form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     const nome = el("f-cartao-nome").value.trim();
     const banco = el("f-cartao-banco").value.trim();
@@ -994,7 +994,7 @@ function initCartoes() {
     setText("cartoes-msg", `Cartão "${nome}" adicionado.`);
     form.reset();
     render();
-  });
+  }));
 }
 
 /* ---------- Contas: fixas, parceladas, entradas e resumo do mês ---------- */
@@ -1453,7 +1453,7 @@ function initContas() {
   el("btn-mes-prox")?.addEventListener("click", () => { contasMes = addMonths(contasMes, 1); render(); });
   el("btn-mes-atual")?.addEventListener("click", () => { contasMes = currentMonth(); render(); });
   el("conta-cancel-edit")?.addEventListener("click", () => { limparFormConta(); setText("conta-msg", "Edição cancelada."); });
-  form.addEventListener("submit", async (e) => {
+  form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     const descricao = el("f-conta-desc").value.trim();
     const total = parseValor(el("f-conta-total").value);
@@ -1496,10 +1496,10 @@ function initContas() {
     }
     limparFormConta();
     render();
-  });
+  }));
   const eForm = el("entrada-form");
   if (eForm) {
-    eForm.addEventListener("submit", async (e) => {
+    eForm.addEventListener("submit", financeGuardSubmit(async (e) => {
       e.preventDefault();
       const descricao = el("f-entrada-desc").value.trim();
       const valor = parseValor(el("f-entrada-valor").value);
@@ -1519,7 +1519,7 @@ function initContas() {
       }
       limparFormEntrada();
       render();
-    });
+    }));
   }
 }
 
@@ -2249,6 +2249,9 @@ function renderAdmin() {
       const { data, error } = await client.rpc("admin_listar_assinaturas");
       if (error) throw error;
       const rows = data || [];
+      const termsResult = await client.rpc("admin_aceites_termos");
+      const termsAccepted = new Map((termsResult.data || []).map((r) => [r.user_id, r]));
+      const termsPending = termsResult.error ? null : rows.filter(r => !termsAccepted.has(r.user_id)).length;
       const confirmationResult = await client.rpc("admin_confirmacoes_email");
       const confirmations = new Map((confirmationResult.data || []).map((r) => [r.user_id, r]));
       const confirmationFailed = Boolean(confirmationResult.error);
@@ -2257,12 +2260,14 @@ function renderAdmin() {
       const owners = cfgAssinatura().owners || [];
       const eNovo = (r) => !owners.includes(r.user_id) && r.created_at && Date.now() - new Date(r.created_at).getTime() < 7 * 24 * 60 * 60 * 1000;
       const novos = rows.filter(eNovo).length;
-      setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado.\n${novos ? `${novos} cadastro(s) nos últimos 7 dias. Não precisam de aprovação para acessar.\n` : ""}${pendentes ? `${pendentes} pagamento(s) informado(s) pelos usuários aguardando conferência do Pix.` : "Nenhum pagamento informado aguardando conferência do Pix."}`);
+      setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado.\n${termsPending === null ? "Aceites indisponíveis." : termsPending + " usuário(s) ainda não aceitaram os Termos vigentes."}\n${novos ? `${novos} cadastro(s) nos últimos 7 dias. Não precisam de aprovação para acessar.\n` : ""}${pendentes ? `${pendentes} pagamento(s) informado(s) pelos usuários aguardando conferência do Pix.` : "Nenhum pagamento informado aguardando conferência do Pix."}`);
       const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[c]));
       host.innerHTML = rows.map((r) => {
         const pendente = r.pagamento_pendente ? ` <span class="badge badge-pendente">pagamento a confirmar${r.plano_solicitado ? ` (${r.plano_solicitado})` : ""}</span>` : "";
         const dono = owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
         const novo = eNovo(r) ? ' <span class="badge badge-fixo">🆕 Novo</span>' : "";
+        const terms = termsAccepted.get(r.user_id);
+        const termsLabel = termsResult.error ? "Aceite dos Termos indisponível" : terms ? "Termos aceitos · versão " + safe(terms.version) + " · " + safe(new Date(terms.accepted_at).toLocaleString("pt-BR", {timeZone:"America/Sao_Paulo"})) : "Termos ainda não aceitos";
         const confirmation = confirmations.get(r.user_id);
         const emailStatus = confirmationFailed || !confirmation
           ? '<span class="badge">Confirmação indisponível</span>'
@@ -2272,7 +2277,7 @@ function renderAdmin() {
         const confirmedDate = confirmation?.email_confirmado_em ? ' · confirmado em ' + safe(new Date(confirmation.email_confirmado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })) : "";
         const lastLogin = confirmation?.ultimo_acesso_em ? safe(new Date(confirmation.ultimo_acesso_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })) : (confirmationFailed || !confirmation ? "indisponível" : "ainda não entrou");
         return `<div class="admin-row">
-          <div><b>${safe(r.email || "(sem e-mail)")}</b>${dono}${novo}${pendente}<br>${emailStatus}<span class="muted">${confirmedDate}<br>Último acesso: ${lastLogin}</span><br>
+          <div><b>${safe(r.email || "(sem e-mail)")}</b>${dono}${novo}${pendente}<br>${emailStatus}<span class="muted">${confirmedDate}<br>${termsLabel}<br>Último acesso: ${lastLogin}</span><br>
           <span class="muted">Plano: ${r.plano || "individual"} · Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}<br>Identificador Pix: <b>${("SODOTARP" + String(r.user_id).replace(/-/g, "").slice(0, 8)).toUpperCase()}</b> — confira este código no extrato do banco</span></div>
           <div class="admin-actions">
             ${r.pagamento_pendente ? `<button class="btn" data-confirm="${r.user_id}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
@@ -2436,7 +2441,7 @@ function initForm() {
     setText("form-msg", `Editando: ${editTx.local} — ${brl(editTx.valor)} (${formatISODate(editTx.data)}).`);
   }
 
-  form.addEventListener("submit", async (e) => {
+  form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     const submit = form.querySelector('button[type="submit"]');
     if (submit.disabled) return;
@@ -2509,7 +2514,7 @@ function initForm() {
     if (u.pagamento) el("f-pagamento").value = u.pagamento;
     if (u.cartao) el("f-cartao").value = u.cartao;
     if (u.categoria) el("f-categoria").value = u.categoria;
-  });
+  }));
 }
 
 function fillPessoaOptions() {
@@ -2676,7 +2681,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     if (HAS_AUTH && (await Auth.requireSession())) return; // redirecionou p/ login
   } catch (e) {
-    console.warn("Guarda de login indisponível, seguindo sem login:", e);
+    showError("Não foi possível verificar o login. Atualize a página para tentar novamente.");
+    return;
+  }
+
+  // Aceite individual vigente antes de carregar ou alterar dados.
+  try {
+    if (HAS_AUTH && !(await ensureFinanceTerms())) return;
+  } catch (e) {
+    showError("Não foi possível verificar os Termos. Atualize a página.");
+    return;
   }
 
   // 2. Histórico e lançamentos vêm do Store (tabela `lancamentos` do
@@ -2731,6 +2745,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initNav);
   safe(mostrarAvisoPagamentos);
   safe(initInfo);
+  safe(initFinanceDataExport);
   safe(initPeriodo);
   if (el("dashboard-filters")) {
     const options = (id, values, label) => {
@@ -2764,3 +2779,4 @@ document.addEventListener("DOMContentLoaded", async () => {
     showError("Não foi possível mostrar o painel. Atualize a página — se continuar, limpe o cache do navegador.");
   }
 });
+

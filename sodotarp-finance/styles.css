@@ -472,3 +472,12 @@ body[data-page="relatorio"] #f-mes-rel { min-height:44px;padding:8px 10px;font-s
  .filter-panel { padding:12px; }
  .filter-panel summary { padding:4px 0;min-height:44px;display:flex;align-items:center; }
 }
+
+.finance-terms-dialog { width:min(720px,calc(100% - 24px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;border:1px solid #ddd;border-radius:16px;padding:20px;color:#202124;background:white; }
+.finance-terms-dialog::backdrop { background:#0009; }
+.terms-document { white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.6;max-height:42dvh;overflow:auto;border:1px solid #ddd;padding:12px;border-radius:8px; }
+.terms-check { display:flex;gap:12px;align-items:flex-start;padding:12px 0; }
+.terms-check input { width:22px;height:22px;flex-shrink:0;margin-top:2px; }
+.terms-actions { display:flex;flex-wrap:wrap;gap:8px; }
+.terms-actions button { min-height:44px; }
+@media(max-width:560px){.finance-terms-dialog{padding:14px}.terms-actions{display:grid;grid-template-columns:1fr}.terms-document{max-height:36dvh}}

@@ -917,11 +917,11 @@ const Store = {
       workspace_id: this.space.workspaceId,
       user_id: this.uid,
     });
-    const next = [...currentList, item];
+    const next = currentList.some(t => t.id === item.id) ? currentList : [...currentList, item];
     if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
       try {
         const client = await this._ensureClient();
-        const { error } = await client.from(SUPABASE_TABLE).insert(this._toRow(item));
+        const { error } = await client.from(SUPABASE_TABLE).upsert(this._toRow(item), { onConflict: "id", ignoreDuplicates: true });
         if (error) throw error;
         this.saveLocalNovos(this.space.tipo, next);
         this._setStatus("sync");
