@@ -51,11 +51,28 @@ function paintCoupleBudget(ws,month){
  const refresh=budgetElement("button","Atualizar resumo","btn-ghost");refresh.type="button";refresh.onclick=()=>{coupleBudgetKey="";renderCoupleBudget();};row.append(refresh);host.append(row);
  host.append(budgetElement("p","Entradas mensais cadastradas no Pessoal + contas pessoais dos dois e contas compartilhadas deste mês, contadas uma única vez.","muted"));
  const cards=budgetElement("div",null,"kpis");
- for(const [label,value,note]of [
-  ["Entradas do casal",v.income,"Soma das entradas mensais autorizadas"],
-  ["Saídas previstas (contas)",v.expenses,"Pessoais dos dois + compartilhadas, sem somar o rateio novamente"],
-  ["Saldo previsto",v.result,"Entradas menos contas previstas; não é saldo bancário"]
- ]){const card=budgetElement("div",null,"kpi");card.append(budgetElement("div",label,"label"),budgetElement("div",value==null?"Aguardando autorização":brl(arredondar(value)),"value"),budgetElement("div",note,"sub"));cards.append(card);}
+ const authorize=" Para liberar os totais, cada pessoa deve entrar na própria conta, selecionar Casal, abrir Controlar o compartilhamento dos meus totais, marcar o que deseja compartilhar e tocar em Salvar minha escolha. As descrições do Pessoal continuam privadas. É necessário ter duas pessoas vinculadas.";
+ for(const [label,value,note,explanation]of [
+  ["Entradas do casal",v.income,"Soma das entradas mensais autorizadas","Soma as entradas mensais cadastradas no Pessoal de cada integrante que autorizou o compartilhamento. É a base atual do cadastro, não um extrato bancário nem a reconstrução da renda de meses anteriores. Aguardando autorização significa que falta o aceite de um integrante ou o vínculo da outra pessoa."+authorize],
+  ["Saídas previstas (contas)",v.expenses,"Pessoais dos dois + compartilhadas, sem somar o rateio novamente","Soma as contas pessoais autorizadas dos dois e as contas compartilhadas do mês, uma única vez. O rateio das contas do Casal não é somado novamente. Inclui as contas previstas para o mês, pagas ou pendentes; não inclui os gastos avulsos da aba Despesas. Se faltar autorização para as contas pessoais de alguém, o total não é tratado como zero."+authorize],
+  ["Saldo previsto",v.result,"Entradas menos contas previstas; não é saldo bancário","É o total das entradas do Casal menos as saídas previstas das contas pessoais e compartilhadas. Um resultado positivo indica uma sobra estimada; negativo indica que as contas previstas superam as entradas. Não é o saldo disponível no banco e não inclui gastos avulsos. Só é calculado quando os dois autorizam os totais necessários."+authorize]
+ ]){
+  const card=budgetElement("div",null,"kpi"),heading=budgetElement("div",label+" ","label");
+  const info=budgetElement("button","i","info-btn");info.type="button";info.setAttribute("aria-label","Como funciona: "+label);
+  info.addEventListener("click",event=>{
+   event.stopPropagation();
+   if(!document.getElementById("info-modal")&&typeof initInfo==="function")initInfo();
+   const modal=document.getElementById("info-modal"),text=document.getElementById("info-modal-text");
+   if(modal&&text){
+    text.textContent=explanation;
+    const panel=modal.querySelector(".info-modal-card");
+    if(panel){panel.style.maxHeight="calc(100dvh - 40px)";panel.style.overflowY="auto";panel.style.overscrollBehavior="contain";panel.style.boxSizing="border-box";}
+    modal.setAttribute("role","dialog");modal.setAttribute("aria-label",label);modal.hidden=false;
+    document.getElementById("info-modal-fechar")?.focus({preventScroll:true});
+   }
+  });
+  heading.append(info);card.append(heading,budgetElement("div",value==null?"Aguardando autorização":brl(arredondar(value)),"value"),budgetElement("div",note,"sub"));cards.append(card);
+ }
  host.append(cards);
  if(!v.hasPair)host.append(budgetElement("p","Vincule a outra pessoa ao Casal para completar este resumo.","muted"));
  const breakdown=budgetElement("div",null,"couple-budget-breakdown");
