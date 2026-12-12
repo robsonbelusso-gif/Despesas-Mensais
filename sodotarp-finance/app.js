@@ -669,10 +669,35 @@ function sortTxDesc(a, b) {
   return txMomento(b).localeCompare(txMomento(a)) || String(b.criado_em || "").localeCompare(String(a.criado_em || ""));
 }
 
+
+function renderExpenseTotals(list,hostId) {
+ const host=el(hostId);if(!host)return;
+ let fixed=0,extra=0,variable=0;
+ for(const tx of list){
+  const account=contas.find(c=>normDesc(c.descricao)===normDesc(tx.local) && Math.abs(Number(c.valor_parcela)-Number(tx.valor))<0.01);
+  if(isFixo(tx)||account?.classe==="Fixa")fixed+=Number(tx.valor);
+  else if(account?.classe==="Extra")extra+=Number(tx.valor);
+  else variable+=Number(tx.valor);
+ }
+ const values=[["Fixas registradas",fixed],["Extras registradas",extra],["Variáveis / demais gastos",variable],["Total registrado",fixed+extra+variable]];
+ host.innerHTML=values.map(([label,value])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div></div>').join("");
+}
+function renderPlannedTotals(){
+ const host=el("dashboard-planned-totals");if(!host)return;
+ const mes=el("dashboard-planned-month").value||currentMonth();let fixed=0,extra=0,variable=0;
+ for(const c of contas){
+  const st=contaNoMes(c,mes,contasPag,currentMonth());if(!st.visivel)continue;
+  const v=Number(c.valor_parcela)||0;
+  if(c.classe==="Fixa")fixed+=v;else if(c.classe==="Extra")extra+=v;else variable+=v;
+ }
+ host.innerHTML=[["Contas fixas",fixed],["Contas extras",extra],["Contas variáveis",variable],["Total previsto",fixed+extra+variable]].map(([label,value])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div></div>').join("");
+}
+
 function renderList() {
   const body = el("tx-body");
   if (!body) return;
   const list = filteredTx().slice().sort(sortTxDesc);
+  renderExpenseTotals(list,"list-expense-totals");
   setText("list-count", `${list.length} lançamentos · ${brl(list.reduce((s, t) => s + t.valor, 0))}`);
   body.innerHTML = list.map((t) => `
     <tr>
@@ -792,14 +817,21 @@ function initMetas() {
 }
 
 /* ---------- Despesas fixas ---------- */
-function fixaPagaNoMes(fixa, mes) {
-  return expenseTx(allTx()).some(
-    (t) =>
-      monthOfDate(t.data) === mes &&
-      normDesc(t.local) === normDesc(fixa.descricao) &&
-      Math.abs(t.valor - fixa.valor) < 0.01,
-  );
+function fixaMesAtivo(f,mes) {
+  if(!f.parcelas)return true;
+  const n=monthDiff(f.inicio_mes,mes);
+  return n>=0 && n<Number(f.parcelas);
 }
+function fixaValorMes(f,mes) {
+  if(!f.parcelas)return Number(f.valor);
+  const n=monthDiff(f.inicio_mes,mes),total=Math.round(Number(f.valor_total)*100),base=Math.floor(total/Number(f.parcelas));
+  return (n===Number(f.parcelas)-1?total-base*(Number(f.parcelas)-1):base)/100;
+}
+function fixaLancamentoMes(f,mes) {
+  return expenseTx(allTx()).find(t=>monthOfDate(t.data)===mes && (t.despesa_fixa_id===f.id ||
+    (!t.despesa_fixa_id && normDesc(t.local)===normDesc(f.descricao) && Math.abs(t.valor-fixaValorMes(f,mes))<0.01)));
+}
+function fixaPagaNoMes(fixa,mes) { return !!fixaLancamentoMes(fixa,mes); }
 // Gasto "parecido" no mês: mesmo valor e mesma categoria, mesmo com
 // descrição diferente (ex.: o débito veio pela automação do banco).
 // Serve para não lançar a fixa duas vezes.
@@ -808,7 +840,7 @@ function fixaSimilarNoMes(fixa, mes) {
     (t) =>
       monthOfDate(t.data) === mes &&
       t.categoria === fixa.categoria &&
-      Math.abs(t.valor - fixa.valor) < 0.01,
+      Math.abs(t.valor - fixaValorMes(fixa,mes)) < 0.01,
   );
 }
 function fixaTipo(f) { return f.tipo === "recorrente" ? "recorrente" : "fixa"; }
@@ -818,7 +850,7 @@ function fixaTipo(f) { return f.tipo === "recorrente" ? "recorrente" : "fixa"; }
 // como o aluguel que já estava na base.
 function isFixo(tx) {
   if (!tx || tx.kind !== "expense") return false;
-  if (tx.fixo === true) return true;
+  if (tx.fixo === true || tx.despesa_fixa_id) return true;
   return fixas.some((f) =>
     normDesc(tx.local) === normDesc(f.descricao) &&
     tx.categoria === f.categoria &&
@@ -833,13 +865,14 @@ function criarGastoFixa(fixa, mes) {
   const dia = Math.min(fixa.dia, daysInMonth(mes));
   const ultimo = loadUltimoUso();
   return {
+    despesa_fixa_id: fixa.id,
     data: `${mes}-${String(dia).padStart(2, "0")}`,
     hora: new Date().toTimeString().slice(0, 5),
     pessoa: ultimo.pessoa || nomesDoEspaco[0] || nomePessoal(),
     origem: "App",
     pagamento: "Débito",
     local: fixa.descricao,
-    valor: fixa.valor,
+    valor: fixaValorMes(fixa,mes),
     cartao: "Não identificado",
     categoria: fixa.categoria,
     kind: "expense",
@@ -853,8 +886,8 @@ async function processarFixasRecorrentes() {
   const mes = currentMonth();
   const hoje = Number(todayISO().slice(8, 10));
   for (const fixa of fixas) {
-    if (fixaTipo(fixa) !== "recorrente") continue;
-    if (hoje < fixa.dia) continue;
+    if (fixaTipo(fixa) !== "recorrente" || !fixaMesAtivo(fixa,mes)) continue;
+    if (hoje < Math.min(fixa.dia,daysInMonth(mes))) continue;
     if (fixaPagaNoMes(fixa, mes) || fixaSimilarNoMes(fixa, mes)) continue;
     const tx = criarGastoFixa(fixa, mes);
     const dup = allTx().find((t) => isPotentialDuplicate(tx, t));
@@ -863,84 +896,100 @@ async function processarFixasRecorrentes() {
   }
 }
 
-function renderFixas() {
-  const host = el("fixas-list");
-  if (!host) return;
-  const mes = currentMonth();
-  setText("fixas-title", `Despesas fixas — ${monthName(mes)}`);
-  if (!fixas.length) {
-    host.innerHTML = '<p class="muted">Nenhuma despesa fixa cadastrada neste espaço. Adicione uma abaixo.</p>';
-    return;
-  }
-  const total = fixas.reduce((s, f) => s + f.valor, 0);
-  const pagas = fixas.filter((f) => fixaPagaNoMes(f, mes)).length;
-  setText("fixas-resumo", `${fixas.length} fixas · ${brl(total)}/mês · ${pagas} paga(s) neste mês`);
-  host.innerHTML = fixas.map((f) => {
-    const paga = fixaPagaNoMes(f, mes);
-    const tipo = fixaTipo(f);
-    return `<div class="fixa-row">
-      <span class="fixa-desc">${f.descricao} <span class="muted">· ${f.categoria} · dia ${f.dia} · ${tipo === "recorrente" ? "Recorrente" : "Fixa"}</span></span>
-      <span class="fixa-valor">${brl(f.valor)}</span>
-      <span class="badge ${paga ? "badge-paga" : "badge-pendente"}">${paga ? "Paga ✓" : "Pendente"}</span>
-      ${tipo === "recorrente"
-        ? '<span class="muted">Lança sozinha</span>'
-        : `<button class="btn-ghost btn-mini" data-lancar-fixa="${f.id}" type="button" ${paga ? "disabled" : ""}>Lançar agora</button>`}
-      <button class="btn-link" data-del-fixa="${f.id}" type="button">excluir</button>
-    </div>`;
-  }).join("");
-  host.querySelectorAll("[data-lancar-fixa]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const fixa = fixas.find((f) => f.id === btn.dataset.lancarFixa);
-      if (!fixa || fixaPagaNoMes(fixa, mes)) return;
-      const similar = fixaSimilarNoMes(fixa, mes);
-      if (similar && !confirm(`Já existe um gasto de ${brl(similar.valor)} em ${similar.categoria} neste mês ("${similar.local}", ${formatISODate(similar.data)}). Lançar "${fixa.descricao}" mesmo assim?`)) return;
-      const tx = criarGastoFixa(fixa, mes);
-      const dup = allTx().find((t) => isPotentialDuplicate(tx, t));
-      if (dup) {
-        setText("fixas-msg", `Já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)} — não lancei de novo.`);
-        return;
-      }
-      novos = await storeAdd(tx, novos);
-      setText("fixas-msg", `Lançado: ${brl(tx.valor)} — ${tx.local} (${formatISODate(tx.data)}).`);
-      render();
-    });
-  });
-  host.querySelectorAll("[data-del-fixa]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      if (confirm("Excluir esta despesa fixa?")) {
-        await persistFixaRemove(btn.dataset.delFixa);
-        render();
-      }
-    });
-  });
+function fixaEscape(value) { return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function resetFixaForm() {
+  const form=el("fixa-form");if(!form)return;
+  form.reset();delete form.dataset.editId;delete form.dataset.workspace;
+  el("fixa-submit").textContent="Adicionar despesa fixa";
+  el("fixa-cancel").hidden=true;el("fixa-parcelas-fields").hidden=true;
+  el("f-fixa-parcelas").required=false;el("f-fixa-inicio").required=false;
+  el("f-fixa-inicio").value=currentMonth();
+  el("fixa-valor-label").textContent="Valor mensal (R$)";
 }
-
+function renderFixas() {
+ const host=el("fixas-list");if(!host)return;
+ const form=el("fixa-form");
+ if(form?.dataset.workspace && form.dataset.workspace!==Store.space.workspaceId)resetFixaForm();
+ const mes=currentMonth();setText("fixas-title","Despesas fixas — "+monthName(mes));
+ const active=fixas.filter(f=>fixaMesAtivo(f,mes));
+ setText("fixas-resumo",active.length+" ativa(s) neste mês · "+brl(active.reduce((sum,f)=>sum+fixaValorMes(f,mes),0)));
+ if(!fixas.length){host.innerHTML='<p class="muted">Nenhuma despesa fixa cadastrada neste espaço. Adicione uma abaixo.</p>';return;}
+ host.innerHTML=fixas.map(f=>{
+  const active=fixaMesAtivo(f,mes),paid=fixaPagaNoMes(f,mes),tx=fixaLancamentoMes(f,mes);
+  const n=f.parcelas?monthDiff(f.inicio_mes,mes)+1:null;
+  const note=f.parcelas?(n<1?"Inicia em "+monthName(f.inicio_mes):n>f.parcelas?"Período de parcelas encerrado":"Parcela "+n+"/"+f.parcelas):"Sem prazo final";
+  return '<div class="fixa-row"><span class="fixa-desc">'+fixaEscape(f.descricao)+' <span class="muted">· '+fixaEscape(f.categoria)+' · dia '+f.dia+' · '+(fixaTipo(f)==="recorrente"?"Recorrente":"Manual")+' · '+fixaEscape(note)+'</span></span><span class="fixa-valor">'+brl(fixaValorMes(f,mes))+'</span><span class="badge">'+(!active?"Fora do período":paid?"Paga ✓":"Pendente")+'</span>'+
+   (active && fixaTipo(f)!=="recorrente"?'<button type="button" class="btn-ghost btn-mini" data-lancar-fixa="'+f.id+'" '+(paid?"disabled":"")+'>Lançar agora</button>':active?'<span class="muted">Lança sozinha</span>':'')+
+   '<button type="button" class="btn-link" data-edit-fixa="'+f.id+'">Editar cadastro</button>'+
+   (tx&&!tx.historico?'<a class="btn-link" href="lancar.html?edit='+encodeURIComponent(tx.id)+'">Editar gasto do mês</a>':'')+
+   '<button type="button" class="btn-link" data-del-fixa="'+f.id+'">excluir</button></div>';
+ }).join("");
+ host.querySelectorAll("[data-edit-fixa]").forEach(btn=>btn.addEventListener("click",()=>{
+   if(!appPronto)return;
+   const f=fixas.find(f=>f.id===btn.dataset.editFixa);if(!f)return;
+   form.dataset.editId=f.id;form.dataset.workspace=Store.space.workspaceId;
+   el("f-fixa-desc").value=f.descricao;el("f-fixa-valor").value=String(f.parcelas?f.valor_total:f.valor).replace(".",",");
+   el("f-fixa-categoria").value=f.categoria;el("f-fixa-dia").value=f.dia;el("f-fixa-tipo").value=fixaTipo(f);
+   el("f-fixa-parcelada").checked=!!f.parcelas;el("f-fixa-parcelas").value=f.parcelas||"";
+   el("f-fixa-inicio").value=f.inicio_mes||currentMonth();
+   el("f-fixa-parcelada").dispatchEvent(new Event("change"));
+   el("fixa-submit").textContent="Salvar alterações";el("fixa-cancel").hidden=false;
+   setText("fixas-msg","Editando o cadastro. Os gastos já registrados não serão alterados. Para corrigir um deles, use Editar gasto do mês.");
+   form.scrollIntoView({block:"center",behavior:"smooth"});el("f-fixa-desc").focus();
+ }));
+ host.querySelectorAll("[data-lancar-fixa]").forEach(btn=>btn.addEventListener("click",async()=>{
+   if(!appPronto)return;
+   const f=fixas.find(f=>f.id===btn.dataset.lancarFixa);if(!f||!fixaMesAtivo(f,mes)||fixaPagaNoMes(f,mes))return;
+   const similar=fixaSimilarNoMes(f,mes);if(similar&&!confirm("Já há um gasto parecido neste mês. Lançar esta despesa mesmo assim?"))return;
+   const tx=criarGastoFixa(f,mes);if(allTx().some(t=>isPotentialDuplicate(tx,t))){setText("fixas-msg","Já existe um gasto igual neste mês.");return;}
+   btn.disabled=true;
+   try{novos=await storeAdd(tx,novos);setText("fixas-msg","Lançado: "+brl(tx.valor)+" — "+tx.local);render();}
+   catch(e){setText("fixas-msg","Não foi possível confirmar o lançamento. Atualize a tela antes de tentar novamente.");btn.disabled=false;}
+ }));
+ host.querySelectorAll("[data-del-fixa]").forEach(btn=>btn.addEventListener("click",async()=>{
+   if(!appPronto)return;
+   if(confirm("Excluir o cadastro desta despesa fixa? Os gastos já lançados serão preservados.")){
+     await persistFixaRemove(btn.dataset.delFixa);if(form.dataset.editId===btn.dataset.delFixa)resetFixaForm();render();
+   }
+ }));
+}
 function initFixas() {
-  const form = el("fixa-form");
-  if (!form) return;
-  const sel = el("f-fixa-categoria");
-  if (sel && !sel.options.length) {
-    sel.innerHTML = CATEGORIAS.map((o) => `<option value="${o}">${o}</option>`).join("");
-  }
-  form.addEventListener("submit", financeGuardSubmit(async (e) => {
-    e.preventDefault();
-    const descricao = el("f-fixa-desc").value.trim();
-    const valor = parseValor(el("f-fixa-valor").value);
-    const dia = Number(el("f-fixa-dia").value);
-    if (!descricao) { setText("fixas-msg", "Informe a descrição da despesa fixa."); return; }
-    if (!Number.isFinite(valor) || valor <= 0) { setText("fixas-msg", "Informe um valor válido maior que zero."); return; }
-    if (!Number.isFinite(dia) || dia < 1 || dia > 31) { setText("fixas-msg", "O dia do mês vai de 1 a 31."); return; }
-    await persistFixaAdd({
-      descricao,
-      valor: Math.round(valor * 100) / 100,
-      categoria: el("f-fixa-categoria").value,
-      dia,
-      tipo: el("f-fixa-tipo")?.value === "recorrente" ? "recorrente" : "fixa",
-    });
-    setText("fixas-msg", `Despesa fixa "${descricao}" adicionada.`);
-    form.reset();
-    render();
-  }));
+ const form=el("fixa-form");if(!form)return;
+ const sel=el("f-fixa-categoria");sel.innerHTML=CATEGORIAS.map(c=>'<option>'+fixaEscape(c)+'</option>').join("");
+ el("f-fixa-inicio").value=currentMonth();
+ el("f-fixa-parcelada").addEventListener("change",()=>{
+   const yes=el("f-fixa-parcelada").checked;el("fixa-parcelas-fields").hidden=!yes;
+   el("f-fixa-parcelas").required=yes;el("f-fixa-inicio").required=yes;
+   el("fixa-valor-label").textContent=yes?"Valor total (R$)":"Valor mensal (R$)";
+ });
+ el("fixa-cancel").addEventListener("click",resetFixaForm);
+ form.addEventListener("submit",financeGuardSubmit(async e=>{
+   e.preventDefault();
+   const id=form.dataset.editId||null;
+   if(id&&form.dataset.workspace!==Store.space.workspaceId){resetFixaForm();setText("fixas-msg","O espaço mudou. Abra a edição novamente.");return;}
+   const descricao=el("f-fixa-desc").value.trim(),total=parseValor(el("f-fixa-valor").value),dia=Number(el("f-fixa-dia").value);
+   const parcelada=el("f-fixa-parcelada").checked,parcelas=parcelada?Number(el("f-fixa-parcelas").value):null,inicio=parcelada?el("f-fixa-inicio").value:null;
+   if(!descricao||descricao.length>200||!Number.isFinite(total)||total<=0||!Number.isInteger(dia)||dia<1||dia>31){setText("fixas-msg","Confira descrição, valor e dia do mês.");return;}
+   if(parcelada&&(!Number.isInteger(parcelas)||parcelas<1||parcelas>600||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(inicio)||Math.round(total*100)<parcelas)){setText("fixas-msg","Informe de 1 a 600 parcelas, primeiro mês válido e pelo menos R$ 0,01 por parcela.");return;}
+   const payload={descricao,valor:parcelada?Math.floor(Math.round(total*100)/parcelas)/100:Math.round(total*100)/100,categoria:sel.value,dia,tipo:el("f-fixa-tipo").value,parcelas,inicio_mes:inicio,valor_total:parcelada?Math.round(total*100)/100:null};
+   const button=el("fixa-submit");button.disabled=true;
+   try{
+    if(id){
+      const original=fixas.find(f=>f.id===id),existing=original?fixaLancamentoMes(original,currentMonth()):null;
+      if(existing && !existing.despesa_fixa_id && !existing.historico){
+        const client=await Store._ensureClient();
+        const linked=await client.from("lancamentos").update({despesa_fixa_id:id}).eq("id",existing.id).eq("workspace_id",Store.space.workspaceId).select("id");
+        if(linked.error)throw linked.error;
+        if(!linked.data?.length)throw new Error("Não foi possível vincular o gasto já registrado. Atualize a tela.");
+        existing.despesa_fixa_id=id;
+      }
+      if(existing?.historico && payload.tipo==="recorrente")throw new Error("O gasto deste mês é histórico. Use modo manual neste mês para evitar novo lançamento.");
+      fixas=await Store.updateFixa(id,payload);
+    }else await persistFixaAdd(payload);
+    resetFixaForm();setText("fixas-msg",id?"Cadastro atualizado. Os gastos anteriores foram preservados.":"Despesa cadastrada. Cada parcela será lançada no mês correspondente.");render();
+   }catch(err){setText("fixas-msg","Não foi possível salvar: "+(err.message||"Confira sua conexão."));}
+   finally{button.disabled=false;}
+ }));
 }
 
 /* ---------- Cartões e contas ---------- */
@@ -2182,7 +2231,7 @@ const TOUR_STEPS = [
   {
     "pagina": "despesas-fixas.html",
     "titulo": "Despesas fixas",
-    "texto": "Cadastre despesas recorrentes nesta tela e acompanhe os vencimentos.",
+    "texto": "Cadastre gastos mensais ou parcelados. Informe o total, parcelas e primeiro mês; edite o cadastro para gastos futuros ou o gasto do mês sem alterar os demais.",
     "seletor": "#fixa-form"
   },
   {
@@ -2494,6 +2543,8 @@ function render() {
   safe(renderPeriodo);
   safe(mostrarNovidadeTelegram);
   safe(renderKpis, per);
+  safe(renderExpenseTotals,per,"dashboard-expense-totals");
+  safe(renderPlannedTotals);
   safe(renderMonthly, filtered);
   safe(renderBars, "cat-chart", sumBy(per, (t) => t.categoria), per.reduce((s, t) => s + t.valor, 0));
   safe(renderBars, "pay-chart", sumBy(per, (t) => t.pagamento), per.reduce((s, t) => s + t.valor, 0));
@@ -2932,6 +2983,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initForm);
   safe(initMetas);
   safe(initFixas);
+  const plannedMonth=el("dashboard-planned-month");if(plannedMonth){plannedMonth.value=currentMonth();plannedMonth.addEventListener("change",renderPlannedTotals);}
   safe(initCartoes);
   safe(initContas);
   safe(initReport);

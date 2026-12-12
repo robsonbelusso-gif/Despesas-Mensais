@@ -166,6 +166,7 @@ const Store = {
   normalize(tx) {
     return {
       id: tx.id || this.newId(),
+      despesa_fixa_id: tx.despesa_fixa_id || null,
       data: tx.data,
       hora: tx.hora || "",
       pessoa: tx.pessoa,
@@ -381,6 +382,7 @@ const Store = {
     // continua funcionando mesmo antes da coluna existir no banco.
     return {
       id: tx.id,
+      despesa_fixa_id: tx.despesa_fixa_id || null,
       workspace_id: tx.workspace_id || this.space.workspaceId,
       user_id: tx.user_id || this.uid,
       data: tx.data,
@@ -399,6 +401,7 @@ const Store = {
   _fromRow(r) {
     return this.normalize({
       id: r.id,
+      despesa_fixa_id: r.despesa_fixa_id || null,
       workspace_id: r.workspace_id,
       user_id: r.user_id,
       data: r.data,
@@ -551,6 +554,10 @@ const Store = {
       const remote = (data || []).map((r) => ({
         id: r.id,
         espaco: space.tipo,
+        tipo: r.tipo || "fixa",
+        parcelas: r.parcelas || null,
+        inicio_mes: r.inicio_mes || null,
+        valor_total: r.valor_total == null ? null : Number(r.valor_total),
         descricao: r.descricao,
         valor: Number(r.valor),
         categoria: r.categoria,
@@ -924,6 +931,7 @@ const Store = {
         this.saveLocalNovos(this.space.tipo, next);
         this._setStatus("sync");
       } catch (e) {
+        if (item.despesa_fixa_id) throw e;
         console.warn("Não foi possível sincronizar, salvo só neste aparelho:", e);
         this.saveLocalNovos(this.space.tipo, next);
         this._setStatus("offline");
@@ -1049,40 +1057,32 @@ const Store = {
 
   /* ---------- Despesas fixas ---------- */
 
-  async addFixa(fixa) {
-    const item = {
-      id: fixa.id || this.newId(),
-      espaco: this.space.tipo,
-      workspace_id: this.space.workspaceId,
-      descricao: String(fixa.descricao || "").trim(),
-      valor: Math.round(Number(fixa.valor) * 100) / 100,
-      categoria: fixa.categoria || "Outros",
-      dia: Math.min(31, Math.max(1, Number(fixa.dia) || 1)),
-      tipo: fixa.tipo === "recorrente" ? "recorrente" : "fixa",
-    };
-    const next = [...this.fixas, item];
-    this.fixas = next;
-    const all = this.loadLocalFixas().filter((f) => (f.espaco || "casal") !== this.space.tipo);
-    this.saveLocalFixas([...all, ...next]);
-    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client.from(SUPABASE_FIXAS).insert({
-          id: item.id,
-          workspace_id: this.space.workspaceId,
-          descricao: item.descricao,
-          valor: item.valor,
-          categoria: item.categoria,
-          dia: item.dia,
-          tipo: item.tipo,
-        });
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível sincronizar a despesa fixa, salva só aqui:", e);
-        this._setStatus("offline");
-      }
+  async addFixa(fixa) { return this.saveFixa(fixa); },
+  async updateFixa(id, patch) {
+    if (!this.fixas.some(f=>f.id===id)) throw new Error("Despesa não encontrada neste espaço.");
+    return this.saveFixa(patch,id);
+  },
+  async saveFixa(fixa,id=null) {
+    const item={id:id||this.newId(),espaco:this.space.tipo,workspace_id:this.space.workspaceId,
+      descricao:String(fixa.descricao||"").trim(),valor:Math.round(Number(fixa.valor)*100)/100,
+      categoria:fixa.categoria||"Outros",dia:Number(fixa.dia),
+      tipo:fixa.tipo==="recorrente"?"recorrente":"fixa",parcelas:fixa.parcelas||null,
+      inicio_mes:fixa.inicio_mes||null,valor_total:fixa.valor_total||null};
+    if(!item.descricao || !Number.isFinite(item.valor) || item.valor<=0 || !Number.isInteger(item.dia) || item.dia<1 || item.dia>31)throw new Error("Confira os campos da despesa.");
+    if(this._isRemote()){
+      const client=await this._ensureClient();
+      const {espaco,...row}=item;
+      const result=id
+        ? await client.from(SUPABASE_FIXAS).update(row).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id")
+        : await client.from(SUPABASE_FIXAS).insert(row).select("id");
+      if(result.error)throw result.error;
+      if(!result.data?.length)throw new Error("Não foi possível confirmar a gravação.");
+      this._setStatus("sync");
     }
+    const next=id?this.fixas.map(f=>f.id===id?item:f):[...this.fixas,item];
+    this.fixas=next;
+    const others=this.loadLocalFixas().filter(f=>(f.espaco||"casal")!==this.space.tipo);
+    this.saveLocalFixas([...others,...next]);
     return next;
   },
 
