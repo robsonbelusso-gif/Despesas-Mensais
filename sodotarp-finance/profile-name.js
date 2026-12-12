@@ -3,7 +3,8 @@
 document.addEventListener("DOMContentLoaded",()=>{
  const form=document.getElementById("profile-name-form");if(!form)return;
  const input=form.querySelector("input"),msg=form.querySelector("[role=status]"),button=form.querySelector("button");
- input.value=typeof Auth!=="undefined"?Auth.displayName():"";
+ let edited=false;input.addEventListener("input",()=>{edited=true;});
+ if(typeof Auth!=="undefined")Auth.getSession().then(async session=>{if(!session?.user)return;const saved=await Auth.ownMemberName();if(!edited)input.value=saved||Auth.displayName();}).catch(()=>{msg.textContent="Entre na sua conta para editar seu nome.";});
  form.addEventListener("submit",async e=>{
   e.preventDefault();
   const name=input.value.trim().replace(/\s+/g," ");
