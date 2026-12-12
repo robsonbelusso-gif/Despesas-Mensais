@@ -1,0 +1,32 @@
+begin;
+do $$ declare a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();c uuid:=gen_random_uuid();w uuid:=gen_random_uuid();m text:=to_char(now() at time zone 'America/Sao_Paulo','YYYY-MM');v text;j jsonb;denied boolean:=false;begin
+insert into auth.users(id,email,created_at) values(a,'budget-a@example.invalid',now()),(b,'budget-b@example.invalid',now()),(c,'budget-c@example.invalid',now());
+insert into public.workspaces(id,nome,tipo,codigo_convite,created_by) values(w,'Teste orçamento','casal',substr(w::text,1,8),a);
+insert into public.workspace_members(workspace_id,user_id,nome) values(w,a,'A'),(w,b,'B');
+insert into public.entradas(workspace_id,user_id,descricao,valor,dia,pessoa) values(a,a,'Salário privado A',1000,5,'A'),(b,b,'Salário privado B',2000,5,'B');
+insert into public.contas(workspace_id,user_id,descricao,dia_vencimento,valor_total,valor_parcela,inicio_mes)
+values(a,a,'Conta privada A',5,100,100,m),(b,b,'Conta privada B',5,200,200,m),(w,a,'Conta do casal',5,500,500,m);
+select version into v from public.finance_termos_documentos where vigente;
+perform set_config('request.jwt.claim.sub',a::text,true);perform public.finance_aceitar_termos(v);
+j:=public.finance_orcamento_casal(w,m);
+if exists(select 1 from jsonb_array_elements(j->'membros') r where r->>'entradas' is not null or r->>'contas_pessoais' is not null) then raise exception 'totals disclosed without consent';end if;
+if (j->>'contas_compartilhadas')::numeric<>500 then raise exception 'shared total';end if;
+perform public.finance_partilhar_orcamento(w,true,true);j:=public.finance_orcamento_casal(w,m);
+if exists(select 1 from jsonb_array_elements(j->'membros') r where (r->>'user_id')::uuid=b and (r->>'contas_pessoais' is not null or r->>'entradas' is not null)) then raise exception 'partner unauthorized';end if;
+perform set_config('request.jwt.claim.sub',b::text,true);perform public.finance_aceitar_termos(v);perform public.finance_partilhar_orcamento(w,true,true);
+j:=public.finance_orcamento_casal(w,m);
+if (select sum((r->>'entradas')::numeric) from jsonb_array_elements(j->'membros') r)<>3000 then raise exception 'income total';end if;
+if (select sum((r->>'contas_pessoais')::numeric) from jsonb_array_elements(j->'membros') r)+(j->>'contas_compartilhadas')::numeric<>800 then raise exception 'expenses duplicated';end if;
+if j::text like '%Salário privado%' or j::text like '%Conta privada%' then raise exception 'private descriptions leaked';end if;
+perform public.finance_partilhar_orcamento(w,true,false);j:=public.finance_orcamento_casal(w,m);
+if exists(select 1 from jsonb_array_elements(j->'membros') r where (r->>'user_id')::uuid=b and r->>'contas_pessoais' is not null) then raise exception 'revocation failed';end if;
+perform set_config('request.jwt.claim.sub',c::text,true);perform public.finance_aceitar_termos(v);
+begin perform public.finance_orcamento_casal(w,m);exception when others then denied:=true;end;if not denied then raise exception 'outsider allowed';end if;
+if has_function_privilege('authenticated','public.finance_total_contas_mes(uuid,text)','execute') then raise exception 'internal helper exposed';end if;
+delete from public.workspace_members where user_id=b and workspace_id=w;
+if exists(select 1 from public.finance_casal_partilhas where user_id=b and workspace_id=w) then raise exception 'consent persists after leaving';end if;
+perform set_config('budget.a',a::text,true);perform set_config('budget.b',b::text,true);
+end $$;
+set local role authenticated;select set_config('request.jwt.claim.sub',current_setting('budget.a'),true);
+do $$ begin if exists(select 1 from public.contas where workspace_id=current_setting('budget.b')::uuid) or exists(select 1 from public.entradas where workspace_id=current_setting('budget.b')::uuid) then raise exception 'raw personal data exposed';end if;end $$;
+reset role;select 'Passed consent, incomplete values, 3000 income, 800 expenses without duplicated split, privacy, revocation and member departure' as result;rollback;

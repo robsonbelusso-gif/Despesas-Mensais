@@ -457,6 +457,7 @@ async function atualizarDados({ silencioso = false } = {}) {
       if (!online) throw new Error("sem conexão");
       const data = await Store.refreshAll();
       syncStoreData(data);
+      if (typeof invalidateCoupleBudget === "function") invalidateCoupleBudget();
       await atualizarNomesDoEspaco();
     }
     render();
@@ -2124,7 +2125,7 @@ const TOUR_STEPS = [
   {
     "pagina": "index.html",
     "titulo": "Pessoal e Casal",
-    "texto": "Alterne entre seu espaço pessoal e o espaço compartilhado. Ao selecionar Casal, o painel oferece criar o espaço ou entrar com um código de convite.",
+    "texto": "Alterne entre Pessoal e Casal. Crie o Casal ou entre com um convite. No orçamento do Casal, cada pessoa pode autorizar os totais de suas entradas e contas pessoais, mantendo os detalhes privados. O saldo previsto soma as rendas e desconta as contas pessoais e compartilhadas sem duplicar o rateio.",
     "seletor": ".space-switch"
   },
   {
@@ -2484,6 +2485,7 @@ function render() {
   safe(renderBars, "card-chart", sumBy(per, (t) => t.cartao), per.reduce((s, t) => s + t.valor, 0));
   safe(renderDaily, per);
   if (typeof renderExperience === "function") safe(renderExperience);
+  if (typeof renderCoupleBudget === "function") safe(renderCoupleBudget);
   safe(renderList);
   safe(renderRecentNovos);
   safe(renderMetas);
@@ -2916,6 +2918,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initConta);
   safe(initAtualizar);
   if (typeof initExperience === "function") await initExperience();
+  if (typeof initCoupleBudget === "function") initCoupleBudget();
   try {
     render();
     appPronto = true;
