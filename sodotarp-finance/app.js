@@ -1324,6 +1324,12 @@ async function carregarMembrosCasal() {
 }
 // Resumo do mês (os dois espaços): entradas e despesas pessoais + parte
 // do casal + caixa final — igual ao "Resumo Mensal" da planilha.
+function percentualParteCasal(conta,uid){
+ if(!conta.split_user_id)return 50;
+ const pct=Number(conta.split_pct??50),valid=Number.isFinite(pct)?Math.min(100,Math.max(0,pct)):50;
+ return conta.split_user_id===uid?valid:100-valid;
+}
+
 function resumoContas(mes) {
   const pessoal = spaceTipo === "pessoal" ? { contas, pagamentos: contasPag, entradas } : contasOutro;
   const casal = spaceTipo === "casal" ? { contas, pagamentos: contasPag, entradas } : contasOutro;
@@ -1342,7 +1348,7 @@ function resumoContas(mes) {
   const entradasExato = (pessoal.entradas || []).reduce((s, e) => s + Number(e.valor || 0), 0);
   const despPessoalExato = pess.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
   const totalCasalExato = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
-  const parteEuExato = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0) * minhaPartePct(x.conta) / 100, 0);
+  const parteEuExato = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0) * percentualParteCasal(x.conta,Store.uid) / 100, 0);
   const totalEuExato = despPessoalExato + parteEuExato;
   const entradasEu = arredondar(entradasExato);
   const despPessoal = arredondar(despPessoalExato);
@@ -1420,21 +1426,23 @@ function renderContas() {
   const entradasCard = el("entradas-card");
   if (entradasCard) entradasCard.hidden = ehCasal;
   if (ehCasal) {
-    setText("ct-despesas-label", "Minha parte do mês");
+    setText("ct-despesas-label", "Minha parte das contas");
     setText("ct-despesas", brl(r.parteEu));
     setText("ct-despesas-sub", "sua parte das contas conjuntas");
   } else {
     setText("ct-contas-pessoais", brl(r.despPessoal));
     setText("ct-contas-pessoais-sub", `${monthName(contasMes)} · ${r.pagasPess} de ${r.totalPess} pagas`);
-    setText("ct-despesas-label", "Minhas despesas do mês");
+    setText("ct-despesas-label", "Previsão completa do mês");
     setText("ct-entradas", brl(r.entradasEu));
     setText("ct-entradas-sub", r.entradasEu ? "salários e entradas no Pessoal" : "nenhuma entrada cadastrada");
-    setText("ct-despesas", brl(r.totalEu));
-    setText("ct-despesas-sub", `pessoais ${brl(r.despPessoal)} + parte do casal ${brl(r.parteEu)}`);
-    setText("ct-caixa", brl(r.caixa));
+    const realizado=realizedMonth(contasMes).total,pendente=monthlyAccountOverview(contasMes).open;
+    const previsaoCompleta=realizado+pendente+r.parteEu,saldoCompleto=r.entradasEu-previsaoCompleta;
+    setText("ct-despesas",brl(previsaoCompleta));
+    setText("ct-despesas-sub",`realizado ${brl(realizado)} + pendente ${brl(pendente)} + sua parte do Casal ${brl(r.parteEu)}`);
+    setText("ct-caixa",brl(saldoCompleto));
     const caixaEl = el("ct-caixa");
-    if (caixaEl) caixaEl.style.color = r.caixa < 0 ? "var(--danger)" : "";
-    setText("ct-caixa-sub", r.caixa >= 0 ? "sobra no mês" : "falta no mês");
+    if (caixaEl) caixaEl.style.color = saldoCompleto < 0 ? "var(--danger)" : "";
+    setText("ct-caixa-sub",saldoCompleto>=0?"sobra prevista após gastos e pendências":"falta prevista após gastos e pendências");
   }
   setText("ct-casal-total", brl(r.totalCasal));
   const partesTxt = Object.keys(r.partes).length
