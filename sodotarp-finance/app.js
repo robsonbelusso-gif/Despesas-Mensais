@@ -1957,7 +1957,7 @@ function mostrarLinkAdmin() {
   a.className = "nav-btn";
   a.href = "admin.html";
   a.dataset.nav = "admin";
-  a.innerHTML = '<span class="nav-ico">🛠️</span><span>Admin</span>';
+  a.innerHTML = '<span>Admin</span>';
   nav.appendChild(a);
 }
 function mostrarAvisoTrial() {
@@ -2544,12 +2544,12 @@ function initNav() {
     nav.className = "bottomnav";
     nav.setAttribute("aria-label", "Navegação rápida");
     nav.innerHTML = `
-      <a href="index.html" data-nav="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></a>
-      <a href="lancar.html" data-nav="lancar"><span class="nav-ico">➕</span><span>Lançar</span></a>
-      <a href="contas.html" data-nav="contas"><span class="nav-ico">🧾</span><span>Contas</span></a>
-      <a href="lancamentos.html" data-nav="lancamentos"><span class="nav-ico">📋</span><span>Gastos</span></a>
-      <a href="relatorio.html" data-nav="relatorio"><span class="nav-ico">📊</span><span>Relatório</span></a>
-      <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span class="nav-ico">🤖</span><span>Bot</span></a>`;
+      <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
+      <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
+      <a href="contas.html" data-nav="contas"><span>Contas</span></a>
+      <a href="lancamentos.html" data-nav="lancamentos"><span>Gastos</span></a>
+      <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
+      <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>`;
     nav.style.cssText = "display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid #ddd;box-shadow:0 -2px 12px rgba(0,0,0,.08);padding-bottom:env(safe-area-inset-bottom);";
     nav.querySelectorAll("a").forEach((a) => {
       a.style.cssText = "flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 6px;color:#6b7c6b;text-decoration:none;font-size:.68rem;font-weight:700;";
