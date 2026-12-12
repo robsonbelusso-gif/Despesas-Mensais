@@ -558,20 +558,6 @@ function renderKpis(list) {
   const soApp = appTx(novos);
   setText("kpi-novos", String(soApp.length));
   setText("kpi-novos-sub", soApp.length ? `${brl(soApp.reduce((s, t) => s + t.valor, 0))} em gastos registrados no app` : "nenhum gasto registrado ainda");
-  // Fixos x Variáveis no período filtrado
-  const fv = fixoVariavel(all);
-  const fixoPrevisto = monthlyAccountOverview(reportMes).classes.Fixa.total;
-  setText("fx-fixo", brl(fv.fixo));
-  setText("fx-fixo-pct", fv.total ? `${((fv.fixo / fv.total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
-  setText("fx-variavel", brl(fv.variavel));
-  setText("fx-variavel-pct", fv.total ? `${((fv.variavel / fv.total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
-  const barFixo = el("fx-bar-fixo");
-  const barVar = el("fx-bar-var");
-  if (barFixo) barFixo.style.width = fv.total ? `${(fv.fixo / fv.total) * 100}%` : "0%";
-  if (barVar) barVar.style.width = fv.total ? `${(fv.variavel / fv.total) * 100}%` : "0%";
-  setText("fx-previsto", fixas.length
-    ? `Fixos cadastrados: ${fixas.length} · ${brl(fixoPrevisto)}/mês · já lançados neste período: ${brl(fv.fixo)}`
-    : "Nenhuma despesa fixa cadastrada neste espaço — cadastre aluguel, internet, banho dos cachorros etc. em Despesas fixas.");
   const espacoNome = spaceTipo === "pessoal" ? "Pessoal" : "Casal";
   // Nota do histórico: calculada dos dados carregados (nunca fixa no texto),
   // para continuar certa mesmo se o histórico crescer.
@@ -762,9 +748,24 @@ function renderMonthlyAccountOverview(mes,cardsId,listId){
  const link=document.createElement("a");link.href="contas.html?mes="+encodeURIComponent(mes);link.className="btn-ghost";link.textContent="Abrir Contas a pagar";list.append(link);
 }
 
+
+function renderPlannedClassChart(mes){
+ if(!el("fx-card"))return;
+ const data=monthlyAccountOverview(mes);
+ const groups=[["fixo","Fixa"],["variavel","Variável"],["extra","Extra"]];
+ for(const [id,classe] of groups){
+  const value=data.classes[classe].total,pct=data.total?value/data.total*100:0;
+  setText("fx-"+id,brl(value));setText("fx-"+id+"-pct",pct.toFixed(1).replace(".",",")+"% do previsto");
+  const bar=el("fx-bar-"+(id==="variavel"?"var":id));if(bar)bar.style.width=pct+"%";
+ }
+ setText("fx-previsto",monthName(mes)+" · "+(spaceTipo==="casal"?"contas compartilhadas":"contas pessoais")+" · Total previsto: "+brl(data.total)+". Inclui contas pagas e pendentes.");
+}
+
 function renderPlannedTotals(){
  if(!el("dashboard-planned-totals"))return;
- renderMonthlyAccountOverview(el("dashboard-planned-month").value||currentMonth(),"dashboard-planned-totals","dashboard-planned-list");
+ const mes=el("dashboard-planned-month").value||currentMonth();
+ renderMonthlyAccountOverview(mes,"dashboard-planned-totals","dashboard-planned-list");
+ renderPlannedClassChart(mes);
 }
 function renderList() {
   const body = el("tx-body");
