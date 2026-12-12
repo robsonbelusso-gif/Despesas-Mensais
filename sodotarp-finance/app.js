@@ -541,7 +541,8 @@ function renderKpis(list) {
   const total = all.reduce((s, t) => s + t.valor, 0);
   const porPessoa = totaisPorPessoa(all);
   setText("kpi-total", brl(total));
-  setText("kpi-count", all.length + " lançamentos");
+  const movementCount=realizedMovementCount(all);
+  setText("kpi-count", movementCount+" despesa(s): lançamentos + contas pagas, sem repetir");
   const quantidade = spaceTipo === "pessoal" ? 1 : nomesDoEspaco.length;
   ["robson", "yanca"].forEach((id, pos) => {
     const card = el("kpi-card-" + id);
@@ -551,11 +552,11 @@ function renderKpis(list) {
     setText("kpi-" + id, brl(valor));
     setText("kpi-" + id + "-sub", total ? ((valor / total) * 100).toFixed(1).replace(".", ",") + "% do total" : "—");
   });
-  setText("kpi-dias", String(new Set(all.map((t) => t.data)).size));
-  setText("kpi-ticket", brl(all.length ? total / all.length : 0));
-  setText("kpi-ticket-sub", "ticket médio por lançamento");
+  setText("kpi-dias", String(new Set(all.filter(t=>!t._paymentVirtual).map(t=>t.data)).size));
+  setText("kpi-ticket", brl(movementCount ? total / movementCount : 0));
+  setText("kpi-ticket-sub", "média por despesa consolidada");
   // "No app": SÓ os lançamentos feitos no app — o histórico migrado não entra.
-  const soApp = appTx(novos);
+  const soApp = appTx(all.filter(t=>!t._paymentVirtual));
   setText("kpi-novos", String(soApp.length));
   setText("kpi-novos-sub", soApp.length ? `${brl(soApp.reduce((s, t) => s + t.valor, 0))} em gastos registrados no app` : "nenhum gasto registrado ainda");
   const espacoNome = spaceTipo === "pessoal" ? "Pessoal" : "Casal";
@@ -620,7 +621,7 @@ function renderDaily(all) {
   }
   const list = all.filter((t) => monthOfDate(t.data) === mes);
   const days = [...new Set(list.map((t) => t.data))].sort();
-  setText("daily-title", `Evolução diária — ${monthName(mes)}`);
+  setText("daily-title", `Lançamentos por dia — ${monthName(mes)}`);
   const max = Math.max(...days.map((d) => list.filter((t) => t.data === d).reduce((s, t) => s + t.valor, 0)), 1);
   host.replaceChildren(...days.map((d) => {
     const dayTx = list.filter((t) => t.data === d);
@@ -656,16 +657,98 @@ function sortTxDesc(a, b) {
 }
 
 
+
+function buildRealizedExpenses(transactions,accounts,payments,options={}){
+ const norm=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+ const cents=value=>Math.round(Number(value)*100);
+ const accountMap=new Map(accounts.map(c=>[c.id,c]));
+ const used=new Set(),matches=[],added=[],decisions=new Map((options.decisions||[]).map(d=>[d.conta_id+":"+d.mes,!!d.manter_separado]));
+ const originals=transactions.filter(t=>(t.kind||"expense")==="expense").map((t,i)=>({...t,_movement_id:"tx:"+(t.id||i)}));
+ const classFor=t=>{
+  if(t._expenseClass)return t._expenseClass;
+  const c=accounts.find(c=>(t.conta_id===c.id || norm(t.local)===norm(c.descricao)) && cents(t.valor)===cents(c.valor_parcela));
+  return c?.classe || (t.despesa_fixa_id||t.fixo?"Fixa":"Variável");
+ };
+ originals.forEach(t=>{t._expenseClass=classFor(t);});
+ for(const p of [...payments].sort((a,b)=>(a.mes+":"+a.conta_id).localeCompare(b.mes+":"+b.conta_id))){
+  const c=accountMap.get(p.conta_id);
+  if(!c||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.mes))continue;
+  const value=cents(p.valor_pago??c.valor_parcela);if(!Number.isFinite(value)||value<=0)continue;
+  const key=p.conta_id+":"+p.mes,name=p.descricao_paga||c.descricao;
+  const linkedModel=(options.fixed||[]).find(f=>f.conta_id===c.id);
+  const candidates=originals.filter(t=>!used.has(t._movement_id) && t.data?.slice(0,7)===p.mes && cents(t.valor)===value &&
+    (t.conta_id===c.id || (linkedModel&&t.despesa_fixa_id===linkedModel.id)||norm(t.local)===norm(name)||norm(t.local)===norm(c.descricao)));
+  const match=candidates[0],separate=decisions.get(key)===true;
+  if(match){
+   matches.push({key,payment:p,account:c,transaction:match,separate});
+   if(!separate){
+    used.add(match._movement_id);
+    match._expenseClass=p.classe_paga||c.classe;
+    match._reconciledPayment=key;
+    continue;
+   }
+  }
+  const base={id:"paid:"+key,_movement_id:"paid:"+key,_paymentVirtual:true,_paymentConta:c.id,_expenseClass:p.classe_paga||c.classe,
+    data:p.mes+"-01",hora:"",local:name,valor:value/100,pessoa:options.personalName||"Você",origem:"Conta paga",
+    pagamento:p.pagamento_registrado||c.conta_pagamento||"Não informado",cartao:p.banco_registrado||c.banco||"Não identificado",
+    categoria:p.categoria_gasto_paga||c.categoria_gasto||"Outros",kind:"expense",historico:false};
+  if(options.space==="casal"){
+   const splitUser=p.split_user_id_pago??c.split_user_id,pct=Number(p.split_pct_pago??c.split_pct??50);
+   const minePct=splitUser&&splitUser!==options.uid?100-pct:pct;
+   const mine=Math.round(value*minePct/100),other=value-mine;
+   if(mine)added.push({...base,id:base.id+":me",pessoa:options.personalName||"Você",valor:mine/100});
+   if(other)added.push({...base,id:base.id+":partner",pessoa:options.partnerName||"Outra pessoa",valor:other/100});
+  }else added.push(base);
+ }
+ return {transactions:[...originals,...added],matches,added,matchedTransactionIds:[...used]};
+}
+function realizedLedger(){
+ const uid=Store.uid,partner=(membrosCasal||[]).find(m=>m.user_id!==uid)?.nome||nomesDoEspaco.find(n=>n!==nomePessoal())||"Outra pessoa";
+ return buildRealizedExpenses(expenseTx(allTx()),contas,contasPag,{space:spaceTipo,uid,personalName:nomeDeMembro(uid)||nomePessoal(),partnerName:partner,fixed:fixas,decisions:Store.reconciliacoes||[]});
+}
+function realizedMonth(mes){
+ const data=realizedLedger(),transactions=data.transactions.filter(t=>t.data.slice(0,7)===mes);
+ return {transactions,total:transactions.reduce((n,t)=>n+Number(t.valor),0),matches:data.matches.filter(m=>m.payment.mes===mes),matchedTransactionIds:data.matchedTransactionIds};
+}
+function realizedMovementCount(list){return new Set(list.map((t,i)=>t._movement_id||t.id||i)).size;}
+function renderReconciliation(host,mes){
+ const matches=monthlyAccountOverview(mes).matches;if(!matches.length)return;
+ const details=document.createElement("details");details.style.marginTop="14px";
+ const summary=document.createElement("summary");summary.textContent="Conferir "+matches.length+" correspondência(s) com lançamentos";details.append(summary);
+ const note=document.createElement("p");note.className="muted";note.textContent="Mesmo nome, valor e mês são tratados como a mesma despesa. Contas pendentes com gasto já registrado aguardam conferência da baixa e não são somadas novamente à previsão. Se forem gastos diferentes, escolha São gastos diferentes. Nenhum registro original é apagado.";details.append(note);
+ for(const m of matches){
+  const row=document.createElement("div");row.className="conta-row";
+  const text=document.createElement("span");text.className="conta-desc";text.textContent=m.account.descricao+" ↔ "+m.transaction.local+" · "+brl(m.transaction.valor)+" · "+(m.separate?"Somados separadamente":"Contado uma vez");
+  const button=document.createElement("button");button.type="button";button.className="btn-ghost";button.textContent=m.separate?"É a mesma despesa":"São gastos diferentes";
+  button.addEventListener("click",async()=>{
+   const workspace=Store.space.workspaceId;button.disabled=true;
+   try{
+    const client=await Auth.client();const decision={workspace_id:workspace,conta_id:m.payment.conta_id,mes:m.payment.mes,manter_separado:!m.separate};
+    const result=await client.from("finance_account_reconciliation").upsert(decision,{onConflict:"conta_id,mes"});
+    if(result.error)throw result.error;
+    if(Store.space.workspaceId!==workspace)return;
+    Store.reconciliacoes=[...(Store.reconciliacoes||[]).filter(d=>!(d.conta_id===decision.conta_id&&d.mes===decision.mes)),decision];
+    try{const key=Store._dataKey("finance-reconciliation"),cache=JSON.parse(localStorage.getItem(key)||"{}");cache[workspace]=Store.reconciliacoes;localStorage.setItem(key,JSON.stringify(cache));}catch{}
+    render();
+   }catch(error){button.disabled=false;text.textContent="Não foi possível salvar a revisão. "+(error.message||"Tente novamente.");}
+  });
+  row.append(text,button);details.append(row);
+ }
+ host.append(details);
+}
+
 function renderExpenseTotals(list,hostId) {
  const host=el(hostId);if(!host)return;
  let fixed=0,extra=0,variable=0;
  for(const tx of list){
   const account=contas.find(c=>normDesc(c.descricao)===normDesc(tx.local) && Math.abs(Number(c.valor_parcela)-Number(tx.valor))<0.01);
-  if(isFixo(tx)||account?.classe==="Fixa")fixed+=Number(tx.valor);
-  else if(account?.classe==="Extra")extra+=Number(tx.valor);
+  const classe=tx._expenseClass||account?.classe||(isFixo(tx)?"Fixa":"Variável");
+  if(classe==="Fixa")fixed+=Number(tx.valor);
+  else if(classe==="Extra")extra+=Number(tx.valor);
   else variable+=Number(tx.valor);
  }
- const values=[["Fixas registradas",fixed],["Extras registradas",extra],["Variáveis / demais gastos",variable],["Total registrado",fixed+extra+variable]];
+ const realized=hostId!=="list-expense-totals";
+ const values=[[realized?"Fixas realizadas":"Fixas registradas",fixed],[realized?"Extras realizadas":"Extras registradas",extra],[realized?"Variáveis realizadas":"Variáveis / demais gastos",variable],[realized?"Gasto realizado":"Total registrado",fixed+extra+variable]];
  host.innerHTML=values.map(([label,value])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div></div>').join("");
 }
 
@@ -684,12 +767,15 @@ function renderOverviewBudget(host,mes){
  if(spaceTipo==="pessoal"){
   const r=resumoContas(mes);
   add("Entradas do mês",brl(r.entradasEu),"Base mensal cadastrada na aba Entradas");
-  const card=add("Saldo previsto",brl(r.caixa),"Entradas menos contas pessoais e sua parte do Casal. Sem gastos avulsos.");
-  if(r.caixa<0)card.amount.style.color="var(--danger)";
+  const realized=realizedMonth(mes),pending=monthlyAccountOverview(mes).open;
+  const balance=r.entradasEu-realized.total-pending-r.parteEu;
+  if(r.parteEu)add("Sua parte nas contas do Casal",brl(r.parteEu),"Adicional ao gasto e às pendências do Pessoal");
+  const card=add("Saldo previsto",brl(balance),"Entradas menos gasto realizado, pendências e sua parte das contas do Casal.");
+  if(balance<0)card.amount.style.color="var(--danger)";
   return;
  }
  const income=add("Entradas do Casal","Consultando…","Somente totais autorizados pelos dois.");
- const balance=add("Saldo previsto do Casal","Consultando…","Desconta as contas pessoais autorizadas dos dois e as compartilhadas.");
+ const balance=add("Saldo previsto do Casal","Consultando…","Desconta contas pessoais autorizadas e a previsão completa de gastos do Casal.");
  const ws=Store.space.workspaceId,key=Store.uid+":"+ws+":"+mes;
  if(!overviewBudgetPending.has(key)){
   const request=Auth.client().then(client=>client.rpc("finance_orcamento_casal",{p_workspace:ws,p_mes:mes})).then(r=>{if(r.error)throw r.error;return r.data;});
@@ -704,7 +790,7 @@ function renderOverviewBudget(host,mes){
   const incomes=incomeReady?members.reduce((n,m)=>n+Number(m.entradas),0):null;
   income.amount.textContent=incomes==null?"Aguardando autorização":brl(incomes);
   if(incomes==null||!expensesReady){balance.amount.textContent="Aguardando autorização";return;}
-  const out=Number(data.contas_compartilhadas||0)+members.reduce((n,m)=>n+Number(m.contas_pessoais),0);
+  const out=realizedMonth(mes).total+monthlyAccountOverview(mes).open+members.reduce((n,m)=>n+Number(m.contas_pessoais),0);
   const result=incomes-out;balance.amount.textContent=brl(result);if(result<0)balance.amount.style.color="var(--danger)";
  }).catch(()=>{
   if(host.dataset.budgetRequest!==token||spaceTipo!=="casal"||Store.space.workspaceId!==ws)return;
@@ -713,22 +799,39 @@ function renderOverviewBudget(host,mes){
  });
 }
 
+
 function monthlyAccountOverview(mes){
- const items=contas.map(c=>({conta:c,st:contaNoMes(c,mes,contasPag,currentMonth())})).filter(x=>x.st.visivel);
- const classes={Fixa:{total:0,paid:0,open:0},"Variável":{total:0,paid:0,open:0},Extra:{total:0,paid:0,open:0}};
- let total=0,paid=0,open=0;
+ const items=contas.map(c=>({conta:c,st:contaNoMes(c,mes,contasPag,currentMonth())})).filter(x=>x.st.visivel).sort((a,b)=>a.conta.id.localeCompare(b.conta.id));
+ const classes={Fixa:{total:0,paid:0,open:0,recorded:0},"Variável":{total:0,paid:0,open:0,recorded:0},Extra:{total:0,paid:0,open:0,recorded:0}};
+ const real=realizedMonth(mes),used=new Set(real.matchedTransactionIds),matches=[...real.matches];
+ const normalized=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+ let total=0,paid=0,open=0,recorded=0;
  for(const x of items){
-  const value=Number(x.conta.valor_parcela)||0,bucket=classes[x.conta.classe]||classes["Variável"];
+  const payment=contasPag.find(p=>p.conta_id===x.conta.id&&p.mes===mes);
+  const value=Number(payment?.valor_pago??x.conta.valor_parcela)||0,bucket=classes[payment?.classe_paga||x.conta.classe]||classes["Variável"];
   bucket.total+=value;total+=value;
-  if(x.st.paga){paid+=value;bucket.paid+=value;}else{open+=value;bucket.open+=value;}
+  if(x.st.paga){paid+=value;bucket.paid+=value;continue;}
+  const match=real.transactions.find(t=>!t._paymentVirtual&&!used.has(t._movement_id) && Math.round(Number(t.valor)*100)===Math.round(value*100) && normalized(t.local)===normalized(x.conta.descricao));
+  const decision=(Store.reconciliacoes||[]).find(d=>d.conta_id===x.conta.id&&d.mes===mes),separate=!!decision?.manter_separado;
+  if(match){
+   matches.push({key:x.conta.id+":"+mes,payment:{conta_id:x.conta.id,mes},account:x.conta,transaction:match,separate,pending:true});
+   if(!separate){used.add(match._movement_id);x.coveredByExpense=true;recorded+=value;bucket.recorded+=value;continue;}
+  }
+  open+=value;bucket.open+=value;
  }
- return {items,classes,total,paid,open};
+ return {items,classes,total,paid,open,recorded,matches};
 }
 function renderMonthlyAccountOverview(mes,cardsId,listId){
  const host=el(cardsId);if(!host)return;
- const data=monthlyAccountOverview(mes);
- const cards=Object.entries(data.classes).map(([name,value])=>[name==="Fixa"?"Fixas":name==="Extra"?"Extras":"Variáveis",value.total,"Pagas "+brl(value.paid)+" · pendentes "+brl(value.open)]);
- cards.push(["Total previsto",data.total,data.items.length+" conta(s) no mês"],["Já pago",data.paid,"Baixas registradas"],["Ainda a pagar",data.open,"Contas pendentes"]);
+ const data=monthlyAccountOverview(mes),realized=realizedMonth(mes);
+ const realizedClasses={Fixa:0,"Variável":0,Extra:0};
+ for(const t of realized.transactions)realizedClasses[t._expenseClass in realizedClasses?t._expenseClass:"Variável"]+=Number(t.valor)||0;
+ const cards=[["Gasto realizado no mês",realized.total,"Lançamentos + contas pagas, sem duplicar"],["Contas pendentes",data.open,"Sem lançamento correspondente; entram na previsão"],["Previsão de gasto",realized.total+data.open,"Realizado + contas pendentes"]];
+ for(const [name,value]of Object.entries(data.classes)){
+  const actual=realizedClasses[name],pending=value.open;
+  cards.push([name==="Fixa"?"Fixas — previsão":name==="Extra"?"Extras — previsão":"Variáveis — previsão",actual+pending,"Realizado "+brl(actual)+" · pendente "+brl(pending)]);
+ }
+ if(data.recorded)cards.push(["Gastos registrados sem baixa",data.recorded,"Já estão no realizado. Confira a baixa em Contas a pagar."]);
  host.innerHTML=cards.map(([label,value,sub])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+sub+'</div></div>').join("");
  renderOverviewBudget(host,mes);
  const list=el(listId);if(!list)return;list.replaceChildren();
@@ -736,15 +839,16 @@ function renderMonthlyAccountOverview(mes,cardsId,listId){
  if(!pending.length){const p=document.createElement("p");p.className="muted";p.textContent=data.items.length?"Todas as contas deste mês estão pagas.":"Nenhuma conta cadastrada para este mês.";list.append(p);}
  else{
   const title=document.createElement("h3");title.textContent="Pendências do mês";list.append(title);
-  for(const {conta:c,st} of pending.slice(0,5)){
+  for(const {conta:c,st,coveredByExpense} of pending.slice(0,5)){
    const row=document.createElement("div");row.className="conta-row";
    const desc=document.createElement("span");desc.className="conta-desc";
    const overdue=st.vencida||mes<currentMonth()||(mes===currentMonth()&&Number(c.dia)<Number(todayISO().slice(8,10)));
-   desc.textContent=c.descricao+" · "+c.classe+" · dia "+c.dia+(overdue?" · Vencida":" · Pendente");
+   desc.textContent=c.descricao+" · "+c.classe+" · dia "+c.dia+(coveredByExpense?" · Gasto registrado: conferir baixa":overdue?" · Vencida":" · Pendente");
    const value=document.createElement("strong");value.textContent=brl(c.valor_parcela);row.append(desc,value);list.append(row);
   }
   if(pending.length>5){const p=document.createElement("p");p.className="muted";p.textContent="Mais "+(pending.length-5)+" conta(s) pendente(s).";list.append(p);}
  }
+ renderReconciliation(list,mes);
  const link=document.createElement("a");link.href="contas.html?mes="+encodeURIComponent(mes);link.className="btn-ghost";link.textContent="Abrir Contas a pagar";list.append(link);
 }
 
@@ -1224,7 +1328,11 @@ function resumoContas(mes) {
   const pessoal = spaceTipo === "pessoal" ? { contas, pagamentos: contasPag, entradas } : contasOutro;
   const casal = spaceTipo === "casal" ? { contas, pagamentos: contasPag, entradas } : contasOutro;
   const somaVisivel = (bundle) => (bundle.contas || [])
-    .map((c) => ({ conta: c, st: contaNoMes(c, mes, bundle.pagamentos || [], currentMonth()) }))
+    .map(c=>{
+      const p=(bundle.pagamentos||[]).find(p=>p.conta_id===c.id&&p.mes===mes);
+      const conta=p?{...c,valor_parcela:Number(p.valor_pago??c.valor_parcela),split_user_id:p.split_user_id_pago??c.split_user_id,split_pct:p.split_pct_pago??c.split_pct}:c;
+      return {conta,st:contaNoMes(c,mes,bundle.pagamentos||[],currentMonth())};
+    })
     .filter((x) => x.st.visivel);
   const pess = somaVisivel(pessoal);
   const cas = somaVisivel(casal);
@@ -1345,7 +1453,10 @@ function renderContas() {
       host.innerHTML = `<p class="muted">${vazioTxt}</p>`;
       return;
     }
-    host.innerHTML = lista.map(({conta:c,st})=>renderBillCard(c,st)).join("");
+    host.innerHTML = lista.map(({conta:c,st})=>{
+      const p=st.paga?contasPag.find(p=>p.conta_id===c.id&&p.mes===contasMes):null;
+      return renderBillCard(p?{...c,descricao:p.descricao_paga||c.descricao,valor_parcela:Number(p.valor_pago??c.valor_parcela),classe:p.classe_paga||c.classe,split_user_id:p.split_user_id_pago??c.split_user_id,split_pct:p.split_pct_pago??c.split_pct}:c,st);
+    }).join("");
     host.querySelectorAll("[data-dar-baixa]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const paidId = btn.dataset.darBaixa;
@@ -1898,7 +2009,7 @@ function initReport() {
 function renderReport() {
   if (!el("rel-total")) return;
   if (!reportMes) reportMes = currentMonth();
-  const all = expenseTx(allTx());
+  const all = realizedLedger().transactions;
   const mesTx = all.filter((t) => monthOfDate(t.data) === reportMes);
   const antTx = all.filter((t) => monthOfDate(t.data) === prevMonth(reportMes));
   const total = mesTx.reduce((s, t) => s + t.valor, 0);
@@ -1910,7 +2021,7 @@ function renderReport() {
   renderExpenseTotals(mesTx,"report-expense-totals");
   renderMonthlyAccountOverview(reportMes,"report-account-totals","report-account-list");
   setText("rel-total", brl(total));
-  setText("rel-total-sub", `${mesTx.length} lançamentos`);
+  setText("rel-total-sub", realizedMovementCount(mesTx)+" despesa(s), sem repetir contas já lançadas");
   setText("rel-ant", brl(totalAnt));
   setText(
     "rel-ant-sub",
@@ -1919,7 +2030,7 @@ function renderReport() {
       : `sem dados em ${monthName(prevMonth(reportMes))}`,
   );
   renderBars("rel-pessoa", totaisPorPessoa(mesTx), total);
-  renderBars("rel-cat", sumBy(mesTx, (t) => t.categoria).slice(0, 8), total);
+  renderBars("rel-cat", sumBy(mesTx, (t) => t.categoria), total);
   const fv = fixoVariavel(mesTx);
   const fixoPrevisto = fixas.reduce((s, f) => s + f.valor, 0);
   setText("rel-fixo", brl(fv.fixo));
@@ -1933,13 +2044,19 @@ function renderReport() {
   setText("rel-previsto", fixas.length
     ? `Fixos cadastrados: ${brl(fixoPrevisto)}/mês · já lançados neste mês: ${brl(fv.fixo)}`
     : "Nenhuma despesa fixa cadastrada neste espaço.");
-  const top = mesTx.slice().sort((a, b) => b.valor - a.valor).slice(0, 5);
+  const ranked=new Map();
+  for(const t of mesTx){
+    const key=t._movement_id||t.id;
+    if(t._paymentVirtual && ranked.has(key)){ranked.get(key).valor+=Number(t.valor);ranked.get(key).pessoa="Rateio do Casal";}
+    else ranked.set(key,{...t});
+  }
+  const top=[...ranked.values()].sort((a,b)=>b.valor-a.valor).slice(0,5);
   const body = el("rel-top-body");
   if (body) {
     body.innerHTML = top.map((t) => `
       <tr>
-        <td data-label="Data">${formatISODate(t.data)}</td>
-        <td data-label="Local">${t.local}</td>
+        <td data-label="Data">${t._paymentVirtual?monthName(monthOfDate(t.data))+" (competência)":formatISODate(t.data)}</td>
+        <td data-label="Local">${t.local}${t._paymentVirtual?" · conta paga":""}</td>
         <td data-label="Quem">${nomeExibido(t.pessoa)}</td>
         <td data-label="Categoria">${t.categoria}</td>
         <td class="num" data-label="Valor">${brl(t.valor)}</td>
@@ -2072,7 +2189,7 @@ function syncContasFromStore() {
   entradas = Store.entradas || [];
   const porEspaco = Store.contasPorEspaco;
   if (porEspaco) {
-    porEspaco[spaceTipo] = { contas, pagamentos: contasPag, entradas };
+    porEspaco[spaceTipo] = { contas, pagamentos: contasPag, entradas, reconciliacoes:Store.reconciliacoes||[] };
     const outro = spaceTipo === "pessoal" ? "casal" : "pessoal";
     contasOutro = porEspaco[outro] || { contas: [], pagamentos: [], entradas: [] };
   }
@@ -2730,7 +2847,7 @@ function renderMonthlyAccounts(){
 }
 
 function render() {
-  const all = expenseTx(allTx());
+  const all = realizedLedger().transactions;
   const dashboard = el("dashboard-filters");
   const filtered = dashboard ? all.filter((t) =>
     (!el("dash-categoria").value || t.categoria === el("dash-categoria").value) &&
@@ -2746,7 +2863,7 @@ function render() {
   safe(renderBars, "cat-chart", sumBy(per, (t) => t.categoria), per.reduce((s, t) => s + t.valor, 0));
   safe(renderBars, "pay-chart", sumBy(per, (t) => t.pagamento), per.reduce((s, t) => s + t.valor, 0));
   safe(renderBars, "card-chart", sumBy(per, (t) => t.cartao), per.reduce((s, t) => s + t.valor, 0));
-  safe(renderDaily, per);
+  safe(renderDaily, per.filter(t=>!t._paymentVirtual));
   if (typeof renderExperience === "function") safe(renderExperience);
   if (typeof renderCoupleBudget === "function") safe(renderCoupleBudget);
   safe(renderList);
