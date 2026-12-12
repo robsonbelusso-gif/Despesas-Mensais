@@ -395,3 +395,10 @@ button:disabled { opacity: .65; cursor: wait; }
   #gasto-form .gasto-local { order: -2; }
   #gasto-form .gasto-pessoa { order: -1; }
 }
+
+/* Acesso rápido ao assistente no celular. */
+@media (max-width: 899px) {
+  .bottomnav a[data-nav="telegram"] { background: var(--green); color: #fff; margin: 2px 3px; box-shadow: 0 3px 8px #b9470830; }
+  .bottomnav a[data-nav="telegram"]:hover { background: #963906; }
+  .bottomnav a[data-nav="telegram"]:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+}
