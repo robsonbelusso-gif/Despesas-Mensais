@@ -1,0 +1,97 @@
+/* Sodotarp Finance — aceite individual, exportação e proteção de envio. */
+async function financeDownloadData(kind = "json") {
+  const client = await Auth.client();
+  const {data,error} = await client.rpc("finance_exportar_dados");
+  if (error || !data) throw new Error(error?.message || "Não foi possível exportar. Tente novamente.");
+  let text, type, extension;
+  if (kind === "csv") {
+    const escape = (value) => {
+      let valueText = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+      if (/^[=+@\-\t\r]/.test(valueText)) valueText = "'" + valueText;
+      return '"' + valueText.replace(/"/g,'""') + '"';
+    };
+    const lines = [["tabela","registro_json"].map(escape).join(";")];
+    for (const [table,rows] of Object.entries(data)) if(Array.isArray(rows))
+      for (const row of rows) lines.push([table,JSON.stringify(row)].map(escape).join(";"));
+    text = "\uFEFF" + lines.join("\r\n"); type="text/csv;charset=utf-8"; extension="csv";
+  } else {text=JSON.stringify(data,null,2);type="application/json";extension="json";}
+  financeDownload(text,type,"Sodotarp-Finance-dados-"+new Date().toISOString().slice(0,10)+"."+extension);
+}
+function financeDownload(text,type,name) {
+  const url=URL.createObjectURL(new Blob([text],{type}));
+  const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function financeGuardSubmit(handler) {
+  const busy = new WeakSet();
+  return async function(event) {
+    const form=event.currentTarget;
+    event.preventDefault();
+    if(busy.has(form)) return;
+    busy.add(form);
+    const buttons=[...form.querySelectorAll('button[type="submit"],input[type="submit"]')];
+    const disabled=buttons.map(b=>b.disabled);
+    const active={value:true};
+    queueMicrotask(()=>{if(active.value)buttons.forEach(b=>b.disabled=true);});
+    try {return await handler.call(this,event);}
+    catch(error) {alert("Não foi possível concluir. Confira se o registro foi salvo antes de tentar novamente.");console.error("Falha no envio:",error);}
+    finally {active.value=false;busy.delete(form);buttons.forEach((b,i)=>b.disabled=disabled[i]);}
+  };
+}
+async function ensureFinanceTerms() {
+  if(!Auth.isEnabled()) return true;
+  const main=document.querySelector("main");
+  const dialog=document.createElement("dialog");
+  dialog.className="finance-terms-dialog";
+  dialog.setAttribute("aria-labelledby","finance-terms-title");
+  dialog.innerHTML='<h2 id="finance-terms-title">Termos de Uso e Privacidade</h2><p>Para continuar, leia e aceite os Termos nesta conta.</p><p class="terms-status" role="status">Consultando a versão vigente…</p><pre class="terms-document" tabindex="0" aria-label="Texto completo dos Termos"></pre><label class="terms-check"><input type="checkbox"> Li e aceito os Termos de Uso e a Política de Privacidade desta versão.</label><div class="terms-actions"><button class="btn" type="button" data-accept disabled>Aceitar e continuar</button><button class="btn-ghost" type="button" data-leave>Não aceito / sair</button><button class="btn-ghost" type="button" data-download>Baixar Termos</button><button class="btn-ghost" type="button" data-export>Exportar meus dados</button></div><p>Precisa de ajuda? <a href="mailto:suporte@sodotarp.com.br">suporte@sodotarp.com.br</a></p>';
+  const siblings=[...document.body.children];
+  const inertStates=siblings.map(n=>n.inert);
+  const show=()=>{if(!dialog.isConnected){document.body.append(dialog);siblings.forEach(n=>n.inert=true);if(dialog.showModal)dialog.showModal();else dialog.setAttribute("open","");}};
+  const status=dialog.querySelector(".terms-status"),check=dialog.querySelector("input"),accept=dialog.querySelector("[data-accept]");
+  const close=()=>{siblings.forEach((n,i)=>n.inert=inertStates[i]);if(dialog.close)dialog.close();dialog.remove();};
+  dialog.addEventListener("cancel",e=>e.preventDefault());
+  show();
+  let doc;
+  try {
+    const client=await Auth.client();
+    const {error:subscriptionError}=await client.rpc("minha_assinatura");
+    if(subscriptionError) throw subscriptionError;
+    const {data,error}=await client.rpc("finance_termos_status");
+    if(error || !data?.version || !data?.conteudo)throw error||new Error("Versão indisponível.");
+    doc=data;
+    if(data.accepted_at){close();return true;}
+    dialog.querySelector("pre").textContent=data.conteudo;
+    status.textContent="Versão "+data.version+" · aceite individual obrigatório para contas novas e existentes.";
+  } catch(error) {
+    status.textContent="Não foi possível consultar os Termos. Atualize a página para tentar novamente. O app permanecerá fechado.";
+    dialog.querySelector("[data-download]").disabled=true;
+  }
+  dialog.querySelector("[data-download]").onclick=()=>{if(doc)financeDownload(doc.conteudo,"text/plain;charset=utf-8","Sodotarp-Finance-Termos-"+doc.version+".txt");};
+  dialog.querySelector("[data-export]").onclick=async(event)=>{const b=event.currentTarget;b.disabled=true;try{await financeDownloadData();status.textContent="Exportação gerada. Guarde o arquivo em local seguro.";}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};
+  dialog.querySelector("[data-leave]").onclick=()=>Auth.signOut();
+  check.onchange=()=>{accept.disabled=!doc || !check.checked;};
+  return new Promise(resolve=>{
+    accept.onclick=async()=>{
+      if(!check.checked || !doc || accept.disabled)return;
+      accept.disabled=true;check.disabled=true;
+      try {
+        const client=await Auth.client();
+        const {error}=await client.rpc("finance_aceitar_termos",{p_version:doc.version});
+        if(error)throw error;
+        const {data,error:verifyError}=await client.rpc("finance_termos_status");
+        if(verifyError || !data?.accepted_at || data.version!==doc.version)throw new Error("Aceite não confirmado. Atualize a página.");
+        close();resolve(true);
+      }catch(error){status.textContent=error.message||"Não foi possível registrar o aceite.";check.disabled=false;accept.disabled=!check.checked;}
+    };
+  });
+}
+function initFinanceDataExport() {
+  const host=document.getElementById("finance-export-panel");if(!host)return;
+  host.querySelectorAll("[data-export-kind]").forEach(button=>button.addEventListener("click",async()=>{
+    if(button.disabled)return;button.disabled=true;
+    const status=host.querySelector("[role=status]");status.textContent="Preparando exportação…";
+    try{await financeDownloadData(button.dataset.exportKind);status.textContent="Arquivo gerado com os dados pessoais e dos espaços compartilhados aos quais você tem acesso. Guarde em local seguro.";}
+    catch(error){status.textContent=error.message;}finally{button.disabled=false;}
+  }));
+}
