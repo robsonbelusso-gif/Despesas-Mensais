@@ -4,8 +4,8 @@
 <script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sodotarp Finance — Despesas fixas</title>
-  <meta property="og:title" content="Sodotarp Finance — Despesas fixas">
+<title>Sodotarp Finance — Despesas mensais</title>
+  <meta property="og:title" content="Sodotarp Finance — Despesas mensais">
   <meta property="og:description" content="Cadastre aluguel, internet e outras despesas fixas.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/despesas-fixas.html">
@@ -28,7 +28,7 @@
     <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Despesas</span></a>
     <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
     <a class="nav-btn" href="metas.html" data-nav="metas"><span>Metas</span></a>
-    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas fixas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas mensais</span></a>
     <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
     <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span>Cartões</span></a>
     <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span>Lançar gasto</span></a>
@@ -39,46 +39,83 @@
   <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
 </nav>
 <main>
-  <p class="error-banner" id="error-banner" role="alert" hidden></p>
-  <section class="card">
-    <h2 id="fixas-title">Despesas fixas <button class="info-btn" type="button" data-info="Cadastros de gastos mensais, com ou sem parcelas. Edite o cadastro para os próximos gastos ou use Editar gasto do mês para corrigir um já registrado. Parceladas param no último mês previsto." aria-label="O que é isto?">i</button></h2>
-    <p class="muted" id="fixas-resumo"></p>
-    <div id="fixas-list"></div>
-    <form id="fixa-form">
+<p class="error-banner" id="error-banner" role="alert" hidden></p>
+<section class="card"><h2>Despesas mensais</h2><p>Cadastre aqui despesas fixas, variáveis e extras. Elas aparecem automaticamente em Contas a pagar no mês correspondente. O cadastro é uma previsão: não cria um gasto realizado nem altera os lançamentos anteriores.</p><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted"></p><div id="mensais-list"></div></section>
+  <section class="card" id="cadastro-conta">
+    <h2>Cadastrar / editar despesa mensal <button class="info-btn" type="button" data-info="Cadastre uma despesa fixa, variável ou extra. Informe o valor, vencimento e primeiro mês. Para parcelar, escolha Parcelado. O cadastro aparece em Contas a pagar; gastos já registrados permanecem em Despesas." aria-label="O que é isto?">i</button></h2>
+    <form id="conta-form">
+      <input type="hidden" id="f-conta-edit-id" value="">
       <div class="row">
-        <div><label for="f-fixa-desc">Descrição</label><input id="f-fixa-desc" placeholder="Ex.: Aluguel, Internet" required></div>
-        <div><label id="fixa-valor-label" for="f-fixa-valor">Valor mensal (R$)</label><input id="f-fixa-valor" inputmode="decimal" placeholder="0,00" required></div>
+        <div><label for="f-conta-desc">Descrição</label><input id="f-conta-desc" placeholder="Ex.: Aluguel, Geladeira" required></div>
+        <div><label for="f-conta-total">Valor total (R$)</label><input id="f-conta-total" inputmode="decimal" placeholder="0,00" required></div>
       </div>
       <div class="row">
-        <div><label for="f-fixa-categoria">Categoria</label><select id="f-fixa-categoria"></select></div>
-        <div><label for="f-fixa-dia">Dia do mês</label><input id="f-fixa-dia" type="number" min="1" max="31" placeholder="10" required></div>
-      </div>
-      <div class="row">
-        <div><label for="f-fixa-tipo">Tipo</label><select id="f-fixa-tipo">
-          <option value="fixa">Fixa — eu lanço todo mês</option>
-          <option value="recorrente">Recorrente — lança sozinha no vencimento</option>
+        <div><label for="f-conta-classe">Classe</label><select id="f-conta-classe">
+          <option value="Fixa">Fixa</option>
+          <option value="Variável">Variável</option>
+          <option value="Extra">Extra</option>
+        </select></div>
+        <div><label for="f-conta-categoria">Forma de cobrança</label><select id="f-conta-categoria">
+          <option value="Única">Valor cheio — mensal se Fixa; único se Variável/Extra</option>
+          <option value="Parcelado">Parcelado — dividido em parcelas</option>
         </select></div>
       </div>
-      <p><label><input type="checkbox" id="f-fixa-parcelada"> Despesa parcelada — tem um número limitado de parcelas</label></p>
-      <div class="row" id="fixa-parcelas-fields" hidden>
-        <div><label for="f-fixa-parcelas">Quantidade total de parcelas</label><input id="f-fixa-parcelas" type="number" min="1" max="600" step="1"></div>
-        <div><label for="f-fixa-inicio">Primeiro mês da primeira parcela</label><input id="f-fixa-inicio" type="month"></div>
+      <div><label for="f-conta-gasto-categoria">Categoria do gasto</label><select id="f-conta-gasto-categoria"></select></div>
+      <div class="row" id="f-conta-parcelas-row" hidden>
+        <div><label for="f-conta-parcelas">Parcelas restantes (quantas faltam)</label><input id="f-conta-parcelas" type="number" min="1" max="360" value="1"></div>
       </div>
-      <p class="muted">Para parceladas, informe o valor total. O app divide pelas parcelas e ajusta os centavos na última. O primeiro mês deve ser o da primeira parcela, inclusive se já houve pagamentos. Não cria gastos retroativos. Manual: você lança cada mês; Recorrente: lança a parcela do mês quando abrir o app após o vencimento.</p>
-      <button class="btn" type="submit" id="fixa-submit">Adicionar despesa fixa</button>
-      <button class="btn-ghost" type="button" id="fixa-cancel" hidden>Cancelar edição</button>
+      <p class="muted" id="conta-parcela-info"></p>
+      <div class="row">
+        <div><label for="f-conta-pagamento">Onde paga</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Ex.: Conta Conjunta" value="Conta Conjunta">
+          <datalist id="conta-pagamento-list">
+            <option value="Conta Conjunta"></option>
+            <option value="Pix Conjunto"></option>
+            
+            
+            
+            
+            <option value="Débito Automático"></option>
+            <option value="Outro"></option>
+          </datalist>
+        </div>
+        <div><label for="f-conta-banco">Banco / forma</label><input id="f-conta-banco" list="conta-banco-list" placeholder="Ex.: Sicoob">
+          <datalist id="conta-banco-list">
+            <option value="Sicoob"></option>
+            <option value="C6 Bank"></option>
+            <option value="Sicredi"></option>
+            <option value="Nubank"></option>
+            <option value="Mercado Pago"></option>
+            <option value="ML"></option>
+            <option value="Amazon"></option>
+            <option value="Pix"></option>
+            <option value="Outro"></option>
+          </datalist>
+        </div>
+      </div>
+      <div class="row">
+        <div><label for="f-conta-dia">Dia do vencimento</label><input id="f-conta-dia" type="number" min="1" max="31" placeholder="10" required></div>
+        <div><label for="f-conta-inicio">Primeiro mês</label><input id="f-conta-inicio" type="month" required></div>
+      </div>
+      <div class="row" id="f-conta-split-row">
+        <div><label for="f-conta-split" id="f-conta-split-label">Minha parte (%)</label><input id="f-conta-split" type="number" min="0" max="100" value="50"><p class="muted">A outra pessoa fica com o resto (100% − sua parte). Padrão 50/50.</p></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="conta-submit-btn" type="submit">Adicionar despesa mensal</button>
+        <button class="btn-ghost" id="conta-cancel-edit" type="button" hidden>Cancelar edição</button>
+      </div>
     </form>
-    <p id="fixas-msg" role="status"></p>
-    <p class="muted">Fixa: você toca em “Lançar agora” todo mês. Recorrente: o app lança sozinho no dia do vencimento, quando você abrir o app — e só lança se ainda não existir um gasto igual no mês, para não duplicar. Se o gasto já existir no mês com o mesmo valor e descrição, ela já aparece como paga.</p>
+    <p id="conta-msg" role="status"></p>
+    <p class="muted">“Dar baixa” só marca a conta como paga naquele mês — não cria lançamento, para não contar duas vezes com os gastos. Nas parceladas, o número de parcelas é o que falta pagar e diminui sozinho a cada baixa; dá para corrigir na edição. Quando chega a zero, a conta vira Quitada. E se você lançar um gasto com o mesmo valor e descrição de uma conta, o app dá a baixa sozinho — no app e no bot. Se algo mudar no banco depois que a página abriu (ex.: o bot deu baixa), toque em “Atualizar” no topo da página para ver os dados novos sem fechar a aba.</p>
   </section>
+
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=102"></script>
+<script src="store.js?v=103"></script>
 <script src="auth.js?v=77"></script>
 <script src="trust.js?v=92"></script>
-<script src="app.js?v=102"></script>
+<script src="app.js?v=103"></script>
 <script src="experience.js?v=97"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>

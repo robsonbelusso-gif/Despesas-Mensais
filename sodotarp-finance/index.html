@@ -28,7 +28,7 @@
     <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Despesas</span></a>
     <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
     <a class="nav-btn" href="metas.html" data-nav="metas"><span>Metas</span></a>
-    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas fixas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas mensais</span></a>
     <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
     <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span>Cartões</span></a>
     <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span>Lançar gasto</span></a>
@@ -86,8 +86,8 @@
     <div class="kpi"><div class="label">Dias com gastos</div><div class="value" id="kpi-dias">0</div><div class="sub">no período selecionado</div></div>
   </section>
 
-  <section class="card"><h2>Gastos registrados no período</h2><div class="kpis" id="dashboard-expense-totals"></div><p class="muted">Segue os filtros do Dashboard e o espaço atual. Fixas: gastos vinculados a Despesas fixas ou identificados por descrição e valor. Extras: gastos que correspondem a contas da classe Extra. Os demais ficam em Variáveis. A classificação usa os cadastros atuais e não soma previsões aos gastos.</p></section>
-  <section class="card"><h2>Contas previstas por mês</h2><label for="dashboard-planned-month">Mês das contas</label><input id="dashboard-planned-month" type="month"><div class="kpis" id="dashboard-planned-totals"></div><p class="muted">Contas a pagar do espaço selecionado, pagas e pendentes, conforme a classe cadastrada. No Pessoal, mostra apenas suas contas pessoais; no Casal, apenas as compartilhadas. Não inclui modelos de Despesas fixas que ainda não viraram gastos nem contas pessoais do parceiro. Previsão e gastos registrados são visões separadas: não some seus totais.</p></section>
+  <section class="card"><h2>Gastos registrados no período</h2><div class="kpis" id="dashboard-expense-totals"></div><p class="muted">Segue os filtros do Dashboard e o espaço atual. Fixas: gastos vinculados a Despesas mensais ou identificados por descrição e valor. Extras: gastos que correspondem a contas da classe Extra. Os demais ficam em Variáveis. A classificação usa os cadastros atuais e não soma previsões aos gastos.</p></section>
+  <section class="card"><h2>Contas previstas por mês</h2><label for="dashboard-planned-month">Mês das contas</label><input id="dashboard-planned-month" type="month"><div class="kpis" id="dashboard-planned-totals"></div><p class="muted">Contas a pagar do espaço selecionado, pagas e pendentes, conforme a classe cadastrada. No Pessoal, mostra apenas suas contas pessoais; no Casal, apenas as compartilhadas. Não inclui modelos de Despesas mensais que ainda não viraram gastos nem contas pessoais do parceiro. Previsão e gastos registrados são visões separadas: não some seus totais.</p></section>
   <section class="card" id="forecast-card"><h2>Previsão do mês</h2><div id="forecast-content"></div></section>
 
   <section class="card" id="fx-card">
@@ -120,11 +120,11 @@
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=102"></script>
+<script src="store.js?v=103"></script>
 <script src="auth.js?v=77"></script>
 <script src="trust.js?v=92"></script>
 <script src="couple-budget.js?v=96"></script>
-<script src="app.js?v=102"></script>
+<script src="app.js?v=103"></script>
 <script src="experience.js?v=97"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
