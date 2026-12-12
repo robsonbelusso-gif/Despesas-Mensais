@@ -1502,7 +1502,10 @@ function renderContas() {
   };
 
   const visiveis = contas
-    .map((c) => ({ conta: c, st: contaNoMes(c, contasMes, contasPag, mesAtual) }))
+    .map(c=>{
+      const st=contaNoMes(c,contasMes,contasPag,mesAtual),p=st.paga?contasPag.find(p=>p.conta_id===c.id&&p.mes===contasMes):null;
+      return {conta:p?{...c,valor_parcela:Number(p.valor_pago??c.valor_parcela),descricao:p.descricao_paga||c.descricao,classe:p.classe_paga||c.classe}:c,st};
+    })
     .filter((x) => x.st.visivel);
   const estaVencida = (item) => !item.st.paga && (item.st.vencida || contasMes < mesAtual || (contasMes === mesAtual && Number(item.conta.dia) < new Date().getDate()));
   const grupos = [
@@ -1613,11 +1616,8 @@ function atualizarFormConta() {
 
 function renderAccountClassTotals(){
  const host=el("account-class-totals");if(!host)return;
- const sums={Fixa:0,Extra:0,"Variável":0};
- for(const c of contas){
-  if(!contaNoMes(c,contasMes,contasPag,currentMonth()).visivel)continue;
-  sums[c.classe in sums?c.classe:"Variável"]+=Number(c.valor_parcela)||0;
- }
+ const overview=monthlyAccountOverview(contasMes);
+ const sums={Fixa:overview.classes.Fixa.total,Extra:overview.classes.Extra.total,"Variável":overview.classes["Variável"].total};
  const labels=[["Fixas",sums.Fixa],["Extras",sums.Extra],["Variáveis",sums["Variável"]],["Total das contas",sums.Fixa+sums.Extra+sums["Variável"]]];
  host.innerHTML=labels.map(([label,value])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+monthName(contasMes)+' · '+(spaceTipo==="casal"?"contas compartilhadas":"contas pessoais")+'</div></div>').join("");
 }
