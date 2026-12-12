@@ -683,6 +683,50 @@ function renderExpenseTotals(list,hostId) {
  host.innerHTML=values.map(([label,value])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div></div>').join("");
 }
 
+
+let overviewBudgetSequence=0;
+const overviewBudgetPending=new Map();
+function renderOverviewBudget(host,mes){
+ const token=String(++overviewBudgetSequence);host.dataset.budgetRequest=token;
+ const add=(label,value,note)=>{
+  const card=document.createElement("div");card.className="kpi";
+  const title=document.createElement("div");title.className="label";title.textContent=label;
+  const amount=document.createElement("div");amount.className="value";amount.textContent=value;
+  const sub=document.createElement("div");sub.className="sub";sub.textContent=note;
+  card.append(title,amount,sub);host.append(card);return {amount,sub};
+ };
+ if(spaceTipo==="pessoal"){
+  const r=resumoContas(mes);
+  add("Entradas do mês",brl(r.entradasEu),"Base mensal cadastrada na aba Entradas");
+  const card=add("Saldo previsto",brl(r.caixa),"Entradas menos contas pessoais e sua parte do Casal. Sem gastos avulsos.");
+  if(r.caixa<0)card.amount.style.color="var(--danger)";
+  return;
+ }
+ const income=add("Entradas do Casal","Consultando…","Somente totais autorizados pelos dois.");
+ const balance=add("Saldo previsto do Casal","Consultando…","Desconta as contas pessoais autorizadas dos dois e as compartilhadas.");
+ const ws=Store.space.workspaceId,key=Store.uid+":"+ws+":"+mes;
+ if(!overviewBudgetPending.has(key)){
+  const request=Auth.client().then(client=>client.rpc("finance_orcamento_casal",{p_workspace:ws,p_mes:mes})).then(r=>{if(r.error)throw r.error;return r.data;});
+  overviewBudgetPending.set(key,request);
+  request.finally(()=>{if(overviewBudgetPending.get(key)===request)overviewBudgetPending.delete(key);}).catch(()=>{});
+ }
+ overviewBudgetPending.get(key).then(data=>{
+  if(host.dataset.budgetRequest!==token||spaceTipo!=="casal"||Store.space.workspaceId!==ws)return;
+  const members=data?.membros||[],paired=members.length===2;
+  const incomeReady=paired&&members.every(m=>m.compartilha_entradas&&m.entradas!=null);
+  const expensesReady=paired&&members.every(m=>m.compartilha_contas&&m.contas_pessoais!=null);
+  const incomes=incomeReady?members.reduce((n,m)=>n+Number(m.entradas),0):null;
+  income.amount.textContent=incomes==null?"Aguardando autorização":brl(incomes);
+  if(incomes==null||!expensesReady){balance.amount.textContent="Aguardando autorização";return;}
+  const out=Number(data.contas_compartilhadas||0)+members.reduce((n,m)=>n+Number(m.contas_pessoais),0);
+  const result=incomes-out;balance.amount.textContent=brl(result);if(result<0)balance.amount.style.color="var(--danger)";
+ }).catch(()=>{
+  if(host.dataset.budgetRequest!==token||spaceTipo!=="casal"||Store.space.workspaceId!==ws)return;
+  income.amount.textContent="Não disponível";balance.amount.textContent="Não disponível";
+  income.sub.textContent="Não foi possível consultar os totais autorizados. Atualize a tela.";
+ });
+}
+
 function monthlyAccountOverview(mes){
  const items=contas.map(c=>({conta:c,st:contaNoMes(c,mes,contasPag,currentMonth())})).filter(x=>x.st.visivel);
  const classes={Fixa:{total:0,paid:0,open:0},"Variável":{total:0,paid:0,open:0},Extra:{total:0,paid:0,open:0}};
@@ -700,6 +744,7 @@ function renderMonthlyAccountOverview(mes,cardsId,listId){
  const cards=Object.entries(data.classes).map(([name,value])=>[name==="Fixa"?"Fixas":name==="Extra"?"Extras":"Variáveis",value.total,"Pagas "+brl(value.paid)+" · pendentes "+brl(value.open)]);
  cards.push(["Total previsto",data.total,data.items.length+" conta(s) no mês"],["Já pago",data.paid,"Baixas registradas"],["Ainda a pagar",data.open,"Contas pendentes"]);
  host.innerHTML=cards.map(([label,value,sub])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+sub+'</div></div>').join("");
+ renderOverviewBudget(host,mes);
  const list=el(listId);if(!list)return;list.replaceChildren();
  const pending=data.items.filter(x=>!x.st.paga).sort((a,b)=>Number(a.conta.dia)-Number(b.conta.dia));
  if(!pending.length){const p=document.createElement("p");p.className="muted";p.textContent=data.items.length?"Todas as contas deste mês estão pagas.":"Nenhuma conta cadastrada para este mês.";list.append(p);}
