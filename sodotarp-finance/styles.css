@@ -1,6 +1,6 @@
 :root {
-  --bg: #f6f7f4; --card: #ffffff; --ink: #1c2b1f; --muted: #6b7a6e;
-  --green: #2e7d4f; --green-dark: #1f5c39; --line: #e2e7e1; --border: #e2e7e1; --surface-muted: #eef2ee; --accent: #e8f3ec;
+  --bg: #f7f7f8; --card: #ffffff; --ink: #202124; --muted: #63666d;
+  --green: #b94708; --green-dark: #242424; --line: #e7e5e2; --border: #e7e5e2; --surface-muted: #f3f1ef; --accent: #fff1e7;
   --robson: #2e7d4f; --yanca: #c98a2b;
   --danger: #b3261e; --warn: #d97706;
 }
@@ -374,3 +374,12 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
   .mobile-menu-panel .page-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; overflow: visible; mask-image: none; -webkit-mask-image: none; }
   .mobile-menu-panel .topnav-status { display: flex; flex-wrap: wrap; margin-top: 12px; }
 }
+
+/* Identidade Sodotarp: títulos escuros e laranja nas ações. */
+header { background: #202124; }
+.space-switch { background: #f2f1ef; }
+.space-switch button.active { background: #b94708; box-shadow: 0 2px 6px #b9470826; }
+.nav-btn.active { box-shadow: 0 2px 8px #b9470826; }
+.tg-banner, .novidade-banner { background: #fff5ed; }
+.nav-cta { background: #fff1e7; }
+.sync-badge.ok { color: #276342; background: #e9f4ec; }
