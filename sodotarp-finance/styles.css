@@ -402,3 +402,20 @@ button:disabled { opacity: .65; cursor: wait; }
   .bottomnav a[data-nav="telegram"]:hover { background: #963906; }
   .bottomnav a[data-nav="telegram"]:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 }
+
+:root { --robson: #b94708; --yanca: #383b40; }
+.refresh-compact { min-height: 32px; padding: 5px 10px; font-size: .8rem; }
+#base-note { font-size: .8rem; margin: 6px 0 10px; }
+#daily-chart { overflow-x: auto; justify-content: flex-start; }
+#daily-chart .vbar { flex: 1 0 52px; min-width: 52px; }
+#daily-chart .vbar-value { display: block; font-size: .65rem; }
+#monthly-chart { overflow-x: auto; }
+#monthly-chart .vbar { min-width: 64px; }
+#casal-setup .row { margin-bottom: 6px; }
+@media (max-width: 899px) {
+  .bottomnav { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); }
+  .bottomnav a { font-size: .62rem; min-height: 48px; padding: 8px 1px; overflow-wrap: anywhere; }
+  .bottomnav a[data-nav="telegram"] { margin: 0 2px; }
+  .refresh-compact { min-height: 34px; }
+  #casal-setup { padding: 12px; }
+}

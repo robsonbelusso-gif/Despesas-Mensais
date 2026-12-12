@@ -9,7 +9,7 @@
   <meta property="og:description" content="Controle as despesas da casa, sozinho ou em casal. Teste 30 dias grátis.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/">
-<link rel="stylesheet" href="styles.css?v=82">
+<link rel="stylesheet" href="styles.css?v=83">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 </head>
@@ -43,7 +43,7 @@
 
   <section class="card" id="casal-setup" hidden>
     <h2>Espaço Casal</h2>
-    <p class="muted">Vocês dois veem os mesmos dados quando estão no mesmo espaço Casal. Crie o espaço aqui — ou entre com o código que a outra pessoa te passou.</p>
+    <p class="muted">Crie um Casal ou entre com o código de convite.</p>
     <div id="casal-setup-criar">
       <div class="row"><div><label for="casal-setup-nome">Nome do espaço</label><input id="casal-setup-nome" value="Casal"></div></div>
       <button class="btn" id="btn-criar-casal" type="button">Criar espaço Casal</button>
@@ -69,18 +69,23 @@
       <div><label for="f-periodo-fim">Até</label><input id="f-periodo-fim" type="date"></div>
     </div>
     <div class="actions">
-      <button class="btn-ghost" id="btn-atualizar" type="button">🔄 Atualizar</button>
+      <button class="btn-ghost refresh-compact" id="btn-atualizar" type="button">Atualizar</button>
       <span class="muted" id="atualizado-em" role="status"></span>
     </div>
     <p class="muted" id="periodo-resumo"></p>
   </section>
 
+  <details class="card filter-panel" id="dashboard-filters">
+    <summary>Filtrar Dashboard</summary>
+    <div class="filters"><select id="dash-categoria" aria-label="Categoria"></select><select id="dash-pagamento" aria-label="Pagamento"></select><select id="dash-pessoa" aria-label="Pessoa"></select></div>
+  </details>
   <section class="kpis">
     <div class="kpi"><div class="label">Total gasto <button class="info-btn" type="button" data-info="Soma de todos os gastos do período escolhido, no espaço atual (Pessoal ou Casal)." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
     <div class="kpi" id="kpi-card-robson"><div class="label"><span id="kpi-robson-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
     <div class="kpi" id="kpi-card-yanca"><div class="label"><span id="kpi-yanca-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
     <div class="kpi"><div class="label">Ticket médio <button class="info-btn" type="button" data-info="Valor médio por lançamento no período: total gasto dividido pela quantidade de lançamentos." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
-    <div class="kpi"><div class="label">No app <button class="info-btn" type="button" data-info="Gastos lançados direto neste app, sem contar a base histórica de 259 lançamentos." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
+    <div class="kpi"><div class="label">No app <button class="info-btn" type="button" data-info="Quantidade de gastos registrados pelo app." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
+    <div class="kpi"><div class="label">Dias com gastos</div><div class="value" id="kpi-dias">0</div><div class="sub">no período selecionado</div></div>
   </section>
 
   <section class="card" id="fx-card">
@@ -115,7 +120,7 @@
 <script src="data.js?v=69"></script>
 <script src="store.js?v=77"></script>
 <script src="auth.js?v=77"></script>
-<script src="app.js?v=82"></script>
+<script src="app.js?v=83"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
