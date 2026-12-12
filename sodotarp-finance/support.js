@@ -1,11 +1,11 @@
 /* Suporte privado por conta; autorização e transições validadas no servidor. */
 const SUPPORT_SCREENS={
  dashboard:["Dashboard",["Período e filtros","Total gasto","Gasto por pessoa","Ticket médio","Previsão do mês","Fixos x Variáveis","Evolução mensal","Evolução diária","Por categoria","Por pagamento","Por cartão"]],
- lancamentos:["Lançamentos",["Filtros","Lista de lançamentos","Editar ou excluir gasto"]],
+ lancamentos:["Despesas",["Filtros","Lista de lançamentos","Editar ou excluir gasto"]],
  relatorio:["Relatório",["Total do mês","Comparação mensal","Por pessoa","Por categoria","Maiores gastos","Resumo do Casal"]],
  metas:["Metas",["Limite por categoria","Progresso da meta"]],
  fixas:["Despesas fixas",["Cadastro","Lista de despesas","Recorrência"]],
- contas:["Contas",["Período","Entradas","Despesas e saldo","Contas vencidas","Próximas contas","Contas quitadas","Cadastro de conta","Rateio","Lembretes"]],
+ contas:["Contas a pagar",["Período","Entradas","Despesas e saldo","Contas vencidas","Próximas contas","Contas quitadas","Cadastro de conta","Rateio","Lembretes"]],
  cartoes:["Cartões",["Cadastro de cartão","Lista de cartões","Faturas","Ciclo de fechamento"]],
  lancar:["Lançar gasto",["Formulário de gasto","Favoritos","Últimos lançamentos"]],
  bot:["Bot",["Vincular Telegram","Lançar por texto","Lançar por foto","Cadastrar conta"]],

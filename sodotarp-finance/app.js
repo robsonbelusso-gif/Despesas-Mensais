@@ -1155,7 +1155,7 @@ function renderContas() {
   if (HAS_STORE && !Store.contasPorEspaco) {
     Store.loadContasAll().then(() => { syncContasFromStore(); render(); }).catch((e) => console.warn("Falha ao carregar contas dos dois espaços:", e));
   }
-  setText("contas-mes-titulo", `Contas — ${monthName(contasMes)}`);
+  setText("contas-mes-titulo", `Contas a pagar — ${monthName(contasMes)}`);
   const mesAtual = currentMonth();
   const r = resumoContas(contasMes);
   const ehCasal = spaceTipo === "casal";
@@ -2171,7 +2171,7 @@ const TOUR_STEPS = [
   },
   {
     "pagina": "contas.html",
-    "titulo": "Contas e lembretes",
+    "titulo": "Contas a pagar e lembretes",
     "texto": "As contas estão separadas em vencidas, próximas e pagas. Use Dar baixa ao pagar. Configure os lembretes para ver avisos no app e use Desfazer para reverter uma baixa recente.",
     "seletor": "#ct-resumo"
   },
@@ -2673,7 +2673,7 @@ function downloadCSV(rows, filename) {
   URL.revokeObjectURL(a.href);
 }
 
-/* ---------- Filtros (página Lançamentos) ---------- */
+/* ---------- Filtros (página Despesas) ---------- */
 function initFilters() {
   if (!el("f-mes")) return;
   const months = [...new Set(allTx().map((t) => monthOfDate(t.data)))].sort();
@@ -2759,8 +2759,8 @@ function initNav() {
     nav.innerHTML = `
       <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
       <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
-      <a href="contas.html" data-nav="contas"><span>Contas</span></a>
-      <a href="lancamentos.html" data-nav="lancamentos"><span>Gastos</span></a>
+      <a href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+      <a href="lancamentos.html" data-nav="lancamentos"><span>Despesas</span></a>
       <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
       <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>`;
     nav.style.cssText = "display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid #ddd;box-shadow:0 -2px 12px rgba(0,0,0,.08);padding-bottom:env(safe-area-inset-bottom);";
