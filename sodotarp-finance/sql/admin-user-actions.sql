@@ -37,7 +37,7 @@ begin
    or exists(select 1 from public.workspaces w join public.workspace_members other on other.workspace_id=w.id and other.user_id<>p_user_id where w.created_by=p_user_id) then
    raise exception 'Este usuário possui espaço compartilhado. Use Cancelar ou Bloquear para preservar os dados do casal. A exclusão exige resolver o vínculo primeiro.';
   end if;
-  for v_ws in select id from public.workspaces where created_by=p_user_id union select workspace_id from public.workspace_members where user_id=p_user_id loop
+  for v_ws in select p_user_id union select id from public.workspaces where created_by=p_user_id union select workspace_id from public.workspace_members where user_id=p_user_id loop
    delete from public.contas_pagamentos where conta_id in(select id from public.contas where workspace_id=v_ws);
    delete from public.finance_preferencias where workspace_id=v_ws;
    delete from public.lancamentos where workspace_id=v_ws;
