@@ -129,6 +129,7 @@ function extrair(texto: string) {
       .flatMap((l) => [...l.matchAll(numRe)].map((m) => brToNum(m[1])));
     if (candidatos.length) valor = Math.max(...candidatos);
   }
+
   // Pagamento: lê a forma de pagamento da nota, quando legível.
   // Prefere débito/crédito/dinheiro/Pix; "cartão" sozinho vira Cartão.
   const pagRegiao = (texto.match(/forma\s*de\s*pagamento[\s\S]{0,120}/i)?.[0] || texto);
@@ -194,6 +195,7 @@ const SINONIMOS: Record<string, string[]> = {
   "Vestuário": ["vestuário", "vestuario", "roupa", "roupas", "calçado", "calcado", "sapato", "tênis", "tenis", "camiseta"],
   "Outros": [],
 };
+
 function parseTexto(texto: string) {
   // "1.300" é milhar (1300); "1.300,00" também. "45.90" é decimal (45,90).
   const m = texto.match(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,3}(?:\.\d{3})+|\d+,\d{2}|\d+\.\d{2}|\d+)/);
@@ -372,6 +374,7 @@ async function perguntarDiaConta(chatId: number, messageId: number | undefined, 
   if (messageId) await tg("editMessageText", { chat_id: chatId, message_id: messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
   else await send(chatId, texto, teclado);
 }
+
 async function criarContaDoBot(chatId: number, pendId: string, d) {
   const userId = d.user_id;
   const espaco = d.contaEspaco; // "pessoal" ou "casal"
@@ -564,9 +567,24 @@ serve(async (req) => {
       }
       return new Response("ok");
     }
+
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
       await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
       return new Response("ok");
+    }
+    // O bot usa credenciais de serviço: aplica a assinatura antes de qualquer fluxo financeiro.
+    const financialChat = msg?.chat?.id ?? update.callback_query?.message?.chat?.id;
+    if (financialChat) {
+      const linked = await sb(`telegram_links?chat_id=eq.${financialChat}&select=user_id`);
+      const caller = linked.data?.[0]?.user_id;
+      if (caller) {
+        const access = await sb("rpc/finance_service_access", "POST", { p_user: caller });
+        if (access.data !== true) {
+          if (update.callback_query?.id) await tg("answerCallbackQuery", { callback_query_id: update.callback_query.id });
+          await send(financialChat, "Seu acesso financeiro está vencido ou indisponível. Confira sua assinatura em https://finance.sodotarp.com.br/.");
+          return new Response("ok");
+        }
+      }
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
     if (msg?.text && !msg.text.startsWith("/")) {
@@ -603,6 +621,7 @@ serve(async (req) => {
           return new Response("ok");
         }
       }
+
       // O usuário está respondendo à pergunta "qual foi o gasto?" (mandou
       // só o número antes): um número novo corrige o valor pendente; com
       // descrição, completa o gasto; "cancelar" desiste. Checa antes da
@@ -640,6 +659,7 @@ serve(async (req) => {
         }
         return new Response("ok");
       }
+
       // Correção de valor de uma leitura pendente: só o número, ex.: "85,41".
       // "1.300" (milhar) também vale aqui.
       const mNum = msg.text.trim().match(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,3}(?:\.\d{3})+|\d+,\d{2}|\d+\.\d{2})$/);
@@ -693,6 +713,7 @@ serve(async (req) => {
       await responderCategoria(chatId, { valor: p.valor, data: p.data, loja: p.loja }, pendId);
       return new Response("ok");
     }
+
     // ---- Foto da notinha ----
     if (msg?.photo?.length) {
       const chatId = msg.chat.id;
@@ -725,6 +746,7 @@ serve(async (req) => {
       await responderCategoria(chatId, dados, pendId);
       return new Response("ok");
     }
+
     // ---- Botões: categoria / espaço / cancelar ----
     const cb = update.callback_query;
     if (cb?.data) {
@@ -736,6 +758,12 @@ serve(async (req) => {
       const pend = await sb(`telegram_pendentes?id=eq.${pendId}&select=*`);
       const row = pend.data?.[0];
       if (!row) { await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Expirou. Envie a foto de novo.", parse_mode: "HTML" }); return new Response("ok"); }
+      if (String(row.chat_id) !== String(cb.message.chat.id)) return new Response("ok");
+      const access = await sb("rpc/finance_service_access", "POST", { p_user: row.user_id });
+      if (access.data !== true) {
+        await send(cb.message.chat.id, "Confira sua assinatura em https://finance.sodotarp.com.br/ para continuar.");
+        return new Response("ok");
+      }
       if (acao === "cancel") {
         await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
         await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Cancelado — nada foi lançado.", parse_mode: "HTML" });
@@ -768,6 +796,7 @@ serve(async (req) => {
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
+
       if (acao === "esp") {
         const espaco = terceiro; // "pessoal" ou "casal"
         const d = row.dados;
@@ -800,6 +829,7 @@ serve(async (req) => {
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
+
       if (acao === "gdc") {
         // Nova pergunta pós-lançamento: gasto do dia ou conta do mês?
         const escolha = terceiro; // "dia" ou "conta"
