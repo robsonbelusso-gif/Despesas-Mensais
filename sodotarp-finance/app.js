@@ -2115,24 +2115,114 @@ async function checkAssinatura() {
 const LS_TOUR = "sodotarp-finance-tour-v6";
 const tourStorageKey = () => LS_TOUR + ":" + (Auth.getUserId() || "local");
 const TOUR_STEPS = [
-  {"pagina":"","titulo":"Bem-vindo ao Sodotarp Finance","texto":"Aprenda a navegar e registrar seus primeiros dados.","seletor":".space-switch"},
-  {"pagina":"index.html","titulo":"Pessoal e Casal","texto":"Alterne entre seu espaço pessoal e o espaço compartilhado. Ao selecionar Casal, o painel oferece criar o espaço ou entrar com um código de convite.","seletor":".space-switch"},
-  {"pagina":"index.html","titulo":"Dashboard e períodos","texto":"Use os filtros para acompanhar a evolução, os totais e os gastos por período.","seletor":"#periodo-card"},
-  {"pagina":"index.html","titulo":"Previsão do mês","texto":"Veja as contas ainda a pagar e o saldo previsto com suas entradas e sua parte do Casal. A estimativa usa os cadastros de Contas, sem consultar saldo bancário.","seletor":"#forecast-card"},
-  {"pagina":"lancar.html","titulo":"Lançar gasto e favoritos","texto":"Preencha valor, descrição, categoria e pagamento e salve o gasto. Salvar como favorito guarda o preenchimento para reutilizar, com a data de hoje, depois da sua conferência.","seletor":"#gasto-form"},
-  {"pagina":"lancamentos.html","titulo":"Consultar lançamentos","texto":"Use os filtros para localizar gastos e as ações de cada lançamento para corrigir registros.","seletor":"main .card"},
-  {"pagina":"relatorio.html","titulo":"Relatório","texto":"Consulte os gastos por mês e categoria. No Casal, o resumo mostra os gastos de cada pessoa, o rateio das contas e uma simulação de compensação dos lançamentos em 50/50.","seletor":"main .card"},
-  {"pagina":"metas.html","titulo":"Metas","texto":"Defina limites mensais por categoria e acompanhe quanto já foi gasto.","seletor":"#metas-list"},
-  {"pagina":"despesas-fixas.html","titulo":"Despesas fixas","texto":"Cadastre despesas recorrentes nesta tela e acompanhe os vencimentos.","seletor":"#fixa-form"},
-  {"pagina":"contas.html","titulo":"Contas e lembretes","texto":"As contas estão separadas em vencidas, próximas e pagas. Use Dar baixa ao pagar. Configure os lembretes para ver avisos no app e use Desfazer para reverter uma baixa recente.","seletor":"#ct-resumo"},
-  {"pagina":"contas.html","titulo":"Cadastrar conta","texto":"Use Cadastrar conta para descer até o formulário. Uma compra de 1x pode ser cadastrada como parcelada sem virar recorrente.","seletor":"#btn-cadastrar-conta"},
-  {"pagina":"contas.html","titulo":"Preencher a conta","texto":"Informe descrição, classe, categoria, valor e vencimento. No Casal, informe também o rateio.","seletor":"#conta-form"},
-  {"pagina":"cartoes.html","titulo":"Cartões e faturas","texto":"Cadastre nome, banco e titular. Informe o fechamento e o vencimento para agrupar as compras registradas a crédito em faturas estimadas. Confira sempre a fatura do banco.","seletor":"#cartao-form"},
-  {"pagina":"contas.html","titulo":"Configurar lembretes","texto":"Habilite os lembretes e escolha quantos dias antes do vencimento deseja ver os avisos dentro do app. Suas preferências são próprias para cada espaço.","seletor":"#reminder-form"},
-  {"pagina":"cartoes.html","titulo":"Ciclo de fatura","texto":"Aqui você também configura fechamento e vencimento de cartões já cadastrados. As faturas são estimadas a partir dos gastos registrados como Crédito ou Cartão.","seletor":"#invoice-settings"},
-  {"pagina":"ajuda.html","titulo":"Bot do Telegram","texto":"Gere um código para vincular o bot e registrar despesas pela conversa no espaço escolhido.","seletor":"#btn-gerar-codigo-tg"},
-  {"pagina":"suporte.html","titulo":"Suporte e melhorias","texto":"Abra solicitações por tela ou visual, acompanhe respostas e valide as soluções. Se precisar de mais ajustes após a entrega, use Reabrir e explique o que falta.","seletor":"#support-root"},
-  {"pagina":"ajuda.html","titulo":"Ajuda e assinatura","texto":"Consulte as orientações do app e volte aqui para repetir o Tour. Os valores vigentes aparecem na tela de assinatura.","seletor":"#btn-ver-tour"},
+  {
+    "pagina": "",
+    "titulo": "Bem-vindo ao Sodotarp Finance",
+    "texto": "Aprenda a navegar e registrar seus primeiros dados.",
+    "seletor": ".space-switch"
+  },
+  {
+    "pagina": "index.html",
+    "titulo": "Pessoal e Casal",
+    "texto": "Alterne entre seu espaço pessoal e o espaço compartilhado. Ao selecionar Casal, o painel oferece criar o espaço ou entrar com um código de convite.",
+    "seletor": ".space-switch"
+  },
+  {
+    "pagina": "index.html",
+    "titulo": "Dashboard e períodos",
+    "texto": "Use os filtros para acompanhar a evolução, os totais e os gastos por período.",
+    "seletor": "#periodo-card"
+  },
+  {
+    "pagina": "index.html",
+    "titulo": "Previsão do mês",
+    "texto": "Veja as contas ainda a pagar e o saldo previsto com suas entradas e sua parte do Casal. A estimativa usa os cadastros de Contas, sem consultar saldo bancário.",
+    "seletor": "#forecast-card"
+  },
+  {
+    "pagina": "lancar.html",
+    "titulo": "Lançar gasto e favoritos",
+    "texto": "Preencha valor, descrição, categoria e pagamento e salve o gasto. Salvar como favorito guarda o preenchimento para reutilizar, com a data de hoje, depois da sua conferência.",
+    "seletor": "#gasto-form"
+  },
+  {
+    "pagina": "lancamentos.html",
+    "titulo": "Consultar lançamentos",
+    "texto": "Use os filtros para localizar gastos e as ações de cada lançamento para corrigir registros.",
+    "seletor": "main .card"
+  },
+  {
+    "pagina": "relatorio.html",
+    "titulo": "Relatório",
+    "texto": "Consulte os gastos por mês e categoria. No Casal, o resumo mostra os gastos de cada pessoa, o rateio das contas e uma simulação de compensação dos lançamentos em 50/50.",
+    "seletor": "main .card"
+  },
+  {
+    "pagina": "metas.html",
+    "titulo": "Metas",
+    "texto": "Defina limites mensais por categoria e acompanhe quanto já foi gasto.",
+    "seletor": "#metas-list"
+  },
+  {
+    "pagina": "despesas-fixas.html",
+    "titulo": "Despesas fixas",
+    "texto": "Cadastre despesas recorrentes nesta tela e acompanhe os vencimentos.",
+    "seletor": "#fixa-form"
+  },
+  {
+    "pagina": "contas.html",
+    "titulo": "Contas e lembretes",
+    "texto": "As contas estão separadas em vencidas, próximas e pagas. Use Dar baixa ao pagar. Configure os lembretes para ver avisos no app e use Desfazer para reverter uma baixa recente.",
+    "seletor": "#ct-resumo"
+  },
+  {
+    "pagina": "contas.html",
+    "titulo": "Cadastrar conta",
+    "texto": "Use Cadastrar conta para descer até o formulário. Uma compra de 1x pode ser cadastrada como parcelada sem virar recorrente.",
+    "seletor": "#btn-cadastrar-conta"
+  },
+  {
+    "pagina": "contas.html",
+    "titulo": "Preencher a conta",
+    "texto": "Informe descrição, classe, categoria, valor e vencimento. No Casal, informe também o rateio.",
+    "seletor": "#conta-form"
+  },
+  {
+    "pagina": "contas.html",
+    "titulo": "Configurar lembretes",
+    "texto": "Habilite os lembretes e escolha quantos dias antes do vencimento deseja ver os avisos dentro do app. Suas preferências são próprias para cada espaço.",
+    "seletor": "#reminder-form"
+  },
+  {
+    "pagina": "cartoes.html",
+    "titulo": "Cartões e faturas",
+    "texto": "Cadastre nome, banco e titular. Informe o fechamento e o vencimento para agrupar as compras registradas a crédito em faturas estimadas. Confira sempre a fatura do banco.",
+    "seletor": "#cartao-form"
+  },
+  {
+    "pagina": "cartoes.html",
+    "titulo": "Ciclo de fatura",
+    "texto": "Aqui você também configura fechamento e vencimento de cartões já cadastrados. As faturas são estimadas a partir dos gastos registrados como Crédito ou Cartão.",
+    "seletor": "#invoice-settings"
+  },
+  {
+    "pagina": "ajuda.html",
+    "titulo": "Bot do Telegram",
+    "texto": "Gere um código para vincular o bot e registrar despesas pela conversa no espaço escolhido.",
+    "seletor": "#btn-gerar-codigo-tg"
+  },
+  {
+    "pagina": "suporte.html",
+    "titulo": "Suporte e melhorias",
+    "texto": "Abra solicitações por tela ou visual, acompanhe respostas e valide as soluções. Se precisar de mais ajustes após a entrega, use Reabrir e explique o que falta.",
+    "seletor": "#support-root"
+  },
+  {
+    "pagina": "ajuda.html",
+    "titulo": "Ajuda e assinatura",
+    "texto": "Consulte as orientações do app e volte aqui para repetir o Tour. Os valores vigentes aparecem na tela de assinatura.",
+    "seletor": "#btn-ver-tour"
+  }
 ];
 let tourIdx = 0;
 function tourFechar(marcarVisto) {
@@ -2141,18 +2231,26 @@ function tourFechar(marcarVisto) {
   if (marcarVisto) { try { localStorage.setItem(tourStorageKey(), "visto"); } catch { /* segue */ } }
 }
 function tourMostrar(i) {
+  const previousTourIdx = tourIdx;
   tourIdx = Math.max(0, Math.min(TOUR_STEPS.length - 1, i));
   const step = TOUR_STEPS[tourIdx];
-  tourFechar(false);
   if (step.pagina) {
     const destino = new URL(step.pagina, location.href);
     const rota = (path) => path.replace(/\.html$/, "").replace(/\/index$/, "/");
     if (rota(location.pathname) !== rota(destino.pathname)) {
       destino.searchParams.set("tour", String(tourIdx));
+      const current = document.getElementById("tour-overlay");
+      if (current) {
+        const progress=current.querySelector(".muted");
+        if(progress)progress.textContent="Abrindo a próxima tela…";
+        current.querySelectorAll("button").forEach(b=>b.disabled=true);
+        setTimeout(()=>{if(current.isConnected){tourIdx=previousTourIdx;current.querySelectorAll("button").forEach(b=>b.disabled=false);if(progress)progress.textContent="A tela está demorando. Tente novamente ou pule o Tour."; }},10000);
+      }
       location.assign(destino);
       return;
     }
   }
+  tourFechar(false);
   const overlay = document.createElement("div");
   overlay.id = "tour-overlay";
   overlay.innerHTML = `
@@ -2174,7 +2272,7 @@ function tourMostrar(i) {
     let container = alvo.closest("details");
     while (container) { container.open = true; container = container.parentElement?.closest("details"); }
     alvo.classList.add("tour-highlight");
-    try { alvo.scrollIntoView({ block: "center", behavior: "smooth" }); } catch { /* segue */ }
+    try { alvo.scrollIntoView({ block: "center", behavior: "instant" }); } catch { /* segue */ }
   }
   document.getElementById("tour-voltar")?.addEventListener("click", () => tourMostrar(tourIdx - 1));
   document.getElementById("tour-proximo")?.addEventListener("click", () => tourMostrar(tourIdx + 1));
@@ -2213,7 +2311,7 @@ function initTour() {
   if (page !== "dashboard") return;
   let visto = null;
   try { visto = localStorage.getItem(tourStorageKey()); } catch { /* segue */ }
-  if (!visto) setTimeout(tourIniciar, 600);
+  if (!visto) requestAnimationFrame(tourIniciar);
 }
 
 /* ---------- Admin (só o dono; sem nenhum dado financeiro) ---------- */
@@ -2730,11 +2828,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     return;
   }
 
+  // Navegação e Tour respondem antes das consultas financeiras mais demoradas.
+  safe(initNav);
+  safe(initTour);
+
   // Suporte não carrega dados financeiros nem depende de assinatura ativa.
   if (["suporte","admin-suporte"].includes(document.body.dataset.page)) {
-    initNav();
     Auth.updateLogoutButton();
-    try { await initSupport(document.body.dataset.page === "admin-suporte"); safe(initTour); }
+    try { await initSupport(document.body.dataset.page === "admin-suporte"); }
     catch(error) { showError("Não foi possível carregar o suporte. Atualize a página."); }
     return;
   }
@@ -2788,7 +2889,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (!acessoOk) return;
 
   // 4. Inicializa cada parte com proteção individual e renderiza sempre.
-  safe(initNav);
   safe(mostrarAvisoPagamentos);
   safe(initInfo);
   safe(initFinanceDataExport);
@@ -2814,7 +2914,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initCasalSetup);
   safe(renderAdmin);
   safe(initConta);
-  safe(initTour);
   safe(initAtualizar);
   if (typeof initExperience === "function") await initExperience();
   try {
