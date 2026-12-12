@@ -9,7 +9,7 @@
   <meta property="og:description" content="Contas fixas e parceladas do mês, o rateio entre o casal e o que já foi pago.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/contas.html">
-<link rel="stylesheet" href="styles.css?v=81">
+<link rel="stylesheet" href="styles.css?v=82">
 <link rel="apple-touch-icon" href="https://oirzrkyyvmjkvpcrdzfn.supabase.co/storage/v1/object/public/app-assets/apple-touch-icon-v2.png">
 <link rel="manifest" href="manifest.json">
 </head>
@@ -61,15 +61,9 @@
     <div class="kpi" id="kpi-casal"><div class="label">Total do casal</div><div class="value" id="ct-casal-total">—</div><div class="sub" id="ct-casal-sub"></div></div>
   </section>
 
-  <section class="card">
-    <h2>Fixas — todo mês <button class="info-btn" type="button" data-info="Contas com o mesmo valor todo mês: aluguel, internet, condomínio, energia. Dê baixa quando pagar." aria-label="O que é isto?">i</button></h2>
-    <div id="contas-fixas-list"></div>
-  </section>
-
-  <section class="card">
-    <h2>Parceladas e avulsas <button class="info-btn" type="button" data-info="Compras em parcelas: cada mês vence uma parcela, até acabar. O número de parcelas é o que ainda falta — ao dar baixa, ele diminui sozinho. Quando chega a zero, a conta vira Quitada e sai da lista." aria-label="O que é isto?">i</button></h2>
-    <div id="contas-parceladas-list"></div>
-  </section>
+  <section class="card"><h2>Vencidas</h2><p class="muted" id="contas-vencidas-total"></p><div id="contas-vencidas-list"></div></section>
+  <section class="card"><h2>Próximas contas</h2><p class="muted" id="contas-proximas-total"></p><div id="contas-proximas-list"></div></section>
+  <section class="card"><h2>Pagas no período</h2><p class="muted" id="contas-pagas-total"></p><div id="contas-pagas-list"></div></section>
 
   <section class="card" id="contas-quitadas-card" hidden>
     <h2>Quitadas ✓</h2>
@@ -168,7 +162,7 @@
 <script src="data.js?v=69"></script>
 <script src="store.js?v=77"></script>
 <script src="auth.js?v=77"></script>
-<script src="app.js?v=81"></script>
+<script src="app.js?v=82"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>

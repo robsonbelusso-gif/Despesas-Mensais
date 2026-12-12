@@ -383,3 +383,22 @@ header { background: #202124; }
 .tg-banner, .novidade-banner { background: #fff5ed; }
 .nav-cta { background: #fff1e7; }
 .sync-badge.ok { color: #276342; background: #e9f4ec; }
+
+.filter-panel { margin-bottom: 12px; }
+.filter-panel summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+#form-msg:not(:empty) { background: var(--accent); border-left: 3px solid var(--green); border-radius: 8px; padding: 12px; line-height: 1.5; }
+button:disabled { opacity: .65; cursor: wait; }
+@media (max-width: 899px) {
+  #gasto-form { display: flex; flex-direction: column; gap: 12px; }
+  #gasto-form > .row { display: contents; }
+  #gasto-form .gasto-valor { order: -3; }
+  #gasto-form .gasto-local { order: -2; }
+  #gasto-form .gasto-pessoa { order: -1; }
+}
+
+/* Acesso rápido ao assistente no celular. */
+@media (max-width: 899px) {
+  .bottomnav a[data-nav="telegram"] { background: var(--green); color: #fff; margin: 2px 3px; box-shadow: 0 3px 8px #b9470830; }
+  .bottomnav a[data-nav="telegram"]:hover { background: #963906; }
+  .bottomnav a[data-nav="telegram"]:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+}
