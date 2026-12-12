@@ -3184,7 +3184,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initForm);
   safe(initMetas);
   safe(initFixas);
-  const plannedMonth=el("dashboard-planned-month");if(plannedMonth){plannedMonth.value=currentMonth();plannedMonth.addEventListener("change",renderPlannedTotals);}
+  const plannedMonth=el("dashboard-planned-month");
+  if(plannedMonth){
+    plannedMonth.value=currentMonth();
+    plannedMonth.addEventListener("change",renderPlannedTotals);
+    const moveMonth=offset=>{
+      plannedMonth.value=offset===0?currentMonth():addMonths(plannedMonth.value||currentMonth(),offset);
+      renderPlannedTotals();
+    };
+    el("dashboard-month-prev")?.addEventListener("click",()=>moveMonth(-1));
+    el("dashboard-month-current")?.addEventListener("click",()=>moveMonth(0));
+    el("dashboard-month-next")?.addEventListener("click",()=>moveMonth(1));
+  }
   safe(initCartoes);
   safe(initContas);
   safe(initReport);
