@@ -436,3 +436,13 @@ button:disabled { opacity: .65; cursor: wait; }
   .bottomnav a[data-nav="telegram"] { margin: 0; }
   .undo-notice { bottom: calc(115px + env(safe-area-inset-bottom)); }
 }
+
+/* Menu de administração acessível também no celular. */
+.admin-user-menu { min-width: 190px; max-width: 100%; }
+.admin-user-menu summary { cursor: pointer; list-style: none; }
+.admin-user-menu summary::-webkit-details-marker { display: none; }
+.admin-user-menu summary::after { content: " ▾"; }
+.admin-menu-options { display: grid; gap: .5rem; padding-top: .6rem; }
+.admin-menu-options .btn { min-height: 44px; text-align: left; width: 100%; }
+.admin-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+@media(max-width: 640px) { .admin-row { flex-wrap: wrap; gap: .75rem; } .admin-actions { width: 100%; flex-wrap: wrap; } .admin-user-menu { width: 100%; } }
