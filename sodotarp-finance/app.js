@@ -1199,6 +1199,25 @@ function resumoContas(mes) {
   return { entradasEu, despPessoal, totalCasal, parteEu, parteOutro, totalEu, caixa, pagasPess, totalPess: pess.length, pagasCasal, totalCasalN: cas.length, partes };
 }
 
+
+function renderBillCard(c,st) {
+ const escape=fixaEscape,parcelada=categoriaEfetiva(c)==="Parcelado";
+ const overdue=!st.paga && (st.vencida || contasMes<currentMonth() || (contasMes===currentMonth() && Number(c.dia)<Number(todayISO().slice(8,10))));
+ const status=st.paga?"Paga":overdue?"Vencida":"Pendente";
+ let split="";
+ if(spaceTipo==="casal"){
+  const percent=minhaPartePct(c),mine=arredondar(c.valor_parcela*percent/100),other=arredondar(c.valor_parcela-mine);
+  const name=nomeDeMembro(Store.uid),partner=(membrosCasal||[]).map(m=>m.nome).find(n=>n&&n!==name)||"Outra pessoa";
+  split='<div class="bill-split"><span><small>Sua parte ('+percent+'%)</small><strong>'+brl(mine)+'</strong></span><span><small>'+escape(partner)+'</small><strong>'+brl(other)+'</strong></span></div>';
+ }
+ return '<article class="bill-card">'+
+ '<div class="bill-heading"><div><h3>'+escape(c.descricao)+'</h3><div class="bill-tags"><span>'+escape(c.classe)+'</span><span>'+(parcelada?"Parcelada":c.classe==="Fixa"?"Mensal":"Pagamento único")+'</span><span class="badge '+(st.paga?"badge-paga":"badge-pendente")+'">'+status+'</span></div></div><div class="bill-amount"><small>'+(parcelada?"Parcela do mês":"Valor do mês")+'</small><strong>'+brl(c.valor_parcela)+'</strong></div></div>'+
+ '<dl class="bill-details"><div><dt>Vencimento</dt><dd>Dia '+c.dia+'</dd></div><div><dt>Onde paga</dt><dd>'+escape(c.conta_pagamento||"Não informado")+'</dd></div>'+(c.banco?'<div><dt>Banco / forma</dt><dd>'+escape(c.banco)+'</dd></div>':"")+'</dl>'+
+ (parcelada?'<div class="bill-installments"><div><small>Parcelas restantes</small><strong>'+escape(st.faltam??Number(c.parcelas))+'</strong></div><div><small>Valor total cadastrado</small><strong>'+brl(c.valor_total)+'</strong></div></div>':"")+
+ split+'<div class="bill-actions">'+(st.paga?'<button class="btn-ghost btn-mini" data-desfazer-baixa="'+escape(c.id)+'" type="button">Desfazer baixa</button>':'<button class="btn-ghost btn-mini" data-dar-baixa="'+escape(c.id)+'" type="button">Dar baixa</button>')+
+ '<button class="btn-ghost btn-mini" data-edit-conta="'+escape(c.id)+'" type="button">Editar</button><button class="btn-link" data-del-conta="'+escape(c.id)+'" type="button">Excluir</button></div></article>';
+}
+
 function renderContas() {
   if (!el("contas-vencidas-list") && !el("contas-fixas-list")) return;
   if (HAS_STORE && !Store.contasPorEspaco) {
@@ -1252,34 +1271,7 @@ function renderContas() {
       host.innerHTML = `<p class="muted">${vazioTxt}</p>`;
       return;
     }
-    host.innerHTML = lista.map(({ conta: c, st }) => {
-      const faltam = st.faltam ?? Number(c.parcelas);
-      const parcelaTxt = categoriaEfetiva(c) === "Parcelado"
-        ? ` · ${faltam === 1 ? "falta 1 parcela" : `faltam ${faltam} parcelas`} · total ${brl(c.valor_total)}`
-        : "";
-      const splitTxt = spaceTipo === "casal"
-        ? (() => {
-            const eu = minhaPartePct(c);
-            // Arredonda "meio para cima"; o outro fica com o resto, para
-            // as duas partes somarem o valor da conta (ex.: 136,31 → 68,16 + 68,15).
-            const meuValor = arredondar(c.valor_parcela * eu / 100);
-            const outroValor = arredondar(c.valor_parcela - meuValor);
-            const euNome = nomeDeMembro((typeof Store !== "undefined" && Store.uid) || null);
-            const outroNome = (membrosCasal || []).map((m) => m.nome).find((n) => n && n !== euNome) || "outra pessoa";
-            return ` · sua parte ${brl(meuValor)} (${eu}%) · ${outroNome} ${brl(outroValor)}`;
-          })()
-        : "";
-      return `<div class="conta-row">
-        <span class="conta-desc">${c.descricao} <span class="muted">· ${c.classe} · ${categoriaEfetiva(c)} · ${c.conta_pagamento}${c.banco ? ` · ${c.banco}` : ""} · dia ${c.dia}${parcelaTxt}${splitTxt}</span></span>
-        <span class="conta-valor">${brl(c.valor_parcela)}</span>
-        <span class="badge ${st.paga ? "badge-paga" : "badge-pendente"}">${st.paga ? "Paga ✓" : st.vencida ? "Vencida" : "Pendente"}</span>
-        ${st.paga
-          ? `<button class="btn-ghost btn-mini" data-desfazer-baixa="${c.id}" type="button">Desfazer baixa</button>`
-          : `<button class="btn-ghost btn-mini" data-dar-baixa="${c.id}" type="button">Dar baixa</button>`}
-        <button class="btn-ghost btn-mini" data-edit-conta="${c.id}" type="button">editar</button>
-        <button class="btn-link" data-del-conta="${c.id}" type="button">excluir</button>
-      </div>`;
-    }).join("");
+    host.innerHTML = lista.map(({conta:c,st})=>renderBillCard(c,st)).join("");
     host.querySelectorAll("[data-dar-baixa]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const paidId = btn.dataset.darBaixa;
