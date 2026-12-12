@@ -1937,6 +1937,7 @@ function isOwner() {
 function acessoLiberado() {
   if (isOwner()) return true;
   if (!assinatura) return true; // sem assinatura carregada, não trava
+  if (["bloqueada", "cancelada"].includes(assinatura.status)) return false;
   if (assinatura.acesso_casal === true) return true; // parceiro(a) paga o plano casal
   const agora = new Date();
   if (assinatura.status === "bloqueada") return false;
@@ -2254,34 +2255,61 @@ function renderAdmin() {
       const eNovo = (r) => !owners.includes(r.user_id) && r.created_at && Date.now() - new Date(r.created_at).getTime() < 7 * 24 * 60 * 60 * 1000;
       const novos = rows.filter(eNovo).length;
       setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado.\n${novos ? `${novos} cadastro(s) nos últimos 7 dias. Não precisam de aprovação para acessar.\n` : ""}${pendentes ? `${pendentes} pagamento(s) informado(s) pelos usuários aguardando conferência do Pix.` : "Nenhum pagamento informado aguardando conferência do Pix."}`);
+      const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[c]));
       host.innerHTML = rows.map((r) => {
         const pendente = r.pagamento_pendente ? ` <span class="badge badge-pendente">pagamento a confirmar${r.plano_solicitado ? ` (${r.plano_solicitado})` : ""}</span>` : "";
         const dono = owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
         const novo = eNovo(r) ? ' <span class="badge badge-fixo">🆕 Novo</span>' : "";
         return `<div class="admin-row">
-          <div><b>${r.email || "(sem e-mail)"}</b>${dono}${novo}${pendente}<br>
+          <div><b>${safe(r.email || "(sem e-mail)")}</b>${dono}${novo}${pendente}<br>
           <span class="muted">Plano: ${r.plano || "individual"} · Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}<br>Identificador Pix: <b>${("SODOTARP" + String(r.user_id).replace(/-/g, "").slice(0, 8)).toUpperCase()}</b> — confira este código no extrato do banco</span></div>
           <div class="admin-actions">
             ${r.pagamento_pendente ? `<button class="btn" data-confirm="${r.user_id}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
-            ${r.status === "bloqueada"
-              ? `<button class="btn" data-unblock="${r.user_id}" type="button">Liberar</button>`
-              : `<button class="btn btn-danger" data-block="${r.user_id}" type="button">Bloquear</button>`}
+            ${owners.includes(r.user_id) ? '<span class="muted">Conta protegida</span>' : `<details class="admin-user-menu"><summary class="btn btn-small">Gerenciar usuário</summary><div class="admin-menu-options">
+              <button class="btn btn-small" data-user-action="liberar" data-user="${r.user_id}" type="button">Liberar acesso</button>
+              <button class="btn btn-small" data-user-action="estender" data-user="${r.user_id}" type="button">Estender teste gratuito</button>
+              <button class="btn btn-small" data-user-action="bloquear" data-user="${r.user_id}" type="button">Bloquear</button>
+              <button class="btn btn-small" data-user-action="cancelar" data-user="${r.user_id}" type="button">Cancelar assinatura</button>
+              <button class="btn btn-small btn-danger" data-user-action="excluir" data-user="${r.user_id}" type="button">Excluir usuário</button>
+            </div></details>`}
           </div>
         </div>`;
       }).join("") || '<p class="muted">Nenhum usuário ainda.</p>';
-      host.querySelectorAll("[data-confirm]").forEach((b) => b.addEventListener("click", async () => {
-        await client.rpc("admin_confirmar_pagamento", { p_user_id: b.dataset.confirm });
-        renderAdmin();
-      }));
-      host.querySelectorAll("[data-block]").forEach((b) => b.addEventListener("click", async () => {
-        if (!confirm("Bloquear este usuário? Ele perde o acesso ao app.")) return;
-        await client.rpc("admin_bloquear", { p_user_id: b.dataset.block, p_bloquear: true });
-        renderAdmin();
-      }));
-      host.querySelectorAll("[data-unblock]").forEach((b) => b.addEventListener("click", async () => {
-        await client.rpc("admin_bloquear", { p_user_id: b.dataset.unblock, p_bloquear: false });
-        renderAdmin();
-      }));
+      const run = async (button, action) => {
+        if (button.disabled) return;
+        button.disabled = true;
+        try { await action(); renderAdmin(); }
+        catch (e) { alert(e.message || "Não foi possível concluir. Atualize e tente novamente."); button.disabled = false; }
+      };
+      host.querySelectorAll("[data-confirm]").forEach((b) => b.addEventListener("click", () => run(b, async () => {
+        if (!confirm("Confirmou o recebimento do Pix? Esta ação registra o pagamento e libera mais 30 dias.")) return;
+        const { error } = await client.rpc("admin_confirmar_pagamento", { p_user_id: b.dataset.confirm });
+        if (error) throw error;
+      })));
+      host.querySelectorAll("[data-user-action]").forEach((b) => b.addEventListener("click", () => run(b, async () => {
+        const action = b.dataset.userAction;
+        const row = rows.find((r) => r.user_id === b.dataset.user);
+        if (!row) throw new Error("Usuário não encontrado. Atualize a lista.");
+        let days = null;
+        if (["liberar", "estender"].includes(action)) {
+          const raw = prompt(action === "estender" ? "Quantos dias adicionar ao teste? Conta a partir do fim atual ou de hoje, se já venceu. Reativa o teste sem registrar pagamento." : "Quantos dias liberar? Conta a partir do fim do acesso atual ou de hoje, se já venceu. Não registra pagamento.", action === "estender" ? "7" : "30");
+          if (raw === null) return;
+          days = Number(raw);
+          if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error("Informe um número inteiro entre 1 e 365 dias.");
+        }
+        const explanations = {
+          bloquear: "Bloquear o acesso? Os dados serão mantidos.",
+          cancelar: "Cancelar a assinatura e encerrar o acesso agora? Os dados serão mantidos. O acesso da outra pessoa pode terminar se depender deste plano Casal.",
+          liberar: `Liberar mais ${days} dia(s) de acesso sem registrar pagamento?`,
+          estender: `Adicionar ${days} dia(s) de teste gratuito e ativar o teste?`,
+          excluir: "Excluir definitivamente o acesso e os dados pessoais? Não pode ser desfeito. Espaços compartilhados impedem esta exclusão para proteger a outra pessoa."
+        };
+        if (!confirm(`${row.email || "Usuário"}\n\n${explanations[action]}`)) return;
+        if (action === "excluir" && prompt("Digite EXCLUIR para confirmar a exclusão definitiva:") !== "EXCLUIR") return;
+        const { error } = await client.rpc("admin_gerenciar_usuario", { p_user_id: row.user_id, p_acao: action, p_dias: days });
+        if (error) throw error;
+      })));
+
     } catch (e) {
       host.innerHTML = '<p class="muted">Não foi possível carregar os usuários. Atualize a página.</p>';
     }
