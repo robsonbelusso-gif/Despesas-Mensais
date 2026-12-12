@@ -40,7 +40,6 @@ function financeGuardSubmit(handler) {
 }
 async function ensureFinanceTerms() {
   if(!Auth.isEnabled()) return true;
-  const main=document.querySelector("main");
   const dialog=document.createElement("dialog");
   dialog.className="finance-terms-dialog";
   dialog.setAttribute("aria-labelledby","finance-terms-title");
@@ -51,22 +50,20 @@ async function ensureFinanceTerms() {
   const status=dialog.querySelector(".terms-status"),check=dialog.querySelector("input"),accept=dialog.querySelector("[data-accept]");
   const close=()=>{siblings.forEach((n,i)=>n.inert=inertStates[i]);if(dialog.close)dialog.close();dialog.remove();};
   dialog.addEventListener("cancel",e=>e.preventDefault());
-  show();
   let doc;
   try {
     const client=await Auth.client();
-    const {error:subscriptionError}=await client.rpc("minha_assinatura");
-    if(subscriptionError) throw subscriptionError;
     const {data,error}=await client.rpc("finance_termos_status");
     if(error || !data?.version || !data?.conteudo)throw error||new Error("Versão indisponível.");
     doc=data;
-    if(data.accepted_at){close();return true;}
+    if(data.accepted_at) return true;
     dialog.querySelector("pre").textContent=data.conteudo;
     status.textContent="Versão "+data.version+" · aceite individual obrigatório para contas novas e existentes.";
   } catch(error) {
     status.textContent="Não foi possível consultar os Termos. Atualize a página para tentar novamente. O app permanecerá fechado.";
     dialog.querySelector("[data-download]").disabled=true;
   }
+  show();
   dialog.querySelector("[data-download]").onclick=()=>{if(doc)financeDownload(doc.conteudo,"text/plain;charset=utf-8","Sodotarp-Finance-Termos-"+doc.version+".txt");};
   dialog.querySelector("[data-export]").onclick=async(event)=>{const b=event.currentTarget;b.disabled=true;try{await financeDownloadData();status.textContent="Exportação gerada. Guarde o arquivo em local seguro.";}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};
   dialog.querySelector("[data-leave]").onclick=()=>Auth.signOut();
