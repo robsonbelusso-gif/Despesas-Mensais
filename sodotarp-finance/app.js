@@ -2116,15 +2116,18 @@ const TOUR_STEPS = [
   {"pagina":"","titulo":"Bem-vindo ao Sodotarp Finance","texto":"Aprenda a navegar e registrar seus primeiros dados.","seletor":".space-switch"},
   {"pagina":"index.html","titulo":"Pessoal e Casal","texto":"Alterne entre seu espaço pessoal e o espaço compartilhado. Ao selecionar Casal, o painel oferece criar o espaço ou entrar com um código de convite.","seletor":".space-switch"},
   {"pagina":"index.html","titulo":"Dashboard e períodos","texto":"Use os filtros para acompanhar a evolução, os totais e os gastos por período.","seletor":"#periodo-card"},
+  {"pagina":"index.html","titulo":"Previsão do mês","texto":"Veja as contas ainda a pagar e o saldo previsto com suas entradas e sua parte do Casal. A estimativa usa os cadastros de Contas, sem consultar saldo bancário.","seletor":"#forecast-card"},
   {"pagina":"lancar.html","titulo":"Lançar gasto e favoritos","texto":"Preencha valor, descrição, categoria e pagamento e salve o gasto. Salvar como favorito guarda o preenchimento para reutilizar, com a data de hoje, depois da sua conferência.","seletor":"#gasto-form"},
   {"pagina":"lancamentos.html","titulo":"Consultar lançamentos","texto":"Use os filtros para localizar gastos e as ações de cada lançamento para corrigir registros.","seletor":"main .card"},
-  {"pagina":"relatorio.html","titulo":"Relatório","texto":"Consulte o resumo dos gastos por período e categoria e, no Casal, a divisão entre as pessoas.","seletor":"main .card"},
+  {"pagina":"relatorio.html","titulo":"Relatório","texto":"Consulte os gastos por mês e categoria. No Casal, o resumo mostra os gastos de cada pessoa, o rateio das contas e uma simulação de compensação dos lançamentos em 50/50.","seletor":"main .card"},
   {"pagina":"metas.html","titulo":"Metas","texto":"Defina limites mensais por categoria e acompanhe quanto já foi gasto.","seletor":"#metas-list"},
   {"pagina":"despesas-fixas.html","titulo":"Despesas fixas","texto":"Cadastre despesas recorrentes nesta tela e acompanhe os vencimentos.","seletor":"#fixa-form"},
   {"pagina":"contas.html","titulo":"Contas e lembretes","texto":"As contas estão separadas em vencidas, próximas e pagas. Use Dar baixa ao pagar. Configure os lembretes para ver avisos no app e use Desfazer para reverter uma baixa recente.","seletor":"#ct-resumo"},
   {"pagina":"contas.html","titulo":"Cadastrar conta","texto":"Use Cadastrar conta para descer até o formulário. Uma compra de 1x pode ser cadastrada como parcelada sem virar recorrente.","seletor":"#btn-cadastrar-conta"},
   {"pagina":"contas.html","titulo":"Preencher a conta","texto":"Informe descrição, classe, categoria, valor e vencimento. No Casal, informe também o rateio.","seletor":"#conta-form"},
   {"pagina":"cartoes.html","titulo":"Cartões e faturas","texto":"Cadastre nome, banco e titular. Informe o fechamento e o vencimento para agrupar as compras registradas a crédito em faturas estimadas. Confira sempre a fatura do banco.","seletor":"#cartao-form"},
+  {"pagina":"contas.html","titulo":"Configurar lembretes","texto":"Habilite os lembretes e escolha quantos dias antes do vencimento deseja ver os avisos dentro do app. Suas preferências são próprias para cada espaço.","seletor":"#reminder-form"},
+  {"pagina":"cartoes.html","titulo":"Ciclo de fatura","texto":"Aqui você também configura fechamento e vencimento de cartões já cadastrados. As faturas são estimadas a partir dos gastos registrados como Crédito ou Cartão.","seletor":"#invoice-settings"},
   {"pagina":"ajuda.html","titulo":"Bot do Telegram","texto":"Gere um código para vincular o bot e registrar despesas pela conversa no espaço escolhido.","seletor":"#btn-gerar-codigo-tg"},
   {"pagina":"ajuda.html","titulo":"Ajuda e assinatura","texto":"Consulte as orientações do app e volte aqui para repetir o Tour. Os valores vigentes aparecem na tela de assinatura.","seletor":"#btn-ver-tour"},
 ];
@@ -2165,6 +2168,8 @@ function tourMostrar(i) {
   document.body.appendChild(overlay);
   const alvo = step.seletor ? document.querySelector(step.seletor) : null;
   if (alvo) {
+    let container = alvo.closest("details");
+    while (container) { container.open = true; container = container.parentElement?.closest("details"); }
     alvo.classList.add("tour-highlight");
     try { alvo.scrollIntoView({ block: "center", behavior: "smooth" }); } catch { /* segue */ }
   }
