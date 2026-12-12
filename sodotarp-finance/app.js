@@ -203,13 +203,13 @@ function periodRange() {
 }
 function txNoPeriodo(list) {
   const { inicio, fim } = periodRange();
-  return list.filter((t) => t.data >= inicio && t.data <= fim);
+  return list.filter(t=>t._paymentVirtual ? t.data.slice(0,7)>=inicio.slice(0,7)&&t.data.slice(0,7)<=fim.slice(0,7) : t.data>=inicio&&t.data<=fim);
 }
 function renderPeriodo() {
   const resumo = el("periodo-resumo");
   if (!resumo) return;
   const r = periodRange();
-  setText("periodo-resumo", `Mostrando: ${r.rotulo} (${formatISODate(r.inicio)} – ${formatISODate(r.fim)})`);
+  setText("periodo-resumo", `Mostrando: ${r.rotulo} (${formatISODate(r.inicio)} – ${formatISODate(r.fim)})`+(periodo.tipo==="personalizado"?" · Contas pagas usam os meses de competência envolvidos.":""));
   document.querySelectorAll("[data-periodo]").forEach((b) => b.classList.toggle("active", b.dataset.periodo === periodo.tipo));
   const custom = el("periodo-custom");
   if (custom) custom.hidden = periodo.tipo !== "personalizado";
@@ -2462,14 +2462,14 @@ const TOUR_STEPS = [
   {
     "pagina": "index.html",
     "titulo": "Dashboard e períodos",
-    "texto": "Use os filtros para acompanhar a evolução, os totais e os gastos por período.",
+    "texto": "Use os filtros para acompanhar o gasto realizado: lançamentos mais contas pagas, sem contar duas vezes a mesma despesa. No rateio por pessoa, contas pagas sem lançamento usam a divisão cadastrada.",
     "seletor": "#periodo-card"
   },
   {
     "pagina": "index.html",
-    "titulo": "Previsão do mês",
-    "texto": "Veja as contas ainda a pagar e o saldo previsto com suas entradas e sua parte do Casal. A estimativa usa os cadastros de Contas, sem consultar saldo bancário.",
-    "seletor": "#forecast-card"
+    "titulo": "Realizado, pendências e saldo",
+    "texto": "Gasto realizado soma lançamentos e contas pagas sem repetir correspondências. Contas pendentes sem gasto registrado entram na previsão. Veja o saldo após as entradas e confira correspondências caso sejam gastos diferentes. Os botões mudam o mês deste resumo.",
+    "seletor": "#dashboard-planned-totals"
   },
   {
     "pagina": "lancar.html",
