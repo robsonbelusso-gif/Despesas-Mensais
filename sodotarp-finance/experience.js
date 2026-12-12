@@ -29,11 +29,13 @@ async function initExperience() {
   if (!main || typeof Store === 'undefined') return;
   const output = textElement('p', '', 'muted');
   output.id = 'experience-status'; output.setAttribute('role', 'status'); main.append(output);
-  if (document.getElementById('forecast-content')) {
-    try { await Store.loadContasAll(); syncContasFromStore(); }
-    catch { featureMessage('Não foi possível completar a previsão das contas. Tente atualizar.'); }
+  const initialLoads = [];
+  if (document.getElementById('forecast-content') || document.body.dataset.page === 'contas') {
+    initialLoads.push(Store.loadContasAll({ reuseCurrent: true }).then(() => syncContasFromStore())
+      .catch(() => featureMessage('Não foi possível completar a previsão das contas. Tente atualizar.')));
   }
-  await reloadExperiencePreferences();
+  if (document.querySelector('#forecast-content, #reminder-form, #favorites-list')) initialLoads.push(reloadExperiencePreferences());
+  await Promise.all(initialLoads);
   initInvoiceSettings();
   const favoriteButton = document.getElementById('favorite-save');
   favoriteButton?.addEventListener('click', async () => {
