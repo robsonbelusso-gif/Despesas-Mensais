@@ -290,6 +290,7 @@ const Store = {
       workspace_id: c.workspace_id || null,
       user_id: c.user_id || null,
       descricao: String(c.descricao || "").trim(),
+      categoria_gasto: c.categoria_gasto || "Outros",
       classe: ["Fixa", "Variável", "Extra"].includes(c.classe) ? c.classe : "Fixa",
       categoria: c.categoria === "Parcelado" ? "Parcelado" : "Única",
       conta_pagamento: String(c.conta_pagamento || c.conta || "Conta Conjunta").trim(),
@@ -555,6 +556,9 @@ const Store = {
         id: r.id,
         espaco: space.tipo,
         tipo: r.tipo || "fixa",
+        conta_id: r.conta_id || null,
+        arquivada: !!r.arquivada,
+        unificacao_revisar: !!r.unificacao_revisar,
         parcelas: r.parcelas || null,
         inicio_mes: r.inicio_mes || null,
         valor_total: r.valor_total == null ? null : Number(r.valor_total),
@@ -790,6 +794,7 @@ const Store = {
       user_id: c.user_id || this.uid,
       descricao: c.descricao,
       classe: c.classe,
+      categoria_gasto: c.categoria_gasto || "Outros",
       categoria: c.categoria,
       conta_pagamento: c.conta_pagamento,
       banco: c.banco,
@@ -809,6 +814,7 @@ const Store = {
   async loadContasAll({ reuseCurrent = false } = {}) {
     const out = {};
     for (const space of this.spaces || []) {
+      await this._respectMonthlyReset(space);
       out[space.tipo] = reuseCurrent && space.workspaceId === this.space.workspaceId && space.tipo === this.space.tipo
         ? { contas: this.contas, pagamentos: this.contasPag, entradas: this.entradas }
         : await this._loadContasBundleFor(space);
@@ -823,7 +829,24 @@ const Store = {
 
   // Recursos distintos usam caches distintos. O pacote de contas mantém
   // sua sequência interna para preservar a sincronização e as baixas.
+  async _respectMonthlyReset(space){
+    if(!this._authOn() || !space.workspaceId || String(space.workspaceId).startsWith("local-"))return;
+    const client=await this._ensureClient();
+    const result=await client.from("finance_monthly_resets").select("workspace_id,reset_em").eq("workspace_id",space.workspaceId);
+    if(result.error)throw result.error;
+    const reset=result.data?.[0];if(!reset)return;
+    const cacheKey=this._dataKey("finance-monthly-reset-seen");
+    let seen={};try{seen=JSON.parse(localStorage.getItem(cacheKey)||"{}");}catch{}
+    if(seen[space.workspaceId]===reset.reset_em)return;
+    this.saveLocalFixas(this.loadLocalFixas().filter(f=>(f.espaco||"casal")!==space.tipo));
+    this.saveLocalContas(this.loadLocalContas().filter(c=>(c.espaco||"casal")!==space.tipo));
+    this.saveLocalContasPag(this.loadLocalContasPag().filter(p=>(p.espaco||"casal")!==space.tipo));
+    seen[space.workspaceId]=reset.reset_em;
+    try{localStorage.setItem(cacheKey,JSON.stringify(seen));}catch{}
+  },
+
   async _loadSpaceData(space) {
+    await this._respectMonthlyReset(space);
     const [novos, metas, fixas, cartoes, bundle] = await Promise.all([
       this._loadNovosFor(space), this._loadMetasFor(space),
       this._loadFixasFor(space), this._loadCartoesFor(space),
@@ -1184,50 +1207,28 @@ const Store = {
   },
 
   async addConta(conta) {
-    const item = this.normalizeConta({ ...conta, espaco: this.space.tipo, workspace_id: this.space.workspaceId, user_id: this.uid });
-    // "Parcelas" já vem como restantes a partir do mês atual; o início
-    // é o mês de criação quando não informado.
-    if (!item.inicio_mes) {
-      item.inicio_mes = this._mesAtual();
+    const item=this.normalizeConta({...conta,espaco:this.space.tipo,workspace_id:this.space.workspaceId,user_id:this.uid});
+    if(!item.inicio_mes)item.inicio_mes=this._mesAtual();
+    if(this._isRemote()){
+      const client=await this._ensureClient();
+      const result=await client.from(SUPABASE_CONTAS).insert(this._contaToRow(item,this.space.workspaceId)).select("id");
+      if(result.error)throw result.error;
+      if(!result.data?.length)throw new Error("A gravação não foi confirmada.");
+      this._setStatus("sync");
     }
-    this.contas = [...this.contas, item];
-    this._saveContasLocal();
-    if (this._isRemote()) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client.from(SUPABASE_CONTAS).insert(this._contaToRow(item, this.space.workspaceId));
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível sincronizar a conta, salva só aqui:", e);
-        this._setStatus("offline");
-      }
-    }
-    return this.contas;
+    this.contas=[...this.contas,item];this._saveContasLocal();return this.contas;
   },
-
-  async updateConta(id, patch) {
-    const cur = this.contas.find((c) => c.id === id);
-    if (!cur) return this.contas;
-    const merged = this.normalizeConta({ ...cur, ...patch, id, espaco: this.space.tipo, workspace_id: this.space.workspaceId });
-    this.contas = this.contas.map((c) => (c.id === id ? merged : c));
-    this._saveContasLocal();
-    if (this._isRemote()) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_CONTAS)
-          .update(this._contaToRow(merged, this.space.workspaceId))
-          .eq("id", id)
-          .eq("workspace_id", this.space.workspaceId);
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível atualizar a conta no Supabase, atualizada só aqui:", e);
-        this._setStatus("offline");
-      }
+  async updateConta(id,patch) {
+    const cur=this.contas.find(c=>c.id===id);if(!cur)throw new Error("Despesa não encontrada neste espaço.");
+    const merged=this.normalizeConta({...cur,...patch,id,espaco:this.space.tipo,workspace_id:this.space.workspaceId});
+    if(this._isRemote()){
+      const client=await this._ensureClient();
+      const result=await client.from(SUPABASE_CONTAS).update(this._contaToRow(merged,this.space.workspaceId)).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      if(result.error)throw result.error;
+      if(!result.data?.length)throw new Error("A alteração não foi confirmada.");
+      this._setStatus("sync");
     }
-    return this.contas;
+    this.contas=this.contas.map(c=>c.id===id?merged:c);this._saveContasLocal();return this.contas;
   },
 
   async removeConta(id) {

@@ -28,7 +28,7 @@
     <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Despesas</span></a>
     <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
     <a class="nav-btn" href="metas.html" data-nav="metas"><span>Metas</span></a>
-    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas fixas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas mensais</span></a>
     <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
     <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span>Cartões</span></a>
     <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span>Lançar gasto</span></a>
@@ -48,7 +48,7 @@
       <button class="btn-ghost" id="btn-mes-atual" type="button">Mês atual</button>
       <button class="btn-ghost" id="btn-mes-prox" type="button" aria-label="Próximo mês">Próximo ›</button>
       <button class="btn-ghost" id="btn-atualizar" type="button">Atualizar</button>
-      <button class="btn" id="btn-cadastrar-conta" type="button">Cadastrar conta</button>
+      
     </div>
     <p class="muted" id="atualizado-em" role="status"></p>
     <p class="muted" id="ct-resumo"></p>
@@ -79,72 +79,7 @@
       <button class="btn-ghost" type="submit">Salvar lembretes</button>
     </form>
   </details>
-  <section class="card" id="cadastro-conta">
-    <h2>Cadastrar / editar conta <button class="info-btn" type="button" data-info="Cadastre uma conta fixa (mesmo valor todo mês) ou parcelada (valor total dividido em parcelas). Para editar uma conta, toque em “editar” na lista — o formulário abre preenchido." aria-label="O que é isto?">i</button></h2>
-    <form id="conta-form">
-      <input type="hidden" id="f-conta-edit-id" value="">
-      <div class="row">
-        <div><label for="f-conta-desc">Descrição</label><input id="f-conta-desc" placeholder="Ex.: Aluguel, Geladeira" required></div>
-        <div><label for="f-conta-total">Valor total (R$)</label><input id="f-conta-total" inputmode="decimal" placeholder="0,00" required></div>
-      </div>
-      <div class="row">
-        <div><label for="f-conta-classe">Classe</label><select id="f-conta-classe">
-          <option value="Fixa">Fixa</option>
-          <option value="Variável">Variável</option>
-          <option value="Extra">Extra</option>
-        </select></div>
-        <div><label for="f-conta-categoria">Categoria</label><select id="f-conta-categoria">
-          <option value="Única">Única — valor cheio todo mês</option>
-          <option value="Parcelado">Parcelado — dividido em parcelas</option>
-        </select></div>
-      </div>
-      <div class="row" id="f-conta-parcelas-row" hidden>
-        <div><label for="f-conta-parcelas">Parcelas restantes (quantas faltam)</label><input id="f-conta-parcelas" type="number" min="1" max="360" value="1"></div>
-      </div>
-      <p class="muted" id="conta-parcela-info"></p>
-      <div class="row">
-        <div><label for="f-conta-pagamento">Onde paga</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Ex.: Conta Conjunta" value="Conta Conjunta">
-          <datalist id="conta-pagamento-list">
-            <option value="Conta Conjunta"></option>
-            <option value="Pix Conjunto"></option>
-            
-            
-            
-            
-            <option value="Débito Automático"></option>
-            <option value="Outro"></option>
-          </datalist>
-        </div>
-        <div><label for="f-conta-banco">Banco / forma</label><input id="f-conta-banco" list="conta-banco-list" placeholder="Ex.: Sicoob">
-          <datalist id="conta-banco-list">
-            <option value="Sicoob"></option>
-            <option value="C6 Bank"></option>
-            <option value="Sicredi"></option>
-            <option value="Nubank"></option>
-            <option value="Mercado Pago"></option>
-            <option value="ML"></option>
-            <option value="Amazon"></option>
-            <option value="Pix"></option>
-            <option value="Outro"></option>
-          </datalist>
-        </div>
-      </div>
-      <div class="row">
-        <div><label for="f-conta-dia">Dia do vencimento</label><input id="f-conta-dia" type="number" min="1" max="31" placeholder="10" required></div>
-        <div><label for="f-conta-inicio">Primeiro mês</label><input id="f-conta-inicio" type="month" required></div>
-      </div>
-      <div class="row" id="f-conta-split-row">
-        <div><label for="f-conta-split" id="f-conta-split-label">Minha parte (%)</label><input id="f-conta-split" type="number" min="0" max="100" value="50"><p class="muted">A outra pessoa fica com o resto (100% − sua parte). Padrão 50/50.</p></div>
-      </div>
-      <div class="actions">
-        <button class="btn" id="conta-submit-btn" type="submit">Adicionar conta</button>
-        <button class="btn-ghost" id="conta-cancel-edit" type="button" hidden>Cancelar edição</button>
-      </div>
-    </form>
-    <p id="conta-msg" role="status"></p>
-    <p class="muted">“Dar baixa” só marca a conta como paga naquele mês — não cria lançamento, para não contar duas vezes com os gastos. Nas parceladas, o número de parcelas é o que falta pagar e diminui sozinho a cada baixa; dá para corrigir na edição. Quando chega a zero, a conta vira Quitada. E se você lançar um gasto com o mesmo valor e descrição de uma conta, o app dá a baixa sozinho — no app e no bot. Se algo mudar no banco depois que a página abriu (ex.: o bot deu baixa), toque em “Atualizar” no topo da página para ver os dados novos sem fechar a aba.</p>
-  </section>
-
+  <p class="muted">Cadastre ou edite suas despesas em <a href="despesas-fixas.html">Despesas mensais</a>. Esta tela acompanha vencimentos e pagamentos.</p>
   <section class="card" id="entradas-card">
     <h2>Entradas — salários <button class="info-btn" type="button" data-info="O que entra todo mês: salário e outras entradas. Só existe no espaço Pessoal — no Casal não há entradas, só as contas, o rateio e o pagamento. O resumo usa suas entradas (do espaço Pessoal) para calcular quanto sobra." aria-label="O que é isto?">i</button></h2>
     <div id="entradas-list"></div>
@@ -169,11 +104,11 @@
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=102"></script>
+<script src="store.js?v=103"></script>
 <script src="auth.js?v=77"></script>
 <script src="trust.js?v=92"></script>
 <script src="couple-budget.js?v=96"></script>
-<script src="app.js?v=102"></script>
+<script src="app.js?v=103"></script>
 <script src="experience.js?v=97"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>

@@ -622,7 +622,7 @@ async function fixedWizard(chatId: number, userId: string, text: string): Promis
   const cents=Math.round(d.total*100),count=d.parcelada?d.parcelas:1;
   const first=Math.floor(cents/count)/100,last=(cents-Math.floor(cents/count)*(count-1))/100;
   const fmt=(v:number)=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-  await set("confirmar","Confira antes de salvar:\n<b>"+escHtml(d.descricao)+"</b>\nEspaço: "+d.espaco+"\nCategoria: "+escHtml(d.categoria)+"\n"+(d.parcelada?"Total: "+fmt(d.total)+" em "+count+" parcelas de "+fmt(first)+(last!==first?" (última "+fmt(last)+")":""):"Valor mensal: "+fmt(d.total))+(d.parcelada?"\nPrimeiro mês: "+d.inicio:"")+" · dia "+d.dia+"\nModo: "+(d.tipo==="fixa"?"Manual":"Recorrente")+"\n\nNão preenche meses passados e não cria uma conta duplicada em Contas a pagar. Aparece em Despesas fixas.\nResponda confirmar ou /cancelar.");
+  await set("confirmar","Confira antes de salvar:\n<b>"+escHtml(d.descricao)+"</b>\nEspaço: "+d.espaco+"\nCategoria: "+escHtml(d.categoria)+"\n"+(d.parcelada?"Total: "+fmt(d.total)+" em "+count+" parcelas de "+fmt(first)+(last!==first?" (última "+fmt(last)+")":""):"Valor mensal: "+fmt(d.total))+(d.parcelada?"\nPrimeiro mês: "+d.inicio:"")+" · dia "+d.dia+"\nModo: "+(d.tipo==="fixa"?"Manual":"Recorrente")+"\n\nNão preenche gastos de meses passados. Aparece em Despesas mensais e em Contas a pagar.\nResponda confirmar ou /cancelar.");
   return true;
  }
  if(d.step==="confirmar"){
@@ -636,14 +636,14 @@ async function fixedWizard(chatId: number, userId: string, text: string): Promis
    const duplicates=await sb(`despesas_fixas?workspace_id=eq.${d.workspace}&select=id,descricao,valor,valor_total,parcelas,inicio_mes`);
    if(!duplicates.ok)return invalid("Não consegui verificar despesas existentes.");
    if(duplicates.data?.some((f:any)=>normalizar(f.descricao)===normalizar(d.descricao) && Number(f.valor_total||f.valor)===d.total)){
-    await send(chatId,"Já existe uma despesa com esta descrição e valor. Confira Despesas fixas no app antes de cadastrar outra.");return true;
+    await send(chatId,"Já existe uma despesa com esta descrição e valor. Confira Despesas mensais no app antes de cadastrar outra.");return true;
    }
    const value=d.parcelada?Math.floor(Math.round(d.total*100)/d.parcelas)/100:d.total;
    const ins=await sb("despesas_fixas","POST",[{id:row.id,workspace_id:d.workspace,descricao:d.descricao,valor:value,categoria:d.categoria,dia:d.dia,tipo:d.tipo,parcelas:d.parcelada?d.parcelas:null,inicio_mes:d.parcelada?d.inicio:null,valor_total:d.parcelada?d.total:null}]);
    if(!ins.ok){await send(chatId,"Não consegui confirmar a gravação. Confira o app antes de tentar novamente.");return true;}
   }
   await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${userId}`,"DELETE");
-  await send(chatId,"✅ Cadastro salvo em Despesas fixas ("+d.espaco+"). Nenhum gasto foi lançado agora. As parcelas seguem os meses informados; abra o app para lançar ou processar a recorrência.");
+  await send(chatId,"✅ Cadastro salvo em Despesas mensais ("+d.espaco+"). Nenhum gasto foi lançado agora. O cadastro também aparece em Contas a pagar. As recorrências configuradas anteriormente continuam sendo processadas ao abrir o app.");
   return true;
  }
  return true;
@@ -686,7 +686,7 @@ serve(async (req) => {
     }
 
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id,"Para cadastrar despesas fixas, use /fixa. Para informar total, parcelas e primeiro mês, use /parcelada. O cadastro vai para Despesas fixas do app, com revisão antes de salvar. Use /cancelar para sair.");
+      await send(msg.chat.id,"Para cadastrar despesas fixas, use /fixa. Para informar total, parcelas e primeiro mês, use /parcelada. O cadastro vai para Despesas mensais do app, com revisão antes de salvar. Use /cancelar para sair.");
       await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
       return new Response("ok");
     }

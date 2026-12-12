@@ -886,7 +886,8 @@ async function processarFixasRecorrentes() {
   const mes = currentMonth();
   const hoje = Number(todayISO().slice(8, 10));
   for (const fixa of fixas) {
-    if (fixaTipo(fixa) !== "recorrente" || !fixaMesAtivo(fixa,mes)) continue;
+    if (fixa.arquivada || fixa.unificacao_revisar || fixaTipo(fixa) !== "recorrente" || !fixaMesAtivo(fixa,mes)) continue;
+    if(fixa.conta_id && contasPag.some(p=>p.conta_id===fixa.conta_id && p.mes===mes))continue;
     if (hoje < Math.min(fixa.dia,daysInMonth(mes))) continue;
     if (fixaPagaNoMes(fixa, mes) || fixaSimilarNoMes(fixa, mes)) continue;
     const tx = criarGastoFixa(fixa, mes);
@@ -1389,10 +1390,12 @@ function renderContas() {
 }
 
 function preencherFormConta(id) {
+  if(!el("conta-form")){location.href="despesas-fixas.html?editConta="+encodeURIComponent(id);return;}
   const c = contas.find((x) => x.id === id);
   if (!c) return;
   el("f-conta-edit-id").value = c.id;
   el("f-conta-desc").value = c.descricao;
+  if(el("f-conta-gasto-categoria"))el("f-conta-gasto-categoria").value=c.categoria_gasto||"Outros";
   el("f-conta-classe").value = c.classe;
   el("f-conta-categoria").value = c.categoria;
   el("f-conta-pagamento").value = c.conta_pagamento;
@@ -1477,7 +1480,7 @@ function fillEntradaPessoaOptions() {
 
 function initContas() {
   const form = el("conta-form");
-  if (!form) return;
+  if(!form && !el("btn-mes-ant") && !el("entrada-form"))return;
   // Resumo combinado precisa dos dois espaços (Pessoal + Casal).
   if (HAS_STORE) {
     Store.loadContasAll()
@@ -1486,6 +1489,7 @@ function initContas() {
   }
   safe(() => carregarMembrosCasal().then(() => { fillEntradaPessoaOptions(); render(); }));
   safe(fillEntradaPessoaOptions);
+  if(form){
   el("f-conta-inicio").value = contasMes;
   el("f-conta-split").value = "50";
   const onCat = () => atualizarFormConta();
@@ -1497,9 +1501,7 @@ function initContas() {
     el("conta-form")?.querySelector("input")?.focus({ preventScroll: true });
   });
   atualizarFormConta();
-  el("btn-mes-ant")?.addEventListener("click", () => { contasMes = addMonths(contasMes, -1); render(); });
-  el("btn-mes-prox")?.addEventListener("click", () => { contasMes = addMonths(contasMes, 1); render(); });
-  el("btn-mes-atual")?.addEventListener("click", () => { contasMes = currentMonth(); render(); });
+
   el("conta-cancel-edit")?.addEventListener("click", () => { limparFormConta(); setText("conta-msg", "Edição cancelada."); });
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
@@ -1522,6 +1524,7 @@ function initContas() {
     const splitPct = spaceTipo === "casal" ? Math.min(100, Math.max(0, Number(el("f-conta-split").value) || 50)) : 50;
     const dados = {
       descricao,
+      categoria_gasto: el("f-conta-gasto-categoria")?.value || atual?.categoria_gasto || "Outros",
       classe: el("f-conta-classe").value,
       categoria,
       conta_pagamento: el("f-conta-pagamento").value.trim() || "Conta Conjunta",
@@ -1535,16 +1538,20 @@ function initContas() {
       inicio_mes: inicio,
       ativa: true,
     };
-    if (editId) {
-      await persistContaUpdate(editId, dados);
-      setText("conta-msg", `Conta "${descricao}" atualizada.`);
-    } else {
-      await persistContaAdd(dados);
-      setText("conta-msg", `Conta "${descricao}" adicionada.`);
-    }
-    limparFormConta();
-    render();
+    const submit=el("conta-submit-btn");submit.disabled=true;
+    try {
+      if(editId){await persistContaUpdate(editId,dados);setText("conta-msg","Despesa mensal atualizada. Os pagamentos anteriores foram preservados.");}
+      else {await persistContaAdd(dados);setText("conta-msg","Despesa mensal cadastrada. Ela já aparece em Contas a pagar.");}
+      if(HAS_STORE){Store.fixas=await Store._loadFixasFor(Store.space);fixas=Store.fixas;}
+      limparFormConta();render();
+    }catch(err){setText("conta-msg","Não foi possível salvar: "+(err.message||"Confira a conexão."));}
+    finally{submit.disabled=false;}
+
   }));
+  }
+  el("btn-mes-ant")?.addEventListener("click", () => { contasMes = addMonths(contasMes, -1); render(); });
+  el("btn-mes-prox")?.addEventListener("click", () => { contasMes = addMonths(contasMes, 1); render(); });
+  el("btn-mes-atual")?.addEventListener("click", () => { contasMes = currentMonth(); render(); });
   const eForm = el("entrada-form");
   if (eForm) {
     eForm.addEventListener("submit", financeGuardSubmit(async (e) => {
@@ -2230,8 +2237,8 @@ const TOUR_STEPS = [
   },
   {
     "pagina": "despesas-fixas.html",
-    "titulo": "Despesas fixas",
-    "texto": "Cadastre gastos mensais ou parcelados. Informe o total, parcelas e primeiro mês; edite o cadastro para gastos futuros ou o gasto do mês sem alterar os demais.",
+    "titulo": "Despesas mensais",
+    "texto": "Cadastre e edite despesas fixas, variáveis e extras. Elas aparecem em Contas a pagar para acompanhar vencimentos e pagamentos.",
     "seletor": "#fixa-form"
   },
   {
@@ -2532,6 +2539,37 @@ function mostrarNovidadeTelegram() {
 }
 
 /* ---------- Render geral ---------- */
+
+let mensalEditingWorkspace=null;
+function renderMonthlyAccounts(){
+ const host=el("mensais-list");if(!host)return;
+ const form=el("conta-form");
+ if(mensalEditingWorkspace && mensalEditingWorkspace!==Store.space.workspaceId){
+  limparFormConta();mensalEditingWorkspace=null;
+ }
+ const review=fixas.filter(f=>!f.arquivada&&f.unificacao_revisar);
+ const notice=el("mensais-review");notice.hidden=!review.length;
+ notice.textContent=review.length?review.length+" cadastro(s) antigo(s) têm diferença de valor ou vencimento. Confira a conta correspondente em Editar; o valor anterior foi preservado.":"";
+ setText("mensais-count",contas.length+" despesa(s) cadastrada(s) neste espaço");
+ host.replaceChildren();
+ const split=el("f-conta-split-row");if(split)split.hidden=spaceTipo!=="casal";
+ const cat=el("f-conta-gasto-categoria");
+ if(cat&&!cat.options.length){cat.replaceChildren(...CATEGORIAS.map(c=>new Option(c,c)));cat.value="Outros";}
+ for(const c of [...contas].sort((a,b)=>a.descricao.localeCompare(b.descricao,"pt-BR"))){
+  const row=document.createElement("div");row.className="conta-row";
+  const desc=document.createElement("span");desc.className="conta-desc";
+  const legacy=fixas.find(f=>f.conta_id===c.id&&!f.arquivada);
+  desc.textContent=c.descricao+" · "+c.classe+" · "+c.categoria+" · dia "+c.dia+" · "+brl(c.valor_parcela)+(c.ativa===false?" · Inativa/quitada":"")+(legacy?.tipo==="recorrente"?" · Recorrência anterior preservada":"")+(legacy?.unificacao_revisar?" · Revisar: cadastro anterior "+brl(legacy.valor)+" / dia "+legacy.dia:"");
+  const edit=document.createElement("button");edit.type="button";edit.className="btn-ghost btn-mini";edit.textContent="Editar";
+  edit.addEventListener("click",()=>{mensalEditingWorkspace=Store.space.workspaceId;preencherFormConta(c.id);});
+  row.append(desc,edit);host.append(row);
+ }
+ const requested=new URLSearchParams(location.search).get("editConta");
+ if(requested && !form.dataset.requested && contas.some(c=>c.id===requested)){
+   form.dataset.requested="1";mensalEditingWorkspace=Store.space.workspaceId;preencherFormConta(requested);
+ }
+}
+
 function render() {
   const all = expenseTx(allTx());
   const dashboard = el("dashboard-filters");
@@ -2556,6 +2594,7 @@ function render() {
   safe(renderRecentNovos);
   safe(renderMetas);
   safe(renderFixas);
+  safe(renderMonthlyAccounts);
   safe(renderCartoes);
   safe(renderContas);
   safe(renderReport);
