@@ -2558,6 +2558,24 @@ function initNav() {
     document.body.appendChild(nav);
     document.body.style.paddingBottom = "76px";
   }
+  const topnav = document.querySelector("nav.topnav");
+  const links = topnav?.querySelector(".page-nav");
+  const status = topnav?.querySelector(".topnav-status");
+  if (links && !topnav.querySelector(".mobile-menu")) {
+    const menu = document.createElement("details");
+    menu.className = "mobile-menu";
+    const summary = document.createElement("summary");
+    summary.textContent = "Menu";
+    const panel = document.createElement("div");
+    panel.className = "mobile-menu-panel";
+    panel.append(links);
+    if (status) panel.append(status);
+    menu.append(summary, panel);
+    topnav.append(menu);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && menu.open) { menu.open = false; summary.focus(); }
+    });
+  }
   const page = document.body.dataset.page || "dashboard";
   document.querySelectorAll("[data-nav]").forEach((a) => {
     if (a.dataset.nav === page) a.classList.add("active");
