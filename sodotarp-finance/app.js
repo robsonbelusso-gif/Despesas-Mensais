@@ -2664,8 +2664,14 @@ function initNav() {
     if (status) panel.append(status);
     menu.append(summary, panel);
     topnav.append(menu);
+    // details fechado oculta o painel nativamente, mesmo com display: contents.
+    const desktopMenu = window.matchMedia("(min-width: 900px)");
+    const syncMenuViewport = () => { menu.open = desktopMenu.matches; };
+    syncMenuViewport();
+    if (desktopMenu.addEventListener) desktopMenu.addEventListener("change", syncMenuViewport);
+    else desktopMenu.addListener(syncMenuViewport);
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && menu.open) { menu.open = false; summary.focus(); }
+      if (event.key === "Escape" && menu.open && !desktopMenu.matches) { menu.open = false; summary.focus(); }
     });
   }
   const page = document.body.dataset.page || "dashboard";
