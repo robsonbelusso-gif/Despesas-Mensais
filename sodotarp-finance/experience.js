@@ -119,7 +119,7 @@ function renderForecast() {
   host.replaceChildren(textElement('p', `Ainda a pagar em ${monthName(month)}: ${brl(remaining)}`, 'forecast-total'));
   if (spaceTipo === 'pessoal') {
     host.append(textElement('p', `Entradas cadastradas: ${brl(totals.entradasEu)} · saldo previsto após as contas: ${brl(totals.caixa)}`, 'muted'));
-    if (!totals.entradasEu) host.append(textElement('p', 'Cadastre suas entradas em Contas para completar a previsão do mês.', 'muted'));
+    if (!totals.entradasEu) host.append(textElement('p', 'Cadastre suas receitas na aba Entradas para completar a previsão do mês.', 'muted'));
     host.append(textElement('p', 'Estimativa com as entradas e contas cadastradas, incluindo sua parte do Casal. Gastos avulsos e saldo bancário não entram nessa estimativa.', 'muted'));
   } else host.append(textElement('p', 'Total das contas compartilhadas que ainda não receberam baixa neste mês.', 'muted'));
 }

@@ -1353,32 +1353,6 @@ function renderContas() {
       });
     }
   }
-  // Entradas do espaço atual
-  const eHost = el("entradas-list");
-  if (eHost) {
-    if (!entradas.length) {
-      eHost.innerHTML = '<p class="muted">Nenhuma entrada cadastrada neste espaço. Adicione o salário abaixo.</p>';
-    } else {
-      eHost.innerHTML = entradas.map((e) => `<div class="conta-row">
-        <span class="conta-desc">${e.descricao} <span class="muted">${e.pessoa ? `· ${nomeExibido(e.pessoa)}` : ""}${e.dia ? ` · dia ${e.dia}` : " · sem dia fixo"}</span></span>
-        <span class="conta-valor">${brl(e.valor)}</span>
-        <button class="btn-ghost btn-mini" data-edit-entrada="${e.id}" type="button">editar</button>
-        <button class="btn-link" data-del-entrada="${e.id}" type="button">excluir</button>
-      </div>`).join("");
-      eHost.querySelectorAll("[data-edit-entrada]").forEach((btn) => {
-        btn.addEventListener("click", () => { preencherFormEntrada(btn.dataset.editEntrada); });
-      });
-      eHost.querySelectorAll("[data-del-entrada]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const e = entradas.find((x) => x.id === btn.dataset.delEntrada);
-          if (e && confirm(`Excluir a entrada "${e.descricao}"?`)) {
-            await persistEntradaRemove(e.id);
-            render();
-          }
-        });
-      });
-    }
-  }
   // Divisão só existe no Casal; no Pessoal a conta é 100% da pessoa.
   const splitRow = el("f-conta-split-row");
   if (splitRow) splitRow.hidden = spaceTipo !== "casal";
@@ -1447,6 +1421,54 @@ function atualizarFormConta() {
       info.textContent = `Valor mensal: ${brl(total)}`;
     } else {
       info.textContent = "";
+    }
+  }
+}
+
+
+function renderAccountClassTotals(){
+ const host=el("account-class-totals");if(!host)return;
+ const sums={Fixa:0,Extra:0,"Variável":0};
+ for(const c of contas){
+  if(!contaNoMes(c,contasMes,contasPag,currentMonth()).visivel)continue;
+  sums[c.classe in sums?c.classe:"Variável"]+=Number(c.valor_parcela)||0;
+ }
+ const labels=[["Fixas",sums.Fixa],["Extras",sums.Extra],["Variáveis",sums["Variável"]],["Total das contas",sums.Fixa+sums.Extra+sums["Variável"]]];
+ host.innerHTML=labels.map(([label,value])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+monthName(contasMes)+' · '+(spaceTipo==="casal"?"contas compartilhadas":"contas pessoais")+'</div></div>').join("");
+}
+
+function renderEntradas() {
+  const card=el("entradas-card");if(!card)return;
+  card.hidden=false;
+  const pessoal=spaceTipo==="pessoal";
+  el("entrada-form").hidden=!pessoal;
+  el("entradas-casal-info").hidden=pessoal;
+  const total=el("entradas-total");total.hidden=!pessoal;
+  if(!pessoal){el("entradas-list").replaceChildren();return;}
+  total.textContent="Total mensal cadastrado: "+brl(entradas.reduce((s,e)=>s+Number(e.valor||0),0));
+  const eHost = el("entradas-list");
+  if (eHost) {
+    if (!entradas.length) {
+      eHost.innerHTML = '<p class="muted">Nenhuma entrada cadastrada neste espaço. Adicione o salário abaixo.</p>';
+    } else {
+      eHost.innerHTML = entradas.map((e) => `<div class="conta-row">
+        <span class="conta-desc">${fixaEscape(e.descricao)} <span class="muted">${e.pessoa ? `· ${fixaEscape(nomeExibido(e.pessoa))}` : ""}${e.dia ? ` · dia ${e.dia}` : " · sem dia fixo"}</span></span>
+        <span class="conta-valor">${brl(e.valor)}</span>
+        <button class="btn-ghost btn-mini" data-edit-entrada="${e.id}" type="button">editar</button>
+        <button class="btn-link" data-del-entrada="${e.id}" type="button">excluir</button>
+      </div>`).join("");
+      eHost.querySelectorAll("[data-edit-entrada]").forEach((btn) => {
+        btn.addEventListener("click", () => { preencherFormEntrada(btn.dataset.editEntrada); });
+      });
+      eHost.querySelectorAll("[data-del-entrada]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const e = entradas.find((x) => x.id === btn.dataset.delEntrada);
+          if (e && confirm(`Excluir a entrada "${e.descricao}"?`)) {
+            await persistEntradaRemove(e.id);
+            render();
+          }
+        });
+      });
     }
   }
 }
@@ -1554,8 +1576,10 @@ function initContas() {
   el("btn-mes-atual")?.addEventListener("click", () => { contasMes = currentMonth(); render(); });
   const eForm = el("entrada-form");
   if (eForm) {
+    el("entrada-cancel")?.addEventListener("click",()=>{limparFormEntrada();setText("entrada-msg","Formulário limpo. Nenhuma alteração foi salva.");});
     eForm.addEventListener("submit", financeGuardSubmit(async (e) => {
       e.preventDefault();
+      if(spaceTipo!=="pessoal"){setText("entrada-msg","Cadastre suas entradas no espaço Pessoal.");return;}
       const descricao = el("f-entrada-desc").value.trim();
       const valor = parseValor(el("f-entrada-valor").value);
       const diaRaw = el("f-entrada-dia").value.trim();
@@ -2236,6 +2260,12 @@ const TOUR_STEPS = [
     "seletor": "#metas-list"
   },
   {
+    "pagina": "entradas.html",
+    "titulo": "Entradas",
+    "texto": "Cadastre salários e outras receitas mensais no Pessoal. O total alimenta os resumos e só é compartilhado com o Casal mediante sua autorização.",
+    "seletor": "#entradas-card"
+  },
+  {
     "pagina": "despesas-fixas.html",
     "titulo": "Despesas mensais",
     "texto": "Cadastre e edite despesas fixas, variáveis e extras. Elas aparecem em Contas a pagar para acompanhar vencimentos e pagamentos.",
@@ -2615,6 +2645,8 @@ function render() {
   safe(renderMonthlyAccounts);
   safe(renderCartoes);
   safe(renderContas);
+  safe(renderAccountClassTotals);
+  safe(renderEntradas);
   safe(renderReport);
   safe(renderCasalSetup);
   safe(renderSyncBadge);
@@ -2896,6 +2928,8 @@ function initNav() {
     document.body.appendChild(nav);
     document.body.style.paddingBottom = "76px";
   }
+  const entryNav=document.querySelector(".page-nav");
+  if(entryNav&&!entryNav.querySelector('[data-nav="entradas"]')){const a=document.createElement("a");a.href="entradas.html";a.dataset.nav="entradas";a.className="nav-btn";a.textContent="Entradas";entryNav.append(a);}
   const topnav = document.querySelector("nav.topnav");
   const links = topnav?.querySelector(".page-nav");
   const status = topnav?.querySelector(".topnav-status");
