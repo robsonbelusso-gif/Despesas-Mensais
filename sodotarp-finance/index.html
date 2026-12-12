@@ -9,7 +9,7 @@
   <meta property="og:description" content="Controle as despesas da casa, sozinho ou em casal. Teste 30 dias grátis.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/">
-<link rel="stylesheet" href="styles.css?v=85">
+<link rel="stylesheet" href="styles.css?v=86">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
 <meta name="theme-color" content="#202124">
@@ -58,7 +58,7 @@
   </section>
 
   <section class="card" id="periodo-card">
-    <h2>Período</h2>
+    <div class="period-heading"><h2>Período</h2><button class="btn-ghost refresh-compact" id="btn-atualizar" type="button">Atualizar</button></div>
     <div class="periodo-btns" role="group" aria-label="Período">
       <button type="button" data-periodo="mes-atual" class="active">Mês atual</button>
       <button type="button" data-periodo="mes-anterior">Mês anterior</button>
@@ -69,10 +69,7 @@
       <div><label for="f-periodo-inicio">De</label><input id="f-periodo-inicio" type="date"></div>
       <div><label for="f-periodo-fim">Até</label><input id="f-periodo-fim" type="date"></div>
     </div>
-    <div class="actions">
-      <button class="btn-ghost refresh-compact" id="btn-atualizar" type="button">Atualizar</button>
-      <span class="muted" id="atualizado-em" role="status"></span>
-    </div>
+    <span class="muted" id="atualizado-em" role="status"></span>
     <p class="muted" id="periodo-resumo"></p>
   </section>
 

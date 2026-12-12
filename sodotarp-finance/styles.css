@@ -446,3 +446,29 @@ button:disabled { opacity: .65; cursor: wait; }
 .admin-menu-options .btn { min-height: 44px; text-align: left; width: 100%; }
 .admin-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 @media(max-width: 640px) { .admin-row { flex-wrap: wrap; gap: .75rem; } .admin-actions { width: 100%; flex-wrap: wrap; } .admin-user-menu { width: 100%; } }
+
+/* Controles de consulta compactos com área de toque preservada. */
+#periodo-card { padding:14px 16px; }
+.period-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px; }
+.period-heading h2 { margin:0; }
+.period-heading .refresh-compact { min-height:44px;padding:6px 12px; }
+#periodo-card .periodo-btns { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0; }
+#periodo-card .periodo-btns button { min-width:0;min-height:44px;padding:7px 8px;border-radius:10px;font-size:.85rem;line-height:1.25; }
+#periodo-card #periodo-custom { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 0; }
+#periodo-card #periodo-custom input { min-width:0;width:100%;min-height:44px;padding:8px;font-size:.9rem; }
+#periodo-card #periodo-resumo { margin:8px 0 0;font-size:.82rem; }
+#periodo-card #atualizado-em { display:block;font-size:.75rem; }
+#periodo-card #atualizado-em:empty { display:none; }
+body[data-page="contas"] .month-controls { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px; }
+.month-controls button { min-width:0;min-height:44px;padding:7px 8px;font-size:.85rem;line-height:1.25; }
+.month-controls #btn-cadastrar-conta { grid-column:2 / 4; }
+body[data-page="dashboard"] .filter-panel .filters,
+body[data-page="lancamentos"] .filter-panel .filters { gap:8px;margin:8px 0; }
+.filter-panel .filters select,.filter-panel .filters input,
+body[data-page="relatorio"] #f-mes-rel { min-height:44px;padding:8px 10px;font-size:.9rem; }
+@media(max-width:560px) {
+ #periodo-card .periodo-btns { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ #periodo-card { padding:12px; }
+ .filter-panel { padding:12px; }
+ .filter-panel summary { padding:4px 0;min-height:44px;display:flex;align-items:center; }
+}
