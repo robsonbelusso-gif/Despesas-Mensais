@@ -560,7 +560,7 @@ function renderKpis(list) {
   setText("kpi-novos-sub", soApp.length ? `${brl(soApp.reduce((s, t) => s + t.valor, 0))} em gastos registrados no app` : "nenhum gasto registrado ainda");
   // Fixos x Variáveis no período filtrado
   const fv = fixoVariavel(all);
-  const fixoPrevisto = fixas.reduce((s, f) => s + f.valor, 0);
+  const fixoPrevisto = monthlyAccountOverview(reportMes).classes.Fixa.total;
   setText("fx-fixo", brl(fv.fixo));
   setText("fx-fixo-pct", fv.total ? `${((fv.fixo / fv.total) * 100).toFixed(1).replace(".", ",")}% do total` : "—");
   setText("fx-variavel", brl(fv.variavel));
@@ -682,17 +682,45 @@ function renderExpenseTotals(list,hostId) {
  const values=[["Fixas registradas",fixed],["Extras registradas",extra],["Variáveis / demais gastos",variable],["Total registrado",fixed+extra+variable]];
  host.innerHTML=values.map(([label,value])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div></div>').join("");
 }
-function renderPlannedTotals(){
- const host=el("dashboard-planned-totals");if(!host)return;
- const mes=el("dashboard-planned-month").value||currentMonth();let fixed=0,extra=0,variable=0;
- for(const c of contas){
-  const st=contaNoMes(c,mes,contasPag,currentMonth());if(!st.visivel)continue;
-  const v=Number(c.valor_parcela)||0;
-  if(c.classe==="Fixa")fixed+=v;else if(c.classe==="Extra")extra+=v;else variable+=v;
+
+function monthlyAccountOverview(mes){
+ const items=contas.map(c=>({conta:c,st:contaNoMes(c,mes,contasPag,currentMonth())})).filter(x=>x.st.visivel);
+ const classes={Fixa:{total:0,paid:0,open:0},"Variável":{total:0,paid:0,open:0},Extra:{total:0,paid:0,open:0}};
+ let total=0,paid=0,open=0;
+ for(const x of items){
+  const value=Number(x.conta.valor_parcela)||0,bucket=classes[x.conta.classe]||classes["Variável"];
+  bucket.total+=value;total+=value;
+  if(x.st.paga){paid+=value;bucket.paid+=value;}else{open+=value;bucket.open+=value;}
  }
- host.innerHTML=[["Contas fixas",fixed],["Contas extras",extra],["Contas variáveis",variable],["Total previsto",fixed+extra+variable]].map(([label,value])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div></div>').join("");
+ return {items,classes,total,paid,open};
+}
+function renderMonthlyAccountOverview(mes,cardsId,listId){
+ const host=el(cardsId);if(!host)return;
+ const data=monthlyAccountOverview(mes);
+ const cards=Object.entries(data.classes).map(([name,value])=>[name==="Fixa"?"Fixas":name==="Extra"?"Extras":"Variáveis",value.total,"Pagas "+brl(value.paid)+" · pendentes "+brl(value.open)]);
+ cards.push(["Total previsto",data.total,data.items.length+" conta(s) no mês"],["Já pago",data.paid,"Baixas registradas"],["Ainda a pagar",data.open,"Contas pendentes"]);
+ host.innerHTML=cards.map(([label,value,sub])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+sub+'</div></div>').join("");
+ const list=el(listId);if(!list)return;list.replaceChildren();
+ const pending=data.items.filter(x=>!x.st.paga).sort((a,b)=>Number(a.conta.dia)-Number(b.conta.dia));
+ if(!pending.length){const p=document.createElement("p");p.className="muted";p.textContent=data.items.length?"Todas as contas deste mês estão pagas.":"Nenhuma conta cadastrada para este mês.";list.append(p);}
+ else{
+  const title=document.createElement("h3");title.textContent="Pendências do mês";list.append(title);
+  for(const {conta:c,st} of pending.slice(0,5)){
+   const row=document.createElement("div");row.className="conta-row";
+   const desc=document.createElement("span");desc.className="conta-desc";
+   const overdue=st.vencida||mes<currentMonth()||(mes===currentMonth()&&Number(c.dia)<Number(todayISO().slice(8,10)));
+   desc.textContent=c.descricao+" · "+c.classe+" · dia "+c.dia+(overdue?" · Vencida":" · Pendente");
+   const value=document.createElement("strong");value.textContent=brl(c.valor_parcela);row.append(desc,value);list.append(row);
+  }
+  if(pending.length>5){const p=document.createElement("p");p.className="muted";p.textContent="Mais "+(pending.length-5)+" conta(s) pendente(s).";list.append(p);}
+ }
+ const link=document.createElement("a");link.href="contas.html?mes="+encodeURIComponent(mes);link.className="btn-ghost";link.textContent="Abrir Contas a pagar";list.append(link);
 }
 
+function renderPlannedTotals(){
+ if(!el("dashboard-planned-totals"))return;
+ renderMonthlyAccountOverview(el("dashboard-planned-month").value||currentMonth(),"dashboard-planned-totals","dashboard-planned-list");
+}
 function renderList() {
   const body = el("tx-body");
   if (!body) return;
@@ -1493,6 +1521,8 @@ function fillEntradaPessoaOptions() {
 }
 
 function initContas() {
+  const requestedMonth=new URLSearchParams(location.search).get("mes");
+  if(/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth||""))contasMes=requestedMonth;
   const form = el("conta-form");
   if(!form && !el("btn-mes-ant") && !el("entrada-form"))return;
   // Resumo combinado precisa dos dois espaços (Pessoal + Casal).
@@ -1767,10 +1797,11 @@ async function persistEntradaRemove(id) {
 function initReport() {
   const sel = el("f-mes-rel");
   if (!sel) return;
-  const months = [...new Set(expenseTx(allTx()).map((t) => monthOfDate(t.data)))].sort().reverse();
+  const months = [...new Set([...expenseTx(allTx()).map(t=>monthOfDate(t.data)),...contas.map(c=>c.inicio_mes).filter(Boolean),...contasPag.map(p=>p.mes),...Array.from({length:25},(_,i)=>addMonths(currentMonth(),i-12))])].sort().reverse();
   const cur = currentMonth();
   if (!months.includes(cur)) months.unshift(cur);
   sel.innerHTML = months.map((m) => `<option value="${m}">${monthName(m)}</option>`).join("");
+  sel.value=cur;
   reportMes = sel.value;
   sel.addEventListener("change", () => {
     reportMes = sel.value;
@@ -1790,6 +1821,8 @@ function renderReport() {
   const diffPct = totalAnt ? ((diff / totalAnt) * 100).toFixed(1).replace(".", ",") : null;
 
   setText("rel-mes-titulo", `Relatório — ${monthName(reportMes)}`);
+  renderExpenseTotals(mesTx,"report-expense-totals");
+  renderMonthlyAccountOverview(reportMes,"report-account-totals","report-account-list");
   setText("rel-total", brl(total));
   setText("rel-total-sub", `${mesTx.length} lançamentos`);
   setText("rel-ant", brl(totalAnt));

@@ -55,15 +55,8 @@
     <section class="card"><h2>Por pessoa <button class="info-btn" type="button" data-info="Quanto cada um gastou no mês escolhido." aria-label="O que é isto?">i</button></h2><div id="rel-pessoa"></div></section>
     <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no mês escolhido." aria-label="O que é isto?">i</button></h2><div id="rel-cat"></div></section>
   </div>
-  <section class="card">
-    <h2>Fixos x Variáveis <button class="info-btn" type="button" data-info="Quanto do gasto do mês é fixo (aluguel, internet, banho dos cachorros...) e quanto é variável. Um lançamento conta como fixo quando foi lançado a partir de uma despesa fixa cadastrada ou casa com uma (mesma descrição, categoria e valor)." aria-label="O que é isto?">i</button></h2>
-    <div class="fx-bar"><div class="fx-fill-fixo" id="rel-bar-fixo"></div><div class="fx-fill-var" id="rel-bar-var"></div></div>
-    <div class="fx-rows">
-      <div class="fx-row"><span class="fx-dot fx-dot-fixo"></span> Fixos <b id="rel-fixo">—</b> <span class="muted" id="rel-fixo-pct"></span></div>
-      <div class="fx-row"><span class="fx-dot fx-dot-var"></span> Variáveis <b id="rel-variavel">—</b> <span class="muted" id="rel-variavel-pct"></span></div>
-    </div>
-    <p class="muted" id="rel-previsto"></p>
-  </section>
+  <section class="card"><h2>Gastos registrados por classe</h2><div class="kpis" id="report-expense-totals"></div><p class="muted">Somente gastos registrados no mês. A identificação de fixas e extras usa os cadastros atuais; os demais ficam em Variáveis.</p></section>
+  <section class="card"><h2>Contas previstas e pagamentos</h2><div class="kpis" id="report-account-totals"></div><div id="report-account-list"></div><p class="muted">Segue o mês do relatório. No Pessoal, contas pessoais; no Casal, compartilhadas. Valores pagos e pendentes compõem o total previsto. Não some este total aos gastos registrados: uma mesma despesa pode estar nas duas visões.</p></section>
   <section class="card">
     <h2>Maiores gastos do mês <button class="info-btn" type="button" data-info="Os 5 maiores gastos do mês escolhido." aria-label="O que é isto?">i</button></h2>
     <div class="table-wrap">
@@ -81,7 +74,7 @@
 <script src="store.js?v=104"></script>
 <script src="auth.js?v=77"></script>
 <script src="trust.js?v=92"></script>
-<script src="app.js?v=105"></script>
+<script src="app.js?v=107"></script>
 <script src="experience.js?v=105"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
