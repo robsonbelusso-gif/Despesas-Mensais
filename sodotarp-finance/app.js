@@ -550,6 +550,7 @@ function renderKpis(list) {
     setText("kpi-" + id, brl(valor));
     setText("kpi-" + id + "-sub", total ? ((valor / total) * 100).toFixed(1).replace(".", ",") + "% do total" : "—");
   });
+  setText("kpi-dias", String(new Set(all.map((t) => t.data)).size));
   setText("kpi-ticket", brl(all.length ? total / all.length : 0));
   setText("kpi-ticket-sub", "ticket médio por lançamento");
   // "No app": SÓ os lançamentos feitos no app — o histórico migrado não entra.
@@ -580,7 +581,7 @@ function renderKpis(list) {
     : spaceTipo === "pessoal"
       ? "Espaço Pessoal · só os seus lançamentos (o histórico do casal não aparece aqui)"
       : "Espaço Casal · sem histórico importado";
-  setText("base-note", `Espaço ${espacoNome} · ${baseTxt}${soApp.length ? ` + ${soApp.length} novo(s) neste app` : ""}.`);
+  setText("base-note", spaceTipo === "casal" ? "Compartilhado com os membros do seu Casal." : "Seus gastos pessoais.");
 }
 
 function renderMonthly(all) {
@@ -592,7 +593,7 @@ function renderMonthly(all) {
     <div class="vbar" title="${monthName(m)}: ${brl(v)}">
       <div class="vbar-value">${brl(v)}</div>
       <div class="vbar-track"><div class="vbar-fill" style="height:${Math.max(4, (v / max) * 100)}%"></div></div>
-      <div class="vbar-label">${m.slice(5)}/${m.slice(2, 4)}</div>
+      <div class="vbar-label">${new Intl.DateTimeFormat("pt-BR", { month: "short", year: "numeric" }).format(new Date(Number(m.slice(0,4)), Number(m.slice(5))-1, 1)).replace(" de ", "/")}</div>
     </div>`).join("") || '<p class="muted">Sem dados neste espaço.</p>';
 }
 
@@ -1143,7 +1144,7 @@ function resumoContas(mes) {
 }
 
 function renderContas() {
-  if (!el("contas-fixas-list")) return;
+  if (!el("contas-vencidas-list") && !el("contas-fixas-list")) return;
   if (HAS_STORE && !Store.contasPorEspaco) {
     Store.loadContasAll().then(() => { syncContasFromStore(); render(); }).catch((e) => console.warn("Falha ao carregar contas dos dois espaços:", e));
   }
@@ -2296,11 +2297,16 @@ function mostrarNovidadeTelegram() {
 /* ---------- Render geral ---------- */
 function render() {
   const all = expenseTx(allTx());
-  const per = txNoPeriodo(all);
+  const dashboard = el("dashboard-filters");
+  const filtered = dashboard ? all.filter((t) =>
+    (!el("dash-categoria").value || t.categoria === el("dash-categoria").value) &&
+    (!el("dash-pagamento").value || t.pagamento === el("dash-pagamento").value) &&
+    (!el("dash-pessoa").value || t.pessoa === el("dash-pessoa").value)) : all;
+  const per = txNoPeriodo(filtered);
   safe(renderPeriodo);
   safe(mostrarNovidadeTelegram);
   safe(renderKpis, per);
-  safe(renderMonthly, all);
+  safe(renderMonthly, filtered);
   safe(renderBars, "cat-chart", sumBy(per, (t) => t.categoria), per.reduce((s, t) => s + t.valor, 0));
   safe(renderBars, "pay-chart", sumBy(per, (t) => t.pagamento), per.reduce((s, t) => s + t.valor, 0));
   safe(renderBars, "card-chart", sumBy(per, (t) => t.cartao), per.reduce((s, t) => s + t.valor, 0));
@@ -2666,6 +2672,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(mostrarAvisoPagamentos);
   safe(initInfo);
   safe(initPeriodo);
+  if (el("dashboard-filters")) {
+    const options = (id, values, label) => {
+      const select = el(id);
+      select.replaceChildren(new Option(label, ""), ...values.map((value) => new Option(value, value)));
+      select.addEventListener("change", render);
+    };
+    options("dash-categoria", CATEGORIAS, "Todas as categorias");
+    options("dash-pagamento", PAGAMENTOS, "Todos os pagamentos");
+    options("dash-pessoa", nomesDoEspaco, "Todas as pessoas");
+  }
   safe(initSpaceSwitch);
   safe(initFilters);
   safe(initForm);
