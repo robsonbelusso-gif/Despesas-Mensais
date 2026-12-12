@@ -552,3 +552,22 @@ body[data-page="relatorio"] #f-mes-rel { min-height:44px;padding:8px 10px;font-s
  .bill-actions button { min-width:0; padding:9px 6px; white-space:normal; min-height:44px; }
 }
 @media(max-width:360px) { .bill-heading { flex-direction:column; } .bill-amount { text-align:left; max-width:100%; } }
+
+/* Cabeçalhos de seção na identidade Sodotarp. */
+main .card > h2,
+main .card > .period-heading > h2,
+main .card > .actions > h2 {
+ color:var(--green,#b94708);
+ background:var(--accent,#fff1e7);
+ border-left:4px solid var(--green,#b94708);
+ border-radius:8px;
+ padding:10px 12px;
+ line-height:1.4;
+ overflow-wrap:anywhere;
+}
+main .card > .period-heading > h2 { flex:1; }
+@media(max-width:600px) {
+ main .card > h2,
+ main .card > .period-heading > h2,
+ main .card > .actions > h2 { padding:9px 10px; font-size:1.05rem; }
+}
