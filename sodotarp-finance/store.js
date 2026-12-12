@@ -799,10 +799,12 @@ const Store = {
 
   // Carrega o pacote dos DOIS espaços (Pessoal + Casal) para a aba
   // Contas montar o resumo combinado (pessoais + parte do casal).
-  async loadContasAll() {
+  async loadContasAll({ reuseCurrent = false } = {}) {
     const out = {};
     for (const space of this.spaces || []) {
-      out[space.tipo] = await this._loadContasBundleFor(space);
+      out[space.tipo] = reuseCurrent && space.workspaceId === this.space.workspaceId && space.tipo === this.space.tipo
+        ? { contas: this.contas, pagamentos: this.contasPag, entradas: this.entradas }
+        : await this._loadContasBundleFor(space);
     }
     this.contasPorEspaco = out;
     const cur = out[this.space.tipo] || { contas: [], pagamentos: [], entradas: [] };
@@ -810,6 +812,17 @@ const Store = {
     this.contasPag = cur.pagamentos;
     this.entradas = cur.entradas;
     return out;
+  },
+
+  // Recursos distintos usam caches distintos. O pacote de contas mantém
+  // sua sequência interna para preservar a sincronização e as baixas.
+  async _loadSpaceData(space) {
+    const [novos, metas, fixas, cartoes, bundle] = await Promise.all([
+      this._loadNovosFor(space), this._loadMetasFor(space),
+      this._loadFixasFor(space), this._loadCartoesFor(space),
+      this._loadContasBundleFor(space),
+    ]);
+    return { novos, metas, fixas, cartoes, contas: bundle.contas, contasPag: bundle.pagamentos, entradas: bundle.entradas };
   },
 
   /* ---------- Inicialização ---------- */
@@ -847,14 +860,7 @@ const Store = {
       this.spaces.find((s) => s.tipo === "casal") ||
       this.spaces[0];
 
-    this.novos = await this._loadNovosFor(this.space);
-    this.metas = await this._loadMetasFor(this.space);
-    this.fixas = await this._loadFixasFor(this.space);
-    this.cartoes = await this._loadCartoesFor(this.space);
-    const bundle = await this._loadContasBundleFor(this.space);
-    this.contas = bundle.contas;
-    this.contasPag = bundle.pagamentos;
-    this.entradas = bundle.entradas;
+    Object.assign(this, await this._loadSpaceData(this.space));
     // Se nenhum carregamento definiu o estado (ex.: espaços locais),
     // resolve aqui — nunca deixa o selo preso em "carregando".
     if (this.status === "loading") this._setStatus(this._authOn() ? "offline" : "local");
@@ -867,14 +873,7 @@ const Store = {
       this.spaces.find((s) => s.tipo === tipo) || this._localSpace(tipo);
     this.space = next;
     this._saveSpaceTipo(tipo);
-    this.novos = await this._loadNovosFor(next);
-    this.metas = await this._loadMetasFor(next);
-    this.fixas = await this._loadFixasFor(next);
-    this.cartoes = await this._loadCartoesFor(next);
-    const bundle = await this._loadContasBundleFor(next);
-    this.contas = bundle.contas;
-    this.contasPag = bundle.pagamentos;
-    this.entradas = bundle.entradas;
+    Object.assign(this, await this._loadSpaceData(next));
     return { novos: this.novos, metas: this.metas, fixas: this.fixas, cartoes: this.cartoes, contas: this.contas, contasPag: this.contasPag, entradas: this.entradas };
   },
 
@@ -884,13 +883,12 @@ const Store = {
   // loaders já sobem o que estava só local (primeira sincronização).
   async refreshAll() {
     const space = this.space;
-    this.novos = await this._loadNovosFor(space);
-    this.metas = await this._loadMetasFor(space);
-    this.fixas = await this._loadFixasFor(space);
-    this.cartoes = await this._loadCartoesFor(space);
-    // Aba Contas usa o pacote dos DOIS espaços: recarrega os dois para
-    // o resumo combinado não ficar com um lado velho.
-    await this.loadContasAll();
+    const [novos, metas, fixas, cartoes] = await Promise.all([
+      this._loadNovosFor(space), this._loadMetasFor(space),
+      this._loadFixasFor(space), this._loadCartoesFor(space),
+      this.loadContasAll(), // atualização explícita busca os dois espaços
+    ]);
+    Object.assign(this, { novos, metas, fixas, cartoes });
     return { novos: this.novos, metas: this.metas, fixas: this.fixas, cartoes: this.cartoes, contas: this.contas, contasPag: this.contasPag, entradas: this.entradas };
   },
 

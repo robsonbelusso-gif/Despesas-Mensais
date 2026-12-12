@@ -1154,7 +1154,7 @@ function resumoContas(mes) {
 function renderContas() {
   if (!el("contas-vencidas-list") && !el("contas-fixas-list")) return;
   if (HAS_STORE && !Store.contasPorEspaco) {
-    Store.loadContasAll().then(() => { syncContasFromStore(); render(); }).catch((e) => console.warn("Falha ao carregar contas dos dois espaços:", e));
+    Store.loadContasAll({ reuseCurrent: true }).then(() => { syncContasFromStore(); render(); }).catch((e) => console.warn("Falha ao carregar contas dos dois espaços:", e));
   }
   setText("contas-mes-titulo", `Contas a pagar — ${monthName(contasMes)}`);
   const mesAtual = currentMonth();
@@ -1890,27 +1890,44 @@ function syncContasFromStore() {
 }
 
 function initSpaceSwitch() {
+  let switching = false;
+  document.querySelectorAll("[data-espaco]").forEach(b => { b.disabled = !appPronto; });
   document.querySelectorAll("[data-espaco]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const tipo = btn.dataset.espaco;
-      if (tipo === spaceTipo) return;
+      if (tipo === spaceTipo || switching || atualizando || !appPronto) return;
       if (!HAS_STORE) {
         showError("A troca de espaço precisa do arquivo store.js — atualize a página.");
         return;
       }
+      switching = true;
+      const readyBeforeSwitch = appPronto;
+      appPronto = false;
+      const main = document.querySelector("main"), wasInert = main?.inert;
+      if (main) { main.inert = true; main.setAttribute("aria-busy", "true"); }
+      const originalLabel = btn.textContent;
+      btn.textContent = "Abrindo…";
+      const buttons = [...document.querySelectorAll("[data-espaco]")];
+      buttons.forEach(b => { b.disabled = true; });
       try {
         const data = await Store.switchSpace(tipo);
         syncStoreData(data);
         spaceTipo = tipo;
-        if (typeof reloadExperiencePreferences === "function") await reloadExperiencePreferences();
+        const needsPreferences = document.querySelector("#forecast-content, #reminder-form, #favorites-list");
+        const preferences = needsPreferences && typeof reloadExperiencePreferences === "function" ? reloadExperiencePreferences() : Promise.resolve();
         state.mes = "todos";
         updateSpaceUI();
-        await atualizarNomesDoEspaco();
+        await Promise.all([atualizarNomesDoEspaco(), preferences]);
         safe(atualizarSelectsCartao);
         render();
       } catch (e) {
         console.error("Falha ao trocar de espaço:", e);
         showError("Não foi possível trocar de espaço. Atualize a página e tente de novo.");
+      } finally {
+        switching = false; appPronto = readyBeforeSwitch;
+        btn.textContent = originalLabel;
+        if(main){main.inert=wasInert;main.removeAttribute("aria-busy");}
+        buttons.forEach(b => { b.disabled = false; });
       }
     });
   });
@@ -2813,6 +2830,13 @@ function initNav() {
 
 /* ---------- Inicialização ---------- */
 document.addEventListener("DOMContentLoaded", async () => {
+  const loadingMain = document.querySelector("main");
+  const loadingNotice = document.createElement("p");
+  loadingNotice.id="page-loading";loadingNotice.className="muted";loadingNotice.setAttribute("role","status");
+  loadingNotice.textContent="Carregando informações…";
+  if(loadingMain){loadingMain.prepend(loadingNotice);loadingMain.setAttribute("aria-busy","true");}
+  try {
+
   // 1. Guarda de login — só vale com Supabase configurado E Auth ligado.
   // Sem isso, o app segue exatamente como antes, sem login.
   try {
@@ -2926,5 +2950,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     console.error("Falha ao renderizar o painel:", e);
     showError("Não foi possível mostrar o painel. Atualize a página — se continuar, limpe o cache do navegador.");
   }
+  } finally { loadingNotice.remove(); loadingMain?.removeAttribute("aria-busy"); document.querySelectorAll("[data-espaco]").forEach(b => { b.disabled = false; }); }
 });
 
