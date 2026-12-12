@@ -2071,6 +2071,7 @@ function mostrarPaywall() {
       <p>Seu teste grátis de ${c.trialDias} dias acabou. Escolha um plano para continuar:</p>
       ${bloco("Individual", c.preco, pixInd, "Só você usa o app.")}
       ${bloco("Casal", c.precoCasal, pixCasal, "Vocês dois usam o mesmo espaço Casal — basta um pagar.")}
+      <p><a href="suporte.html">Precisa de ajuda? Abrir Suporte</a></p>
       <p id="paywall-msg" role="status"></p>
       <p class="muted">Depois que o pagamento for confirmado, seu acesso libera por mais 30 dias.</p>
     </div>`;
@@ -2111,7 +2112,7 @@ async function checkAssinatura() {
 }
 /* ---------- Tour inicial ---------- */
 // Ao adicionar ou alterar um fluxo do app, atualize seus passos, destinos e o alvo do Tour.
-const LS_TOUR = "sodotarp-finance-tour-v5";
+const LS_TOUR = "sodotarp-finance-tour-v6";
 const tourStorageKey = () => LS_TOUR + ":" + (Auth.getUserId() || "local");
 const TOUR_STEPS = [
   {"pagina":"","titulo":"Bem-vindo ao Sodotarp Finance","texto":"Aprenda a navegar e registrar seus primeiros dados.","seletor":".space-switch"},
@@ -2130,6 +2131,7 @@ const TOUR_STEPS = [
   {"pagina":"contas.html","titulo":"Configurar lembretes","texto":"Habilite os lembretes e escolha quantos dias antes do vencimento deseja ver os avisos dentro do app. Suas preferências são próprias para cada espaço.","seletor":"#reminder-form"},
   {"pagina":"cartoes.html","titulo":"Ciclo de fatura","texto":"Aqui você também configura fechamento e vencimento de cartões já cadastrados. As faturas são estimadas a partir dos gastos registrados como Crédito ou Cartão.","seletor":"#invoice-settings"},
   {"pagina":"ajuda.html","titulo":"Bot do Telegram","texto":"Gere um código para vincular o bot e registrar despesas pela conversa no espaço escolhido.","seletor":"#btn-gerar-codigo-tg"},
+  {"pagina":"suporte.html","titulo":"Suporte e melhorias","texto":"Abra solicitações por tela ou visual, acompanhe respostas e valide as soluções. Se precisar de mais ajustes após a entrega, use Reabrir e explique o que falta.","seletor":"#support-root"},
   {"pagina":"ajuda.html","titulo":"Ajuda e assinatura","texto":"Consulte as orientações do app e volte aqui para repetir o Tour. Os valores vigentes aparecem na tela de assinatura.","seletor":"#btn-ver-tour"},
 ];
 let tourIdx = 0;
@@ -2207,6 +2209,14 @@ function initTour() {
     return;
   }
   // Primeira vez no Dashboard: mostra o tour sozinho.
+  const navLinks = topnav?.querySelector(".page-nav");
+  if (navLinks && !navLinks.querySelector('[data-nav="suporte"]')) {
+    const link=document.createElement("a");link.className="nav-btn";link.href="suporte.html";link.dataset.nav="suporte";link.textContent="Suporte";navLinks.append(link);
+  }
+  if (navLinks && isOwner() && !navLinks.querySelector('[data-nav="admin-suporte"]')) {
+    const link=document.createElement("a");link.className="nav-btn";link.href="admin-suporte.html";link.dataset.nav="admin-suporte";link.textContent="Admin · Suporte";navLinks.append(link);
+  }
+  void refreshSupportNav();
   const page = document.body.dataset.page || "dashboard";
   if (page !== "dashboard") return;
   let visto = null;
@@ -2282,6 +2292,7 @@ function renderAdmin() {
           <div class="admin-actions">
             ${r.pagamento_pendente ? `<button class="btn" data-confirm="${r.user_id}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
             ${owners.includes(r.user_id) ? '<span class="muted">Conta protegida</span>' : `<details class="admin-user-menu"><summary class="btn btn-small">Gerenciar usuário</summary><div class="admin-menu-options">
+              ${!confirmation?.email_confirmado_em ? `<button class="btn btn-small" data-user-action="reenviar" data-user="${r.user_id}" type="button">Reenviar confirmação de e-mail</button>` : ""}
               <button class="btn btn-small" data-user-action="liberar" data-user="${r.user_id}" type="button">Liberar acesso</button>
               <button class="btn btn-small" data-user-action="estender" data-user="${r.user_id}" type="button">Estender teste gratuito</button>
               <button class="btn btn-small" data-user-action="bloquear" data-user="${r.user_id}" type="button">Bloquear</button>
@@ -2306,6 +2317,13 @@ function renderAdmin() {
         const action = b.dataset.userAction;
         const row = rows.find((r) => r.user_id === b.dataset.user);
         if (!row) throw new Error("Usuário não encontrado. Atualize a lista.");
+        if (action === "reenviar") {
+          if (!confirm("Solicitar novo e-mail de confirmação para " + row.email + "?")) return;
+          const {error}=await client.auth.resend({type:"signup",email:row.email,options:{emailRedirectTo:"https://finance.sodotarp.com.br/login"}});
+          if(error) throw error;
+          alert("Reenvio solicitado ao Supabase. O usuário deve verificar a caixa de entrada e o spam. O provedor pode limitar novos envios; a entrega não é confirmada por esta solicitação.");
+          return;
+        }
         let days = null;
         if (["liberar", "estender"].includes(action)) {
           const raw = prompt(action === "estender" ? "Quantos dias adicionar ao teste? Conta a partir do fim atual ou de hoje, se já venceu. Reativa o teste sem registrar pagamento." : "Quantos dias liberar? Conta a partir do fim do acesso atual ou de hoje, se já venceu. Não registra pagamento.", action === "estender" ? "7" : "30");
@@ -2626,6 +2644,19 @@ function initInfo() {
   });
 }
 
+async function refreshSupportNav() {
+  if (typeof Auth === "undefined" || !Auth.isEnabled()) return;
+  try {
+    const client = await Auth.client();
+    const {data,error}=await client.from("finance_support_tickets").select("user_id,user_updated_at,admin_updated_at,user_read_at,admin_read_at");
+    if (error) return;
+    const owner=isOwner(), uid=Auth.getUserId();
+    const own=(data||[]).filter(t=>t.user_id===uid&&t.admin_updated_at&&new Date(t.admin_updated_at)>new Date(t.user_read_at)).length;
+    const queue=owner?(data||[]).filter(t=>!t.admin_read_at||new Date(t.user_updated_at)>new Date(t.admin_read_at)).length:0;
+    document.querySelectorAll('[data-nav="suporte"]').forEach(n=>{n.textContent="Suporte"+(own?" ("+own+")":"");});
+    document.querySelectorAll('[data-nav="admin-suporte"]').forEach(n=>{n.textContent="Admin · Suporte"+(queue?" ("+queue+")":"");});
+  } catch { /* A navegação permanece disponível se a contagem falhar. */ }
+}
 function initNav() {
   // Garante a barra inferior mesmo numa página antiga em cache: o Safari
   // (e o ícone da tela de início) pode guardar o HTML de uma versão sem a
@@ -2696,6 +2727,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (HAS_AUTH && !(await ensureFinanceTerms())) return;
   } catch (e) {
     showError("Não foi possível verificar os Termos. Atualize a página.");
+    return;
+  }
+
+  // Suporte não carrega dados financeiros nem depende de assinatura ativa.
+  if (["suporte","admin-suporte"].includes(document.body.dataset.page)) {
+    initNav();
+    Auth.updateLogoutButton();
+    try { await initSupport(document.body.dataset.page === "admin-suporte"); safe(initTour); }
+    catch(error) { showError("Não foi possível carregar o suporte. Atualize a página."); }
     return;
   }
 
