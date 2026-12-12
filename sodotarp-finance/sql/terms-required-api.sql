@@ -9,8 +9,7 @@ select auth.uid() is not null and exists(select 1 from public.finance_termos_ace
  (a.status='trial' and a.trial_fim>now()) or (a.status='ativa' and a.acesso_ate>now()) or exists (
  select 1 from public.workspace_members me join public.workspace_members partner on partner.workspace_id=me.workspace_id and partner.user_id<>me.user_id join public.assinaturas paid on paid.user_id=partner.user_id where me.user_id=auth.uid() and paid.plano='casal' and paid.status='ativa' and paid.acesso_ate>now())))
  or (not exists(select 1 from public.assinaturas where user_id=auth.uid()) and exists(select 1 from auth.users where id=auth.uid() and created_at+interval '30 days'>now())));
-$function$
-
+$function$;
 CREATE OR REPLACE FUNCTION public.finance_service_access(p_user uuid)
  RETURNS boolean
  LANGUAGE sql
@@ -23,3 +22,4 @@ select p_user is not null and exists(select 1 from public.finance_termos_aceites
  select 1 from public.workspace_members me join public.workspace_members partner on partner.workspace_id=me.workspace_id and partner.user_id<>me.user_id join public.assinaturas paid on paid.user_id=partner.user_id where me.user_id=p_user and paid.plano='casal' and paid.status='ativa' and paid.acesso_ate>now())))
  or (not exists(select 1 from public.assinaturas where user_id=p_user) and exists(select 1 from auth.users where id=p_user and created_at+interval '30 days'>now())));
 $function$
+;
