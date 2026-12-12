@@ -4,9 +4,9 @@
 <script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sodotarp Finance — Contas</title>
-  <meta property="og:title" content="Sodotarp Finance — Contas">
-  <meta property="og:description" content="Contas fixas e parceladas do mês, o rateio entre o casal e o que já foi pago.">
+<title>Sodotarp Finance — Contas a pagar</title>
+  <meta property="og:title" content="Sodotarp Finance — Contas a pagar">
+  <meta property="og:description" content="Contas a pagar fixas e parceladas do mês, o rateio entre o casal e o que já foi pago.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/contas.html">
 <link rel="stylesheet" href="styles.css?v=90">
@@ -25,11 +25,11 @@
   </div>
   <div class="page-nav">
     <a class="nav-btn" href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
-    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Lançamentos</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Despesas</span></a>
     <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
     <a class="nav-btn" href="metas.html" data-nav="metas"><span>Metas</span></a>
     <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas fixas</span></a>
-    <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
     <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span>Cartões</span></a>
     <a class="nav-btn nav-cta" href="lancar.html" data-nav="lancar"><span>Lançar gasto</span></a>
     <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
@@ -42,7 +42,7 @@
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
 
   <section class="card">
-    <h2 id="contas-mes-titulo">Contas <button class="info-btn" type="button" data-info="As contas fixas e parceladas do mês e o rateio entre o casal. No espaço Pessoal, o resumo ainda mostra suas entradas (salários) e quanto sobra no mês. Use as setas para ver outros meses." aria-label="O que é isto?">i</button></h2>
+    <h2 id="contas-mes-titulo">Contas a pagar <button class="info-btn" type="button" data-info="As contas fixas e parceladas do mês e o rateio entre o casal. No espaço Pessoal, o resumo ainda mostra suas entradas (salários) e quanto sobra no mês. Use as setas para ver outros meses." aria-label="O que é isto?">i</button></h2>
     <div class="actions month-controls" role="group" aria-label="Mês">
       <button class="btn-ghost" id="btn-mes-ant" type="button" aria-label="Mês anterior">‹ Anterior</button>
       <button class="btn-ghost" id="btn-mes-atual" type="button">Mês atual</button>
@@ -56,7 +56,7 @@
 
   <section class="kpis">
     <div class="kpi" id="kpi-entradas"><div class="label">Entradas (minhas)</div><div class="value" id="ct-entradas">—</div><div class="sub" id="ct-entradas-sub"></div></div>
-    <div class="kpi" id="kpi-contas-pessoais" hidden><div class="label">Contas pessoais</div><div class="value" id="ct-contas-pessoais">—</div><div class="sub" id="ct-contas-pessoais-sub"></div></div>
+    <div class="kpi" id="kpi-contas-pessoais" hidden><div class="label">Contas a pagar pessoais</div><div class="value" id="ct-contas-pessoais">—</div><div class="sub" id="ct-contas-pessoais-sub"></div></div>
     <div class="kpi" id="kpi-despesas"><div class="label" id="ct-despesas-label">Minhas despesas do mês</div><div class="value" id="ct-despesas">—</div><div class="sub" id="ct-despesas-sub"></div></div>
     <div class="kpi" id="kpi-caixa"><div class="label">Caixa final</div><div class="value" id="ct-caixa">—</div><div class="sub" id="ct-caixa-sub"></div></div>
     <div class="kpi" id="kpi-casal"><div class="label">Total do casal</div><div class="value" id="ct-casal-total">—</div><div class="sub" id="ct-casal-sub"></div></div>
@@ -75,7 +75,7 @@
     <form id="reminder-form">
       <label class="check"><input type="checkbox" id="reminders-enabled"> Mostrar avisos de vencimento neste espaço</label>
       <label for="reminders-days">Avisar com quantos dias de antecedência?</label><input id="reminders-days" type="number" min="0" max="14" value="3">
-      <p class="muted">Os lembretes aparecem dentro do app, ao abrir Dashboard ou Contas. A preferência é pessoal e fica salva na sua conta.</p>
+      <p class="muted">Os lembretes aparecem dentro do app, ao abrir Dashboard ou Contas a pagar. A preferência é pessoal e fica salva na sua conta.</p>
       <button class="btn-ghost" type="submit">Salvar lembretes</button>
     </form>
   </details>
@@ -172,13 +172,13 @@
 <script src="store.js?v=88"></script>
 <script src="auth.js?v=77"></script>
 <script src="trust.js?v=92"></script>
-<script src="app.js?v=92"></script>
-<script src="experience.js?v=84"></script>
+<script src="app.js?v=93"></script>
+<script src="experience.js?v=93"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
-  <a href="contas.html" data-nav="contas"><span>Contas</span></a>
-  <a href="lancamentos.html" data-nav="lancamentos"><span>Gastos</span></a>
+  <a href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span>Despesas</span></a>
   <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
   <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
 </nav>
