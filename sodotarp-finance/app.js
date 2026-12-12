@@ -48,7 +48,7 @@
  * resto ainda renderiza e um aviso visível aparece no topo da página.
  */
 
-const CATEGORIAS = ["Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros"];
+const CATEGORIAS = ["Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros","Telefonia"].sort((a,b) => a.localeCompare(b, "pt-BR"));
 // (A lista fixa antiga de cartões do casal foi removida: sem cartão
 // cadastrado, o dropdown mostra só as opções genéricas — ver cartoesAtivos.)
 const PAGAMENTOS = ["Pix","Débito","Crédito","Cartão","Dinheiro"];
@@ -737,9 +737,7 @@ function renderMetas() {
   const gastoPorCat = new Map(sumBy(all, (t) => t.categoria));
   // Mostra TODAS as categorias (não só as com gasto no mês), para a meta
   // poder ser definida antes do primeiro gasto da categoria no mês.
-  const cats = [...CATEGORIAS].sort(
-    (a, b) => (gastoPorCat.get(b) || 0) - (gastoPorCat.get(a) || 0),
-  );
+  const cats = [...CATEGORIAS];
   setText("metas-title", `Metas do mês — ${monthName(mes)}`);
   const totalGasto = [...gastoPorCat.values()].reduce((s, v) => s + v, 0);
   const totalMeta = Object.values(metas).reduce((s, v) => s + v, 0);
