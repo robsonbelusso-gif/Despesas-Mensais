@@ -1232,26 +1232,18 @@ const Store = {
   },
 
   async removeConta(id) {
-    this.contas = this.contas.filter((c) => c.id !== id);
-    this.contasPag = this.contasPag.filter((p) => p.conta_id !== id);
-    this._saveContasLocal();
-    const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
-    this.saveLocalContasPag([...othersPag, ...this.contasPag]);
-    if (this._isRemote()) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_CONTAS)
-          .delete()
-          .eq("id", id)
-          .eq("workspace_id", this.space.workspaceId);
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível apagar a conta no Supabase, apagada só aqui:", e);
-        this._setStatus("offline");
-      }
+    if(this._isRemote()){
+      const client=await this._ensureClient();
+      const result=await client.from(SUPABASE_CONTAS).delete().eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      if(result.error)throw result.error;
+      if(!result.data?.length)throw new Error("A exclusão não foi confirmada. Atualize a tela.");
+      this._setStatus("sync");
     }
+    this.contas=this.contas.filter(c=>c.id!==id);
+    this.contasPag=this.contasPag.filter(p=>p.conta_id!==id);
+    this._saveContasLocal();
+    const others=this.loadLocalContasPag().filter(p=>(p.espaco||"casal")!==this.space.tipo);
+    this.saveLocalContasPag([...others,...this.contasPag]);
     return this.contas;
   },
 
