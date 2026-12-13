@@ -97,7 +97,6 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
   .kpi .value { font-size: 1.2rem; }
   .kpi { padding: 12px; }
   .vbar-value { display: none; }
-  .info-btn:hover .info-tip, .info-btn:focus-visible .info-tip { display: none; }
   /* Alvo de toque maior para o "i" no celular. */
   .info-btn { width: 28px; height: 28px; font-size: .9rem; }
 }
@@ -164,11 +163,50 @@ body:has(#tour-overlay)::after { content: ''; position: fixed; inset: 0; backgro
 .login-secondary-link:disabled { opacity: .6; cursor: wait; }
 .tour-highlight { outline: 3px solid var(--green); outline-offset: 4px; border-radius: 12px; position: relative; z-index: 101; }
 @media (min-width: 720px) { #tour-overlay { justify-content: flex-end; } }
-.info-btn:hover .info-tip, .info-btn:focus-visible .info-tip { display: block; }
-.info-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
-.info-modal[hidden] { display: none; }
-.info-modal-card { background: var(--card); border-radius: 12px; padding: 20px; max-width: 420px; width: 100%; box-shadow: 0 8px 32px rgba(0,0,0,.25); }
-.info-modal-card p { margin: 0 0 16px; line-height: 1.5; }
+/* Information hints share one controller: hover on desktop, one dialog on tap. */
+.info-btn .info-tip { display: none !important; }
+.finance-info-tooltip {
+  position: fixed; z-index: 200; pointer-events: none;
+  width: max-content; max-width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px); overflow: hidden;
+  box-sizing: border-box; padding: 10px 12px; border-radius: 10px;
+  background: var(--ink); color: #fff; font-size: .875rem; font-weight: 400;
+  font-style: normal; line-height: 1.5; text-align: left;
+  white-space: normal; overflow-wrap: anywhere;
+  box-shadow: 0 4px 16px rgba(0,0,0,.25);
+}
+.finance-info-open { overflow: hidden; }
+.finance-info-open .finance-info-tooltip { display: none !important; }
+dialog.info-modal {
+  position: fixed; inset: 0; margin: auto; padding: 0; border: 0;
+  width: min(480px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
+  overflow: hidden; box-sizing: border-box; border-radius: 16px;
+  background: var(--card); color: var(--ink);
+  box-shadow: 0 8px 32px rgba(0,0,0,.3);
+}
+dialog.info-modal:not([open]) { display: none; }
+dialog.info-modal[open] { display: flex; }
+dialog.info-modal::backdrop { background: rgba(0,0,0,.45); }
+dialog.info-modal .info-modal-card {
+  display: flex; flex-direction: column; gap: 16px; min-height: 0;
+  width: 100%; max-height: inherit; padding: 20px; box-sizing: border-box;
+  overflow: hidden; text-align: left;
+}
+dialog.info-modal .info-modal-card h2 {
+  flex: 0 0 auto; margin: 0; padding: 0; border: 0; background: none;
+  font-size: 1.1rem; line-height: 1.4; overflow-wrap: anywhere;
+}
+.info-modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.info-modal-content p { margin: 0; font-size: 1rem; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.info-modal-actions { flex: 0 0 auto; }
+.info-modal-actions .btn { min-height: 44px; max-width: 100%; white-space: normal; }
+@media (hover: none), (pointer: coarse) {
+  .finance-info-tooltip { display: none !important; }
+  .info-btn { min-width: 32px; min-height: 32px; }
+}
 .periodo-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .periodo-btns button { padding: 10px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; min-height: 44px; }
 .periodo-btns button.active { background: var(--green); color: #fff; border-color: var(--green); }
