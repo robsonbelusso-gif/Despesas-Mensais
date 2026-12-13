@@ -1,4 +1,4 @@
-// Sodotarp Finance — Bot do Telegram (v70)
+// Sodotarp Finance — Bot do Telegram (v71)
 // Recebe a foto da notinha, lê com OCR, pede a categoria, o pagamento
 // (só se a nota não disser) e o cartão/conta (se foi no cartão), pergunta
 // o espaço (Pessoal ou Casal) e lança no app. Depois de lançar, pergunta
@@ -46,13 +46,13 @@ async function sb(path: string, method = "GET", body?: unknown) {
 }
 
 function brToNum(s: string): number {
-  const t = s.trim();
-  // "1.300,00" ou "45,90" → vírgula decimal, ponto de milhar.
-  if (/,\d{1,2}$/.test(t)) return parseFloat(t.replace(/\./g, "").replace(",", "."));
-  // "1.300" → 1300 (só ponto de milhar, sem centavos).
-  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return parseFloat(t.replace(/\./g, ""));
-  // "45.90" → 45.90 (ponto decimal); "1300" → 1300.
-  return parseFloat(t);
+  const t=s.trim().replace(/^R\$\s*/i,"").replace(/\s/g,"");
+  let normalized: string;
+  if(/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(t))normalized=t.replace(/\./g,"").replace(",",".");
+  else if(/^-?\d+\.\d{1,2}$/.test(t))normalized=t;
+  else return NaN;
+  const value=Number(normalized);
+  return Number.isFinite(value)&&Math.abs(value)*100<=Number.MAX_SAFE_INTEGER?value:NaN;
 }
 function escHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -100,7 +100,7 @@ function extrair(texto: string) {
     const agora = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Sao_Paulo", hour12: false }).slice(0, 5);
     if (hora > agora) hora = "";
   }
-  const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2})/g;
+  const numRe = /(\d+(?:\.\d{3})*,\d{2})/g;
   // Valor: prefere o VALOR A PAGAR (o que saiu do bolso, já com descontos);
   // senão TOTAL menos DESCONTOS; senão o VALOR TOTAL; nunca o VALOR PAGO
   // (dinheiro entregue) nem o TROCO.
@@ -119,7 +119,7 @@ function extrair(texto: string) {
     else if (total) valor = total;
   }
   if (!valor) {
-    const totalM2 = texto.match(/TOTAL\s*(?:A\s*PAGAR|R\$)?[^0-9]{0,25}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+    const totalM2 = texto.match(/TOTAL\s*(?:A\s*PAGAR|R\$)?[^0-9]{0,25}(\d+(?:\.\d{3})*,\d{2})/i);
     if (totalM2) valor = brToNum(totalM2[1]);
   }
   if (!valor) {
@@ -237,9 +237,10 @@ const SINONIMOS: Record<string, string[]> = {
 
 function parseTexto(texto: string) {
   // "1.300" é milhar (1300); "1.300,00" também. "45.90" é decimal (45,90).
-  const m = texto.match(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,3}(?:\.\d{3})+|\d+,\d{2}|\d+\.\d{2}|\d+)/);
+  const m = texto.match(/(?:R\$\s*)?(-?\d[\d.,]*)/i);
   if (!m) return null;
   const valor = brToNum(m[1]);
+  if(!Number.isFinite(valor)||valor<=0)return null;
   const index=m.index||0;
   const before=texto.slice(0,index),after=texto.slice(index+m[0].length).replace(/^\s*(?:reais?|r\$)(?![\p{L}\p{N}_])\s*/iu," ");
   let resto=(before+" "+after).normalize("NFC").replace(/r\$/gi," ").replace(/\s+/g," ").trim();
@@ -463,15 +464,18 @@ const CARTOES_BOT = ["Sicoob", "C6 Bank", "Nubank", "Mercado Pago", "Sicredi"];
 async function carregarCartoes(userId: string): Promise<string[]> {
   try {
     const casal = await casalWorkspaceId(userId);
-    const consultas = [`cartoes?workspace_id=eq.${userId}&select=nome`];
-    if (casal && casal !== userId) consultas.push(`cartoes?workspace_id=eq.${casal}&select=nome`);
+    const spaces=[userId,...(casal&&casal!==userId?[casal]:[])];
+    const consultas=spaces.flatMap(id=>[
+      `cartoes?workspace_id=eq.${id}&select=nome`,
+      `contas?workspace_id=eq.${id}&select=conta_pagamento`
+    ]);
     const nomes: string[] = [];
     for (const q of consultas) {
       const r = await sb(q);
       if (!r.ok) continue;
       for (const row of ((r.data || []) as { nome: string }[])) {
-        const n = String(row.nome || "").trim();
-        if (n && !nomes.includes(n)) nomes.push(n);
+        const n = String((row as any).nome || (row as any).conta_pagamento || "").trim();
+        if (n && !/^(outro|pix|dinheiro|boleto|débito automático)$/i.test(n) && !nomes.includes(n)) nomes.push(n);
       }
     }
     if (nomes.length) return nomes.sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -596,10 +600,10 @@ async function fixedWizard(chatId: number, userId: string, text: string): Promis
  const invalid=async(msg:string)=>{await send(chatId,msg+"\nOu envie /cancelar.");return true;};
  if(d.step==="descricao"){
   if(!text.trim()||text.length>200)return invalid("Informe uma descrição de até 200 caracteres.");
-  d.descricao=text.trim();await set("valor",d.parcelada?"Qual o valor TOTAL da compra, somando todas as parcelas? Ex.: 1200,00.":"Qual o valor mensal? Ex.: 150,00.");return true;
+  d.descricao=text.trim();await set("valor",d.parcelada?"Qual o valor TOTAL da compra, somando todas as parcelas? Ex.: 1.200,00.":"Qual o valor mensal? Ex.: 150,00.");return true;
  }
  if(d.step==="valor"){
-  const v=numeroSolto(text);if(v===null||v>999999999)return invalid("Informe um valor positivo, como 1200,00.");
+  const v=numeroSolto(text);if(v===null||v>999999999)return invalid("Informe um valor positivo, como 1.200,00.");
   d.total=Math.round(v*100)/100;
   if(d.parcelada)await set("parcelas","Em quantas parcelas o valor TOTAL será dividido? Informe de 1 a 600.");
   else if(d.modalidadeDefinida)await set("dia","Qual o dia do vencimento? Informe de 1 a 31.");
@@ -743,13 +747,14 @@ serve(async (req) => {
     const textoMsg = (msg?.text || "").trim();
     const fixedPending = /^\d{6}$/.test(textoMsg) ? await sb(`telegram_pendentes?chat_id=eq.${msg.chat.id}&order=created_at.desc&limit=1&select=dados,expira`) : null;
     const fixedActive = fixedPending?.data?.[0]?.dados?.fixedWizard && new Date(fixedPending.data[0].expira)>new Date();
-    const soCodigo = /^\d{6}$/.test(textoMsg) && !fixedActive ? textoMsg : null;
+    const numericSender=/^\d{6}$/.test(textoMsg)?await sb(`telegram_links?chat_id=eq.${msg.chat.id}&select=user_id`):null;
+    const soCodigo = /^\d{6}$/.test(textoMsg) && !fixedActive && !numericSender?.data?.[0]?.user_id ? textoMsg : null;
     if (msg?.text?.startsWith("/start") || soCodigo) {
       const codigo = soCodigo || (msg.text.split(" ")[1] || "").trim();
       const chatId = msg.chat.id;
       console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
-        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto tiver o mesmo nome e valor de uma conta cadastrada no mês, eu pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).");
+        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Valores em reais: <code>2500</code>, <code>2500,00</code>, <code>2.500</code> ou <code>2.500,00</code>.\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Se enviar só o número, eu peço a descrição antes de salvar</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto tiver o mesmo nome e valor de uma conta cadastrada no mês, eu pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
         console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
@@ -758,7 +763,7 @@ serve(async (req) => {
           await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
         } else {
           await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
-          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b> sempre <b>valor + o que foi</b> — <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>. <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço.");
+          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b> sempre <b>valor + o que foi</b> — <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>. <b>Se enviar só o número, eu peço a descrição antes de salvar</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço.");
         }
       }
       return new Response("ok");
@@ -766,7 +771,7 @@ serve(async (req) => {
 
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
       await send(msg.chat.id,"Para cadastrar despesas fixas, use /fixa. Para informar total, parcelas e primeiro mês, use /parcelada. O cadastro vai para Despesas mensais do app, com revisão antes de salvar. Use /cancelar para sair.");
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe houver uma conta com mesmo nome, valor e mês, pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria. Antes de salvar, mostro o nome entendido com Nome correto e Editar nome. Para corrigir depois, abra o menu do Telegram → Corrigir nome do último gasto e digite apenas o nome. Mostro o registro e peço confirmação antes de alterar.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Valores em reais: <code>2500</code>, <code>2500,00</code>, <code>2.500</code> ou <code>2.500,00</code>.\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Se enviar só o número, eu peço a descrição antes de salvar</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe houver uma conta com mesmo nome, valor e mês, pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria. Antes de salvar, mostro o nome entendido com Nome correto e Editar nome. Para corrigir depois, abra o menu do Telegram → Corrigir nome do último gasto e digite apenas o nome. Mostro o registro e peço confirmação antes de alterar.");
       return new Response("ok");
     }
     // O bot usa credenciais de serviço: aplica a assinatura antes de qualquer fluxo financeiro.
@@ -874,12 +879,12 @@ serve(async (req) => {
 
       // Correção de valor de uma leitura pendente: só o número, ex.: "85,41".
       // "1.300" (milhar) também vale aqui.
-      const mNum = msg.text.trim().match(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,3}(?:\.\d{3})+|\d+,\d{2}|\d+\.\d{2})$/);
-      if (mNum) {
+      const correctedValue = numeroSolto(msg.text);
+      if (correctedValue !== null) {
         const pend = await sb(`telegram_pendentes?chat_id=eq.${chatId}&order=created_at.desc&limit=1&select=*`);
         const prow = pend.data?.[0];
         if (prow && new Date(prow.expira) > new Date()) {
-          const d = { ...prow.dados, valor: brToNum(mNum[1]) };
+          const d = { ...prow.dados, valor: correctedValue };
           await sb(`telegram_pendentes?id=eq.${prow.id}`, "PATCH", { dados: d });
           await responderCategoria(chatId, d, prow.id);
           return new Response("ok");
@@ -1057,7 +1062,7 @@ serve(async (req) => {
           const d={fixedWizard:true,step:"valor",parcelada:terceiro==="parcelada",modalidadeDefinida:true,descricao:row.dados.loja,categoria:row.dados.categoria};
           const saved=await sb(`telegram_pendentes?id=eq.${pendId}`,"PATCH",{dados:d});
           await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:saved.ok?
-            "Vamos cadastrar <b>"+escHtml(d.descricao)+"</b>.\n"+(d.parcelada?"Qual o valor TOTAL, somando todas as parcelas?":"Qual o valor mensal?")+" Ex.: 1200,00.\nNenhum gasto será lançado agora. Envie /cancelar para desistir.":"Não consegui iniciar o cadastro. Tente novamente.",parse_mode:"HTML"});
+            "Vamos cadastrar <b>"+escHtml(d.descricao)+"</b>.\n"+(d.parcelada?"Qual o valor TOTAL, somando todas as parcelas?":"Qual o valor mensal?")+" Ex.: 1.200,00.\nNenhum gasto será lançado agora. Envie /cancelar para desistir.":"Não consegui iniciar o cadastro. Tente novamente.",parse_mode:"HTML"});
         }
         return new Response("ok");
       }

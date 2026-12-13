@@ -164,6 +164,7 @@ function arredondar(v) {
 }
 const brNum = (v) => v.toFixed(2).replace(".", ",");
 function parseValor(str) {
+  if(typeof FinanceMoney!=="undefined")return FinanceMoney.parse(str);
   if (typeof str !== "string") return NaN;
   const s = str.trim().replace(/\s/g, "").replace("R$", "");
   if (!s) return NaN;
@@ -172,6 +173,8 @@ function parseValor(str) {
   const v = Number(clean);
   return Number.isFinite(v) ? v : NaN;
 }
+
+function formatMoneyValue(value){return Number(value).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});}
 
 /* ---------- Estado de filtros ---------- */
 const state = { mes: "todos", pessoa: "todos", categoria: "todos", pagamento: "todos", cartao: "todos", busca: "" };
@@ -379,7 +382,7 @@ function cartoesDoEspaco() {
 // Sem cartão cadastrado, só as opções genéricas — nunca os cartões de
 // outro usuário (a lista fixa antiga com os cartões do casal foi removida).
 function cartoesAtivos() {
-  const nomes = cartoesDoEspaco();
+  const nomes = [...new Set([...cartoesDoEspaco(),...paymentSuggestionCards.map(c=>c.nome),...paymentSuggestionAccounts.map(c=>c.conta_pagamento)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
   return [...nomes, "Pix/Dinheiro", "Não identificado", "Não se aplica"];
 }
 async function persistCartaoAdd(cartao) {
@@ -506,11 +509,7 @@ async function atualizarNomesDoEspaco() {
   fillPessoaOptions();
   fillCartaoPessoaOptions();
   fillEntradaPessoaOptions();
-  const sugestoes = el("conta-pagamento-list");
-  if (sugestoes) {
-    const valores = [...CONTAS_PAGAMENTO_OPCOES, ...nomesDoEspaco.flatMap((nome) => ["Cartão " + nome, "Pix " + nome])];
-    sugestoes.replaceChildren(...valores.map((valor) => new Option(valor, valor)));
-  }
+  await refreshPaymentSuggestions();
 }
 
 function nomeExibido(nome) {
@@ -1025,7 +1024,7 @@ function renderMetas() {
       <span class="meta-cat">${fixaEscape(cat)}</span>
       <span class="meta-vals">${brl(gasto)}${temMeta ? ` de ${brl(teto)} · ${status}` : ` · ${status}`}</span>
       <div class="meta-track"><div class="meta-fill ${cls}" style="width:${temMeta ? Math.min(100, pct) : 0}%"></div></div>
-      <label class="meta-edit">Teto R$ <input type="number" min="0" step="0.01" inputmode="decimal" class="meta-input" data-cat="${fixaEscape(cat)}" value="${temMeta ? teto : ""}" placeholder="ex.: 1500"></label>
+      <label class="meta-edit">Teto R$ <input type="text" inputmode="decimal" class="meta-input" data-cat="${fixaEscape(cat)}" value="${temMeta ? formatMoneyValue(teto) : ""}" placeholder="1.500,00"></label>
       ${temMeta ? `<button class="btn-link" data-del-meta="${fixaEscape(cat)}" type="button">excluir</button>` : ""}
     </div>`;
   }).join("");
@@ -1046,7 +1045,9 @@ function initMetas() {
     const inputs = document.querySelectorAll(".meta-input");
     for (const input of inputs) {
       const cat = input.dataset.cat;
-      const v = parseValor(input.value.replace(".", ","));
+      if(!input.value.trim()){if(metas[cat]!=null)await persistMeta(cat,null);continue;}
+      const v = parseValor(input.value);
+      if(!Number.isFinite(v)||v<0){setText("metas-msg","Informe um valor válido em reais para a meta.");return;}
       await persistMeta(cat, v);
     }
     setText("metas-msg", "Metas salvas.");
@@ -1167,7 +1168,7 @@ function renderFixas() {
    if(!appPronto)return;
    const f=fixas.find(f=>f.id===btn.dataset.editFixa);if(!f)return;
    form.dataset.editId=f.id;form.dataset.workspace=Store.space.workspaceId;
-   el("f-fixa-desc").value=f.descricao;el("f-fixa-valor").value=String(f.parcelas?f.valor_total:f.valor).replace(".",",");
+   el("f-fixa-desc").value=f.descricao;el("f-fixa-valor").value=formatMoneyValue(f.parcelas?f.valor_total:f.valor);
    el("f-fixa-categoria").value=f.categoria;el("f-fixa-dia").value=f.dia;el("f-fixa-tipo").value=fixaTipo(f);
    el("f-fixa-parcelada").checked=!!f.parcelas;el("f-fixa-parcelas").value=f.parcelas||"";
    el("f-fixa-inicio").value=f.inicio_mes||currentMonth();
@@ -1297,8 +1298,50 @@ function initCartoes() {
 const LS_CONTAS_FALLBACK = "seiva-casal-contas-v1";
 const LS_CONTAS_PAG_FALLBACK = "seiva-casal-contas-pag-v1";
 const LS_ENTRADAS_FALLBACK = "seiva-casal-entradas-v1";
-const CONTAS_PAGAMENTO_OPCOES = ["Conta Conjunta", "Pix Conjunto", "Débito Automático", "Outro"];
-const CONTAS_BANCO_OPCOES = ["Sicoob", "C6 Bank", "Sicredi", "Nubank", "Mercado Pago", "ML", "Amazon", "Pix", "Outro"];
+const CONTAS_PAGAMENTO_OPCOES = ["Conta Conjunta", "Pix Conjunto", "Boleto", "Crédito", "Débito", "Débito automático", "Dinheiro", "Pix", "Outro"];
+const CONTAS_BANCO_OPCOES = ["Banco do Brasil", "Bradesco", "C6 Bank", "Caixa", "Cresol", "Inter", "Itaú", "Mercado Pago", "Nubank", "Santander", "Sicoob", "Sicredi", "Boleto", "Débito automático", "Dinheiro", "Pix", "Outro"];
+let paymentSuggestionAccounts=[],paymentSuggestionCards=[];
+function buildPaymentSuggestions(accounts,cards,names=[]){
+ const unique=values=>{
+  const map=new Map();
+  for(const raw of values){const value=String(raw||"").trim();if(value&&!map.has(value.toLocaleLowerCase("pt-BR")))map.set(value.toLocaleLowerCase("pt-BR"),value);}
+  return [...map.values()].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+ };
+ return {
+  banks:unique([...CONTAS_BANCO_OPCOES,...accounts.map(c=>c.banco),...cards.map(c=>c.banco)]),
+  payments:unique([...CONTAS_PAGAMENTO_OPCOES,...CONTAS_BANCO_OPCOES,...accounts.map(c=>c.conta_pagamento),...cards.map(c=>c.nome),...names.flatMap(n=>["Cartão "+n,"Pix "+n])])
+ };
+}
+function renderPaymentSuggestions(){
+ if(!document.querySelector("#conta-pagamento-list,#conta-banco-list,#bancos-list,#f-cartao,#f-cartao-f"))return;
+ const values=buildPaymentSuggestions([...paymentSuggestionAccounts,...contas],[...paymentSuggestionCards,...cartoes],nomesDoEspaco);
+ for(const [id,list] of [["conta-pagamento-list",values.payments],["conta-banco-list",values.banks],["bancos-list",values.banks]]){
+  const host=el(id);if(host)host.replaceChildren(...list.map(value=>new Option(value,value)));
+ }
+ atualizarSelectsCartao();
+}
+async function refreshPaymentSuggestions(){
+ if(!document.querySelector("#conta-pagamento-list,#conta-banco-list,#bancos-list,#f-cartao,#f-cartao-f"))return;
+ paymentSuggestionAccounts=[];paymentSuggestionCards=[];renderPaymentSuggestions();
+ if(!HAS_STORE||!Store._isRemote())return;
+ const uid=Store.uid,spaces=[...(Store.spaces||[])],key=spaces.map(s=>s.workspaceId).sort().join(":");
+ try{
+  const client=await Store._ensureClient();
+  // Only own/member spaces supplied by Auth; never the other member's Pessoal.
+  const ids=[...new Set(spaces.map(s=>s.workspaceId).filter(Boolean))];
+  const results=await Promise.allSettled(ids.map(async id=>{
+   const [accounts,cards]=await Promise.all([
+    client.from("contas").select("banco,conta_pagamento").eq("workspace_id",id),
+    client.from("cartoes").select("nome,banco").eq("workspace_id",id)
+   ]);
+   return {accounts:accounts.error?[]:accounts.data||[],cards:cards.error?[]:cards.data||[]};
+  }));
+  if(Store.uid!==uid||(Store.spaces||[]).map(s=>s.workspaceId).sort().join(":")!==key)return;
+  paymentSuggestionAccounts=results.flatMap(r=>r.status==="fulfilled"?r.value.accounts:[]);
+  paymentSuggestionCards=results.flatMap(r=>r.status==="fulfilled"?r.value.cards:[]);
+  renderPaymentSuggestions();
+ }catch{ /* Generic choices and current-space records remain available. */ }
+}
 function monthDiff(a, b) { // meses de a até b ("2026-12" -> "2027-01" = 1)
   const [y1, m1] = a.split("-").map(Number);
   const [y2, m2] = b.split("-").map(Number);
@@ -1644,7 +1687,7 @@ function preencherFormConta(id) {
   el("f-conta-pagamento").value = c.conta_pagamento;
   el("f-conta-banco").value = c.banco || "";
   el("f-conta-dia").value = String(c.dia);
-  el("f-conta-total").value = String(c.valor_total).replace(".", ",");
+  el("f-conta-total").value = formatMoneyValue(c.valor_total);
   el("f-conta-parcelas").value = String(totalParcelasConta(c));
   el("f-conta-inicio").value = c.inicio_mes || contasMes;
   if(el("f-conta-registrar-gasto")){
@@ -1775,7 +1818,7 @@ function preencherFormEntrada(id) {
   if (!e) return;
   el("f-entrada-edit-id").value = e.id;
   el("f-entrada-desc").value = e.descricao;
-  el("f-entrada-valor").value = String(e.valor).replace(".", ",");
+  el("f-entrada-valor").value = formatMoneyValue(e.valor);
   el("f-entrada-dia").value = e.dia ? String(e.dia) : "";
   const sel = el("f-entrada-pessoa");
   if (sel && e.pessoa && [...sel.options].some((o) => o.value === e.pessoa)) sel.value = e.pessoa;
@@ -3064,6 +3107,8 @@ function render() {
   safe(renderLocalRecovery);
   safe(renderCasalSetup);
   safe(renderSyncBadge);
+  if(typeof FinanceMoney!=="undefined")FinanceMoney.refresh();
+  safe(renderPaymentSuggestions);
 }
 
 /* ---------- Formulário rápido ---------- */
@@ -3108,7 +3153,7 @@ function initForm() {
   const editId = new URLSearchParams(location.search).get("edit") || "";
   const editTx = editId ? novos.find((t) => t.id === editId && !t.historico) : null;
   if (editTx) {
-    el("f-valor").value = String(editTx.valor).replace(".", ",");
+    el("f-valor").value = formatMoneyValue(editTx.valor);
     el("f-local").value = editTx.local;
     el("f-data").value = editTx.data;
     if ([...el("f-pessoa").options].some((o) => o.value === editTx.pessoa)) el("f-pessoa").value = editTx.pessoa;

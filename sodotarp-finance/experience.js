@@ -79,7 +79,7 @@ function renderFavorites() {
     const use = textElement('button', item.local + ' · ' + brl(item.valor), 'btn-ghost'); use.type = 'button';
     use.addEventListener('click', () => {
       document.getElementById('f-local').value = item.local;
-      document.getElementById('f-valor').value = String(item.valor).replace('.', ',');
+      document.getElementById('f-valor').value = formatMoneyValue(item.valor);
       document.getElementById('f-data').value = todayISO();
       for (const [id, value] of [['f-pagamento', item.pagamento], ['f-cartao', item.cartao], ['f-categoria', item.categoria]]) {
         const field = document.getElementById(id);
