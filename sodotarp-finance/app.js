@@ -3446,14 +3446,14 @@ function initMobileMoreNav() {
   const old=nav.querySelector('[data-nav="relatorio"]');
   if(!old)return;
   const more=document.createElement("button");
-  more.type="button";more.className="mobile-more-button";more.textContent="Mais";
+  more.type="button";more.className="mobile-more-button";more.textContent="Menu";
   more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-controls","mobile-more-dialog");
   old.replaceWith(more);
   const dialog=document.createElement("dialog");
   dialog.id="mobile-more-dialog";dialog.className="mobile-more-dialog";
   dialog.setAttribute("aria-labelledby","mobile-more-title");
   const heading=document.createElement("div");heading.className="mobile-more-heading";
-  const title=document.createElement("h2");title.id="mobile-more-title";title.textContent="Mais opções";
+  const title=document.createElement("h2");title.id="mobile-more-title";title.textContent="Menu";
   const close=document.createElement("button");close.type="button";close.className="btn-ghost";close.textContent="Fechar";
   heading.append(title,close);dialog.append(heading);
   const content=document.createElement("div");content.className="mobile-more-content";dialog.append(content);

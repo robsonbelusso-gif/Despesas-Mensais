@@ -1,0 +1,12 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
+const src=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
+let accepted=false,calls=0;
+const c=vm.createContext({brl:v=>'R$ '+v,confirm:message=>{calls++;assert(message.includes('mesmo assim'));return accepted;}});
+vm.runInContext(src.slice(src.indexOf('function monthlyDuplicateCandidates('),src.indexOf('function initContas(')),c);
+const candidate={descricao:'Compra exemplo',valor_total:180,valor_parcela:60,dia:10,classe:'Extra',categoria:'Parcelado',parcelas:3,inicio_mes:'2027-01'};
+const records=[{...candidate,id:'original',dia_vencimento:10}];
+assert.equal(c.confirmMonthlyDuplicates(candidate,records),false);
+accepted=true;assert.equal(c.confirmMonthlyDuplicates(candidate,records),true);
+assert.equal(calls,2);
+assert.equal(c.confirmMonthlyDuplicates(candidate,records,'original'),true);assert.equal(calls,2);
+console.log('PASS: cancelar interrompe, OK prossegue, edição do próprio cadastro não acusa duplicação.');
