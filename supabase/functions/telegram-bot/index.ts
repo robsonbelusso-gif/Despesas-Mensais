@@ -201,13 +201,13 @@ function parseTexto(texto: string) {
   const m = texto.match(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,3}(?:\.\d{3})+|\d+,\d{2}|\d+\.\d{2}|\d+)/);
   if (!m) return null;
   const valor = brToNum(m[1]);
-  let resto = texto.replace(m[0], " ").toLowerCase().replace(/r\$/g, " ");
-  // "é" não casa com \b (não-ASCII) — tira à parte, antes da lista.
-  resto = resto.replace(/\s+é\s+/g, " ").replace(/^é\s+|\s+é$/g, " ");
-  // tira palavras de preenchimento ("gastei 30 reais no futebol" → "futebol")
-  // e frases de correção ("o valor correto é 1300 aluguel" → "aluguel",
-  // "pago 1300 aluguel" → "aluguel").
-  resto = resto.replace(/\b(gastei|gastou|gastos|paguei|pagou|comprei|comprou|custou|foi|reais|real|no|na|nos|nas|em|de|do|da|dos|das|com|por|o|a|os|as|um|uma|e|pra|para|valor|correto|correta|certo|certa|pago|paga)\b/g, " ").replace(/\s+/g, " ").trim();
+  const index=m.index||0;
+  const before=texto.slice(0,index),after=texto.slice(index+m[0].length).replace(/^\s*(?:reais?|r\$)(?![\p{L}\p{N}_])\s*/iu," ");
+  let resto=(before+" "+after).normalize("NFC").replace(/r\$/gi," ").replace(/\s+/g," ").trim();
+  // Remove only conversational prefixes, never letters or words inside a shop name.
+  resto=resto.replace(/^(?:o\s+)?valor\s+(?:correto|certo)\s+(?:é|e)\s+/iu,"");
+  const prefix=/^(?:gastei|gastou|gastos|paguei|pagou|comprei|comprou|custou|foi|reais|real|no|na|nos|nas|em|com|por|pra|para|pago|paga)(?![\p{L}\p{N}_])\s*/iu;
+  while(prefix.test(resto))resto=resto.replace(prefix,"").trim();
   // categoria por nome exato ou sinônimo ("futebol" → Lazer)
   let categoria: string | null = null;
   let palavraCat = "";
@@ -217,7 +217,7 @@ function parseTexto(texto: string) {
     if (new RegExp(`\\b${cat.replace("/", "\\/")}\\b`, "i").test(resto)) { categoria = cat; palavraCat = cat; break; }
   }
   let loja = resto;
-  if (categoria && palavraCat) loja = resto.replace(new RegExp(`\\b${palavraCat.replace("/", "\\/")}\\b`, "i"), "").replace(/\s+/g, " ").trim();
+
   if (!loja) loja = palavraCat ? palavraCat.charAt(0).toUpperCase() + palavraCat.slice(1) : "Gasto manual";
   // semDescricao: sobrou só o número (ex.: "1.300" sozinho) — o bot não
   // sabe o que foi e precisa perguntar a descrição, nunca salvar lixo.
@@ -627,6 +627,46 @@ async function fixedWizard(chatId: number, userId: string, text: string): Promis
  return true;
 }
 
+
+function descriptionCorrection(text:string):string|null{
+ const m=text.trim().match(/^(?:\/corrigir(?:@\w+)?|corrigir\s+(?:a\s+)?(?:descri[cç][aã]o|nome)|(?:alterar|trocar)\s+(?:a\s+)?(?:descri[cç][aã]o|nome))(?:\s+(?:para|por))?\s*[:\-]?\s*(.*)$/iu);
+ return m?m[1].trim().normalize("NFC").replace(/\s+/g," "):null;
+}
+async function canEditExpenseWorkspace(userId:string,workspaceId:string){
+ if(workspaceId===userId)return true;
+ const m=await sb("workspace_members?user_id=eq."+userId+"&workspace_id=eq."+workspaceId+"&select=user_id&limit=1");
+ return m.ok&&Array.isArray(m.data)&&m.data.length>0;
+}
+async function requestDescriptionCorrection(chatId:number,userId:string,text:string):Promise<boolean>{
+ const description=descriptionCorrection(text);if(description===null)return false;
+ if(!description||Array.from(description).length>60){await send(chatId,"Para corrigir o último gasto enviado pelo Bot, escreva:\n<code>/corrigir Dom Cléo</code>\nou <code>corrigir descrição para Dom Cléo</code>.\nUse até 60 caracteres. Vou mostrar o gasto antes de alterar.");return true;}
+ const p=await sb("telegram_pendentes?chat_id=eq."+chatId+"&user_id=eq."+userId+"&order=created_at.desc&limit=1&select=*");
+ if(!p.ok){await send(chatId,"Não consegui consultar a conversa. Tente novamente.");return true;}
+ const pending=p.data?.[0],d=pending?.dados;
+ if(pending&&new Date(pending.expira)>new Date()&&d?.fixedWizard){await send(chatId,"Há um cadastro de despesa mensal em andamento. Conclua ou use /cancelar antes de corrigir um gasto já salvo.");return true;}
+ if(pending&&new Date(pending.expira)>new Date()&&d?.loja&&d?.valor&&!d.fixedWizard&&!d.levarContas&&!d.lancadoEm&&!d.vinculoConta&&!d.editDescription){
+  const saved=await sb("lancamentos?id=eq."+pending.id+"&user_id=eq."+userId+"&select=id");
+  if(!saved.ok){await send(chatId,"Não consegui conferir se o gasto já foi salvo. Tente novamente.");return true;}
+  if(!saved.data?.length){
+   const next={...d,loja:description};
+   const update=await sb("telegram_pendentes?id=eq."+pending.id+"&user_id=eq."+userId,"PATCH",{dados:next});
+   if(!update.ok){await send(chatId,"Não consegui corrigir a descrição pendente. Tente novamente.");return true;}
+   await send(chatId,"Descrição corrigida para <b>"+escHtml(description)+"</b>. O gasto ainda não foi salvo; continue pela categoria abaixo.");
+   await responderCategoria(chatId,next,pending.id);return true;
+  }
+ }
+ const latest=await sb("lancamentos?user_id=eq."+userId+"&origem=eq.Telegram&historico=eq.false&kind=eq.expense&order=created_at.desc,id.desc&limit=1&select=id,user_id,workspace_id,local,valor,data,origem,historico");
+ if(!latest.ok){await send(chatId,"Não consegui consultar seus gastos. Tente novamente.");return true;}
+ const tx=latest.data?.[0];
+ if(!tx){await send(chatId,"Não encontrei um gasto seu enviado pelo Bot para corrigir. Você também pode editar pela aba Despesas do app.");return true;}
+ if(!await canEditExpenseWorkspace(userId,tx.workspace_id)){await send(chatId,"O último gasto pertence a um espaço ao qual você não tem mais acesso. Confira seus espaços no app.");return true;}
+ const created=await sb("telegram_pendentes","POST",[{chat_id:chatId,user_id:userId,dados:{editDescription:true,expenseId:tx.id,workspaceId:tx.workspace_id,oldDescription:tx.local,newDescription:description,amount:tx.valor,date:tx.data}}]);
+ const id=created.data?.[0]?.id;
+ if(!created.ok||!id){await send(chatId,"Não consegui preparar a correção. Nada foi alterado.");return true;}
+ await send(chatId,"Corrigir a descrição deste gasto?\nEspaço: "+(tx.workspace_id===userId?"Pessoal":"Casal")+"\nData: "+String(tx.data).split("-").reverse().join("/")+"\nValor: "+Number(tx.valor).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})+"\nDe: <b>"+escHtml(tx.local)+"</b>\nPara: <b>"+escHtml(description)+"</b>\n\nSó o nome será alterado. Valor, data e pagamento permanecem iguais.",{inline_keyboard:[[{text:"Confirmar correção",callback_data:"rename:"+id+":sim"}],[{text:"Cancelar correção",callback_data:"rename:"+id+":nao"}]]});
+ return true;
+}
+
 serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
   const body = await req.json().catch(() => ({}));
@@ -665,7 +705,7 @@ serve(async (req) => {
 
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
       await send(msg.chat.id,"Para cadastrar despesas fixas, use /fixa. Para informar total, parcelas e primeiro mês, use /parcelada. O cadastro vai para Despesas mensais do app, com revisão antes de salvar. Use /cancelar para sair.");
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe houver uma conta com mesmo nome, valor e mês, pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria. Para corrigir a descrição, envie /corrigir seguido do nome correto, por exemplo /corrigir Dom Cléo. Se o gasto já foi salvo, vou mostrar o último gasto que você lançou pelo Bot e pedir confirmação antes de alterar.");
       return new Response("ok");
     }
     // O bot usa credenciais de serviço: aplica a assinatura antes de qualquer fluxo financeiro.
@@ -685,6 +725,8 @@ serve(async (req) => {
     if(msg?.text){
       const link=await sb(`telegram_links?chat_id=eq.${msg.chat.id}&select=user_id`);
       const uid=link.data?.[0]?.user_id;
+      if(uid && await requestDescriptionCorrection(msg.chat.id,uid,msg.text))return new Response("ok");
+      if(!uid && descriptionCorrection(msg.text)!==null){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
       if(uid && await fixedWizard(msg.chat.id,uid,msg.text.trim()))return new Response("ok");
       if(!uid && /^\\/(fixa|parcelada)/i.test(msg.text)){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
     }
@@ -864,6 +906,26 @@ serve(async (req) => {
       const access = await sb("rpc/finance_service_access", "POST", { p_user: row.user_id });
       if (access.data !== true) {
         await send(cb.message.chat.id, "Confira sua assinatura em https://finance.sodotarp.com.br/ para continuar.");
+        return new Response("ok");
+      }
+      if(acao==="rename"){
+        const d=row.dados;
+        if(!d?.editDescription||new Date(row.expira)<=new Date()){await send(cb.message.chat.id,"Esta correção expirou. Envie /corrigir e o nome novamente.");return new Response("ok");}
+        const linked=await sb("telegram_links?chat_id=eq."+cb.message.chat.id+"&select=user_id");
+        if(linked.data?.[0]?.user_id!==row.user_id)return new Response("ok");
+        if(terceiro==="nao"){
+          await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id,"DELETE");
+          await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:"Correção cancelada. O gasto permanece como estava."});return new Response("ok");
+        }
+        if(terceiro!=="sim"||!await canEditExpenseWorkspace(row.user_id,d.workspaceId))return new Response("ok");
+        const query="lancamentos?id=eq."+d.expenseId+"&user_id=eq."+row.user_id+"&workspace_id=eq."+d.workspaceId+"&origem=eq.Telegram&historico=eq.false&kind=eq.expense&local=eq."+encodeURIComponent(d.oldDescription)+"&valor=eq."+encodeURIComponent(d.amount)+"&data=eq."+encodeURIComponent(d.date);
+        const changed=await sb(query,"PATCH",{local:d.newDescription});
+        if(!changed.ok){await send(cb.message.chat.id,"Não consegui confirmar a correção. O gasto não foi recriado. Tente novamente.");return new Response("ok");}
+        if(!changed.data?.length){await send(cb.message.chat.id,"Esse gasto mudou ou não está mais disponível. Envie /corrigir e o nome novamente para conferir a versão atual.");return new Response("ok");}
+        const conversations=await sb("telegram_pendentes?chat_id=eq."+cb.message.chat.id+"&user_id=eq."+row.user_id+"&select=id,dados&limit=30");
+        if(conversations.ok)for(const prior of conversations.data||[]){if(prior.id!==pendId&&(prior.id===d.expenseId||prior.dados?.lancamentoId===d.expenseId))await sb("telegram_pendentes?id=eq."+prior.id+"&user_id=eq."+row.user_id,"DELETE");}
+        await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id,"DELETE");
+        await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:"Descrição atualizada para <b>"+escHtml(d.newDescription)+"</b>. Valor e demais dados foram preservados; nenhum novo gasto foi criado.",parse_mode:"HTML"});
         return new Response("ok");
       }
       if(acao==="vinc"){
