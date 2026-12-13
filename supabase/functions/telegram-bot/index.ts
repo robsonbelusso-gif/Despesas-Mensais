@@ -259,10 +259,11 @@ async function casalWorkspaceId(userId: string): Promise<string | null> {
   return (m.data?.[0]?.workspace_id as string | undefined) || null;
 }
 
-async function salvarLancamento(userId: string, workspaceId: string, d: { valor: number; data: string; hora?: string; loja: string; pagamento?: string; cartao?: string }, categoria: string) {
+async function salvarLancamento(userId: string, workspaceId: string, d: { valor: number; data: string; hora?: string; loja: string; pagamento?: string; cartao?: string; lancamentoId?: string }, categoria: string) {
   const nome = await nomeUsuario(userId);
+  if(d.lancamentoId){const existing=await sb("lancamentos?id=eq."+d.lancamentoId+"&workspace_id=eq."+workspaceId+"&select=id");if(!existing.ok)return existing;if(existing.data?.length)return existing;}
   return await sb("lancamentos", "POST", [{
-    id: crypto.randomUUID(), workspace_id: workspaceId, user_id: userId,
+    id: d.lancamentoId || crypto.randomUUID(), workspace_id: workspaceId, user_id: userId,
     data: d.data, hora: d.hora || "", pessoa: nome, origem: "Telegram",
     pagamento: d.pagamento || "Cartão", local: d.loja, valor: d.valor,
     cartao: d.cartao || (d.pagamento === "Dinheiro" || d.pagamento === "Pix" ? "Não se aplica" : "Não identificado"), categoria, kind: "expense",
@@ -316,29 +317,23 @@ async function marcarContaPaga(conta, mes: string): Promise<string> {
   return "ok";
 }
 
-async function tentarBaixaAutomatica(userId: string, workspaceId: string, d: { valor: number; data: string; loja: string }) {
-  try {
-    const mes = d.data.slice(0, 7);
-    const q = await sb(`contas?workspace_id=eq.${workspaceId}&select=*`);
-    if (!q.ok || !Array.isArray(q.data)) { console.log("[tg] baixa-auto: sem match (erro ao ler contas) valor =", d.valor, "desc =", d.loja); return null; }
-    const candidatos = q.data.filter((c) =>
-      contaValeNoMesAutoBot(c, mes) &&
-      Math.round(Number(d.valor) * 100) === Math.round(Number(c.valor_parcela) * 100) &&
-      descricaoCasaCom(d.loja, c.descricao));
-    if (candidatos.length === 0) { console.log("[tg] baixa-auto: sem match (valor ou descricao) valor =", d.valor, "desc =", d.loja); return null; }
-    if (candidatos.length > 1) { console.log("[tg] baixa-auto: sem match (ambiguo:", candidatos.length, "contas) valor =", d.valor, "desc =", d.loja); return null; }
-    const conta = candidatos[0];
-    const r = await marcarContaPaga(conta, mes);
-    if (r === "ok") {
-      console.log("[tg] baixa-auto: conta", conta.descricao, "marcada como paga em", mes);
-      return conta;
-    }
-    console.log("[tg] baixa-auto: sem match (conta", conta.descricao, "resultado =", r, ") valor =", d.valor, "desc =", d.loja);
-    return null;
-  } catch (e) {
-    console.log("[tg] baixa-auto: erro", String(e).slice(0, 200));
-    return null;
-  }
+function accountMatchName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();}
+async function perguntarVinculoConta(userId:string,workspaceId:string,d,pendId:string,chatId:number,messageId?:number){
+ const mes=d.data.slice(0,7),q=await sb("contas?workspace_id=eq."+workspaceId+"&select=*");
+ if(!q.ok||!Array.isArray(q.data))return false;
+ const paid=await sb("contas_pagamentos?mes=eq."+mes+"&select=conta_id");
+ if(!paid.ok)return false;
+ const candidates=q.data.filter(c=>(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(Number(c.valor_parcela)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
+ if(!candidates.length)return false;
+ const dados={...d,vinculoConta:true,vinculoWorkspace:workspaceId,vinculoCandidates:candidates.map(c=>c.id)};
+ const saved=await sb("telegram_pendentes?id=eq."+pendId,"PATCH",{dados});
+ if(!saved.ok){await send(chatId,"Gasto salvo. Não consegui abrir a revisão da conta; confira em Contas a pagar.");return true;}
+ const buttons=candidates.map((c,i)=>[{text:("É o pagamento de "+c.descricao).slice(0,60),callback_data:"vinc:"+pendId+":"+i}]);
+ buttons.push([{text:"É outro gasto",callback_data:"vinc:"+pendId+":outro"}]);
+ const text="Gasto já salvo: <b>"+escHtml(d.loja)+"</b> — "+Number(d.valor).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})+".\n\nEncontrei conta(s) com o mesmo nome, valor e mês. Este gasto é o pagamento de qual conta?\n\nSe confirmar, dou baixa sem criar outro lançamento. Se for outro gasto, os dois valores serão considerados separadamente.";
+ if(messageId)await tg("editMessageText",{chat_id:chatId,message_id:messageId,text,parse_mode:"HTML",reply_markup:{inline_keyboard:buttons}});
+ else await send(chatId,text,{inline_keyboard:buttons});
+ return true;
 }
 
 // ---- "Levar para Contas": transformar o gasto lançado numa conta ----
@@ -506,7 +501,7 @@ async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: 
 async function concluirLancamento(opts: { chatId: number; messageId?: number; pendId: string; userId: string; dados: { valor: number; data: string; hora?: string; loja: string; pagamento?: string }; categoria: string }) {
   const casal = await casalWorkspaceId(opts.userId);
   if (!casal) {
-    const ins = await salvarLancamento(opts.userId, opts.userId, opts.dados, opts.categoria);
+    const ins = await salvarLancamento(opts.userId, opts.userId, {...opts.dados,lancamentoId:opts.pendId}, opts.categoria);
     console.log("[tg] lancamento: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
     const valorFmt = Number(opts.dados.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     if (!ins.ok) {
@@ -518,14 +513,7 @@ async function concluirLancamento(opts: { chatId: number; messageId?: number; pe
     }
     // Baixa automática: se o gasto for uma conta cadastrada, marca paga.
     // Se baixou, a conta já existe — não oferece criar outra.
-    const baixa = await tentarBaixaAutomatica(opts.userId, opts.userId, opts.dados);
-    if (baixa) {
-      await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "DELETE");
-      const texto = `✅ Lançado no seu Pessoal: <b>${escHtml(opts.dados.loja)}</b> — ${valorFmt} (${opts.categoria}).\n🧾 Conta <b>${escHtml(baixa.descricao)}</b> marcada como paga.`;
-      if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML" });
-      else await send(opts.chatId, texto);
-      return;
-    }
+    if(await perguntarVinculoConta(opts.userId,opts.userId,{...opts.dados,categoria:opts.categoria},opts.pendId,opts.chatId,opts.messageId))return;
     // Sem baixa: pergunta se é gasto do dia ou conta do mês.
     // Sem espaço Casal, só oferece o Pessoal.
     const d = { ...opts.dados, categoria: opts.categoria, user_id: opts.userId, lancadoEm: opts.userId, levarContas: true };
@@ -670,7 +658,7 @@ serve(async (req) => {
       const chatId = msg.chat.id;
       console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
-        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto for uma conta cadastrada (aluguel, energia...), eu já marco a conta como paga. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).");
+        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto tiver o mesmo nome e valor de uma conta cadastrada no mês, eu pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).");
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
         console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
@@ -888,9 +876,36 @@ serve(async (req) => {
         await send(cb.message.chat.id, "Confira sua assinatura em https://finance.sodotarp.com.br/ para continuar.");
         return new Response("ok");
       }
+      if(acao==="vinc"){
+        const d=row.dados,ws=d.vinculoWorkspace,mes=String(d.data||"").slice(0,7);
+        if(!d.vinculoConta||new Date(row.expira)<=new Date())return new Response("ok");
+        const casal=await casalWorkspaceId(row.user_id);
+        if(ws!==row.user_id&&ws!==casal)return new Response("ok");
+        const q=await sb("contas?workspace_id=eq."+ws+"&select=*"),paid=await sb("contas_pagamentos?mes=eq."+mes+"&select=conta_id");
+        if(!q.ok||!paid.ok){await send(cb.message.chat.id,"Gasto salvo. Não consegui consultar as contas; revise pelo app.");return new Response("ok");}
+        const candidates=q.data.filter(c=>d.vinculoCandidates?.includes(c.id)&&(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(Number(c.valor_parcela)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
+        const chosen=terceiro==="outro"?null:q.data.find(c=>c.id===d.vinculoCandidates?.[Number(terceiro)]&&candidates.some(x=>x.id===c.id));
+        if(terceiro!=="outro"&&!chosen){await send(cb.message.chat.id,"A conta mudou desde a pergunta. O gasto permanece salvo; confira o vínculo pelo app.");return new Response("ok");}
+        for(const c of candidates){
+          const decision={workspace_id:ws,conta_id:c.id,mes,manter_separado:!chosen||c.id!==chosen.id};
+          const existing=await sb("finance_account_reconciliation?conta_id=eq."+c.id+"&mes=eq."+mes+"&workspace_id=eq."+ws+"&select=conta_id");
+          if(!existing.ok){await send(cb.message.chat.id,"Não consegui salvar a revisão. O gasto continua salvo.");return new Response("ok");}
+          const saved=existing.data?.length
+            ?await sb("finance_account_reconciliation?conta_id=eq."+c.id+"&mes=eq."+mes+"&workspace_id=eq."+ws,"PATCH",decision)
+            :await sb("finance_account_reconciliation","POST",[decision]);
+          if(!saved.ok){await send(cb.message.chat.id,"Não consegui salvar a revisão. O gasto continua salvo; confira pelo app.");return new Response("ok");}
+        }
+        if(chosen){
+          const result=await marcarContaPaga(chosen,mes);
+          if(result==="erro"){await send(cb.message.chat.id,"Gasto salvo e vínculo registrado. A baixa não foi confirmada; tente o botão novamente ou confira no app.");return new Response("ok");}
+        }
+        await sb("telegram_pendentes?id=eq."+pendId,"DELETE");
+        await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,parse_mode:"HTML",text:chosen?"Confirmado: o gasto é o pagamento de "+escHtml(chosen.descricao)+". Conta com baixa, sem criar outro lançamento.":"Confirmado: é outro gasto. O lançamento e a conta são considerados separadamente; a situação da conta não foi alterada."});
+        return new Response("ok");
+      }
       if (acao === "cancel") {
         await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Cancelado — nada foi lançado.", parse_mode: "HTML" });
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: row.dados.vinculoConta ? "Revisão cancelada. O gasto continua salvo; confira a conta pelo app." : "Cancelado — nada foi lançado.", parse_mode: "HTML" });
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
@@ -938,11 +953,12 @@ serve(async (req) => {
       }
 
       if (acao === "esp") {
+        if(row.dados.vinculoConta||row.dados.levarContas)return new Response("ok");
         const espaco = terceiro; // "pessoal" ou "casal"
         const d = row.dados;
         const casal = await casalWorkspaceId(row.user_id);
         const ws = espaco === "casal" && casal ? casal : row.user_id;
-        const ins = await salvarLancamento(row.user_id, ws, d, d.categoria);
+        const ins = await salvarLancamento(row.user_id, ws, {...d,lancamentoId:pendId}, d.categoria);
         console.log("[tg] lancamento espaco:", espaco, "ws =", ws, "data =", d.data, "hora =", d.hora || "", "ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
         if (!ins.ok) {
           await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
@@ -952,11 +968,8 @@ serve(async (req) => {
           const onde = espaco === "casal" ? "no espaço Casal" : "no seu Pessoal";
           // Baixa automática: se o gasto for uma conta cadastrada, marca paga.
           // Se baixou, a conta já existe — não oferece criar outra.
-          const baixa = await tentarBaixaAutomatica(row.user_id, ws, d);
-          if (baixa) {
-            await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-            await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n🧾 Conta <b>${escHtml(baixa.descricao)}</b> marcada como paga.`, parse_mode: "HTML" });
-          } else {
+          if(await perguntarVinculoConta(row.user_id,ws,d,pendId,cb.message.chat.id,cb.message.message_id))return new Response("ok");
+          {
             // Sem baixa: pergunta se é gasto do dia ou conta do mês.
             const novo = { ...d, user_id: row.user_id, lancadoEm: ws, levarContas: true };
             await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: novo });
