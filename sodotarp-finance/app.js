@@ -728,15 +728,16 @@ async function saveAccountDecision(contaId,mes,separate,transactionId){
 function reconciliationNeedsAction(match){return !!match.pending&&!match.separate;}
 function renderReconciliation(host,mes){
  const matches=monthlyAccountOverview(mes).matches;if(!matches.length)return;
- const pending=matches.filter(reconciliationNeedsAction),completed=matches.filter(m=>!reconciliationNeedsAction(m));
- const buildSection=(list,history)=>{
+ const pending=matches.filter(reconciliationNeedsAction);
+ if(!pending.length)return;
+ const buildSection=list=>{
   const details=document.createElement("details");details.style.marginTop="14px";
-  if(history)details.dataset.reconciliationHistory="true";else details.dataset.reconciliation="true";
+  details.dataset.reconciliation="true";
   const summary=document.createElement("summary");
-  summary.textContent=history?"Ver "+list.length+" vínculo(s) concluído(s)":"Confirmar pagamento de "+list.length+" conta(s)";
+  summary.textContent="Confirmar pagamento de "+list.length+" conta(s)";
   details.append(summary);
   const note=document.createElement("p");note.className="muted";
-  note.textContent=history?"Estes vínculos já foram tratados e não estão na fila de revisão. O mesmo pagamento é contado uma vez; gastos distintos continuam separados. Use Alterar vínculo apenas se precisar corrigir a escolha.":"Há um gasto lançado que pode pagar esta conta. Confirme o pagamento para registrar a baixa e retirar o item desta revisão, ou indique que é outro gasto. O lançamento original será preservado.";
+  note.textContent="Há um gasto lançado que pode pagar esta conta. Confirme o pagamento para registrar a baixa e retirar o item desta revisão, ou indique que é outro gasto. O lançamento original será preservado.";
   details.append(note);
   for(const m of list){
    const row=document.createElement("div");row.className="conta-row";row.style.flexWrap="wrap";
@@ -745,7 +746,7 @@ function renderReconciliation(host,mes){
    const detail=document.createElement("p");detail.className="muted";detail.style.margin="6px 0";
    detail.textContent="Gasto: "+m.transaction.local+" · "+formatISODate(m.transaction.data)+" · "+(m.transaction.origem||"Importado")+" · "+(m.separate?"Gastos distintos; somados separadamente"+(m.pending?" · conta ainda pendente":"") : m.pending?"Aguardando confirmação da baixa":"Conta com baixa; pagamento contado uma única vez");
    text.append(title,detail);
-   const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;flex-wrap:wrap;max-width:100%";actions.hidden=history;
+   const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;flex-wrap:wrap;max-width:100%";
    const same=document.createElement("button");same.type="button";same.className="btn-ghost";same.style.whiteSpace="normal";same.textContent=m.pending?"É o pagamento: dar baixa":"É a mesma despesa";same.disabled=!m.pending&&!m.separate;
    const different=document.createElement("button");different.type="button";different.className="btn-ghost";different.style.whiteSpace="normal";different.textContent="É outro gasto";different.disabled=m.separate;
    const act=async separate=>{
@@ -759,20 +760,11 @@ function renderReconciliation(host,mes){
    };
    same.addEventListener("click",()=>act(false));different.addEventListener("click",()=>act(true));
    actions.append(same,different);row.append(text);
-   if(history){
-    const edit=document.createElement("button");edit.type="button";edit.className="btn-link";edit.textContent="Alterar vínculo";edit.setAttribute("aria-expanded","false");
-    edit.addEventListener("click",()=>{actions.hidden=!actions.hidden;edit.textContent=actions.hidden?"Alterar vínculo":"Cancelar alteração";edit.setAttribute("aria-expanded",String(!actions.hidden));});
-    row.append(edit);
-   }
    row.append(actions);details.append(row);
   }
   host.append(details);
  };
- if(pending.length)buildSection(pending,false);
- else{
-  const status=document.createElement("p");status.className="muted";status.dataset.reconciliationStatus="true";status.textContent="0 pagamentos aguardando revisão de vínculo. Os pagamentos vinculados são contados uma única vez.";host.append(status);
- }
- if(completed.length)buildSection(completed,true);
+ buildSection(pending);
 }
 
 function renderExpenseTotals(list,hostId) {
