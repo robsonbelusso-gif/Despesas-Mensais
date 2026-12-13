@@ -543,7 +543,7 @@ function renderKpis(list) {
   setText("kpi-total", brl(total));
   const movementCount=realizedMovementCount(all);
   setText("kpi-count", movementCount+" despesa(s): lançamentos + contas pagas, sem repetir");
-  const quantidade = spaceTipo === "pessoal" ? 1 : nomesDoEspaco.length;
+  const quantidade = spaceTipo === "pessoal" ? 0 : nomesDoEspaco.length;
   ["robson", "yanca"].forEach((id, pos) => {
     const card = el("kpi-card-" + id);
     if (card) card.hidden = pos >= quantidade;
