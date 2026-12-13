@@ -711,28 +711,40 @@ function realizedMonth(mes){
  return {transactions,total:transactions.reduce((n,t)=>n+Number(t.valor),0),matches:data.matches.filter(m=>m.payment.mes===mes),matchedTransactionIds:data.matchedTransactionIds};
 }
 function realizedMovementCount(list){return new Set(list.map((t,i)=>t._movement_id||t.id||i)).size;}
+async function saveAccountDecision(contaId,mes,separate){
+ const workspace=Store.space.workspaceId,client=await Auth.client();
+ const decision={workspace_id:workspace,conta_id:contaId,mes,manter_separado:separate};
+ const result=await client.from("finance_account_reconciliation").upsert(decision,{onConflict:"conta_id,mes"});
+ if(result.error)throw result.error;
+ if(Store.space.workspaceId!==workspace)throw new Error("O espaço mudou. Confira a revisão no espaço original.");
+ Store.reconciliacoes=[...(Store.reconciliacoes||[]).filter(d=>!(d.conta_id===contaId&&d.mes===mes)),decision];
+ try{const key=Store._dataKey("finance-reconciliation"),cache=JSON.parse(localStorage.getItem(key)||"{}");cache[workspace]=Store.reconciliacoes;localStorage.setItem(key,JSON.stringify(cache));}catch{}
+}
 function renderReconciliation(host,mes){
  const matches=monthlyAccountOverview(mes).matches;if(!matches.length)return;
- const details=document.createElement("details");details.style.marginTop="14px";
- const summary=document.createElement("summary");summary.textContent="Conferir "+matches.length+" correspondência(s) com lançamentos";details.append(summary);
- const note=document.createElement("p");note.className="muted";note.textContent="Mesmo nome, valor e mês são tratados como a mesma despesa. Contas pendentes com gasto já registrado aguardam conferência da baixa e não são somadas novamente à previsão. Se forem gastos diferentes, escolha São gastos diferentes. Nenhum registro original é apagado.";details.append(note);
+ const details=document.createElement("details");details.dataset.reconciliation="true";details.style.marginTop="14px";
+ const summary=document.createElement("summary");summary.textContent="Revisar "+matches.length+" vínculo(s) entre contas e gastos";details.append(summary);
+ const note=document.createElement("p");note.className="muted";note.textContent="Não são lançamentos duplicados: são contas cadastradas que têm um gasto com o mesmo nome, valor e mês. O total considera cada par uma vez, salvo quando você informa que são gastos diferentes. Confira abaixo se o lançamento é o pagamento da conta. Nenhum lançamento é apagado.";details.append(note);
  for(const m of matches){
-  const row=document.createElement("div");row.className="conta-row";
-  const text=document.createElement("span");text.className="conta-desc";text.textContent=m.account.descricao+" ↔ "+m.transaction.local+" · "+brl(m.transaction.valor)+" · "+(m.separate?"Somados separadamente":"Contado uma vez");
-  const button=document.createElement("button");button.type="button";button.className="btn-ghost";button.textContent=m.separate?"É a mesma despesa":"São gastos diferentes";
-  button.addEventListener("click",async()=>{
-   const workspace=Store.space.workspaceId;button.disabled=true;
+  const row=document.createElement("div");row.className="conta-row";row.style.flexWrap="wrap";
+  const text=document.createElement("div");text.className="conta-desc";text.style.minWidth="0";
+  const title=document.createElement("strong");title.textContent="Conta: "+m.account.descricao+" · "+brl(m.transaction.valor);
+  const detail=document.createElement("p");detail.className="muted";detail.style.margin="6px 0";detail.textContent="Gasto: "+m.transaction.local+" · "+formatISODate(m.transaction.data)+" · "+(m.transaction.origem||"Importado")+" · "+(m.pending?"Conta ainda sem baixa":"Conta com baixa")+" · "+(m.separate?"Somados separadamente":"Considerados uma única despesa");
+  text.append(title,detail);
+  const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;flex-wrap:wrap;max-width:100%";
+  const same=document.createElement("button");same.type="button";same.className="btn-ghost";same.style.whiteSpace="normal";same.textContent=m.pending?"É o pagamento: dar baixa":"É a mesma despesa";same.disabled=!m.pending&&!m.separate;
+  const different=document.createElement("button");different.type="button";different.className="btn-ghost";different.style.whiteSpace="normal";different.textContent="É outro gasto";different.disabled=m.separate;
+  const act=async separate=>{
+   same.disabled=different.disabled=true;
    try{
-    const client=await Auth.client();const decision={workspace_id:workspace,conta_id:m.payment.conta_id,mes:m.payment.mes,manter_separado:!m.separate};
-    const result=await client.from("finance_account_reconciliation").upsert(decision,{onConflict:"conta_id,mes"});
-    if(result.error)throw result.error;
-    if(Store.space.workspaceId!==workspace)return;
-    Store.reconciliacoes=[...(Store.reconciliacoes||[]).filter(d=>!(d.conta_id===decision.conta_id&&d.mes===decision.mes)),decision];
-    try{const key=Store._dataKey("finance-reconciliation"),cache=JSON.parse(localStorage.getItem(key)||"{}");cache[workspace]=Store.reconciliacoes;localStorage.setItem(key,JSON.stringify(cache));}catch{}
+    if(!separate&&m.pending&&!confirm("Confirmar que o gasto "+m.transaction.local+" de "+brl(m.transaction.valor)+" paga a conta "+m.account.descricao+" em "+monthName(mes)+"? A conta receberá baixa, sem criar outro lançamento.")){same.disabled=false;different.disabled=m.separate;return;}
+    await saveAccountDecision(m.account.id,mes,separate);
+    if(!separate&&m.pending){await persistBaixa(m.account.id,mes);if(Store.status==="offline")throw new Error("Sem confirmação do servidor. Confira a baixa quando estiver conectado.");}
     render();
-   }catch(error){button.disabled=false;text.textContent="Não foi possível salvar a revisão. "+(error.message||"Tente novamente.");}
-  });
-  row.append(text,button);details.append(row);
+   }catch(error){same.disabled=false;different.disabled=false;detail.textContent="Não foi possível confirmar. "+(error.message||"Tente novamente.");}
+  };
+  same.addEventListener("click",()=>act(false));different.addEventListener("click",()=>act(true));
+  actions.append(same,different);row.append(text,actions);details.append(row);
  }
  host.append(details);
 }
@@ -831,8 +843,18 @@ function renderMonthlyAccountOverview(mes,cardsId,listId){
   const actual=realizedClasses[name],pending=value.open;
   cards.push([name==="Fixa"?"Fixas — previsão":name==="Extra"?"Extras — previsão":"Variáveis — previsão",actual+pending,"Realizado "+brl(actual)+" · pendente "+brl(pending)]);
  }
- if(data.recorded)cards.push(["Gastos registrados sem baixa",data.recorded,"Já estão no realizado. Confira a baixa em Contas a pagar."]);
+ if(data.recorded)cards.push(["Contas com gasto já lançado",data.recorded,"O gasto já entra no realizado; falta confirmar a baixa da conta."]);
  host.innerHTML=cards.map(([label,value,sub])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+sub+'</div></div>').join("");
+ if(data.recorded){
+  const card=host.children[cards.length-1],details=document.createElement("details"),summary=document.createElement("summary");
+  details.style.marginTop="10px";summary.textContent="Ver quais contas";details.append(summary);
+  for(const m of data.matches.filter(m=>m.pending&&!m.separate)){
+   const p=document.createElement("p");p.style.overflowWrap="anywhere";p.textContent=m.account.descricao+" · "+brl(m.transaction.valor)+" · gasto em "+formatISODate(m.transaction.data)+" ("+(m.transaction.origem||"Importado")+")";details.append(p);
+  }
+  const button=document.createElement("button");button.type="button";button.className="btn-ghost";button.textContent="Revisar e confirmar baixa";button.style.cssText="white-space:normal;max-width:100%";
+  button.addEventListener("click",()=>{const review=el(listId)?.querySelector('[data-reconciliation]');if(review){review.open=true;review.scrollIntoView({behavior:"smooth",block:"center"});}});
+  details.append(button);card.append(details);
+ }
  renderOverviewBudget(host,mes);
  const list=el(listId);if(!list)return;list.replaceChildren();
  const pending=data.items.filter(x=>!x.st.paga).sort((a,b)=>Number(a.conta.dia)-Number(b.conta.dia));
@@ -1956,24 +1978,46 @@ function encontrarContaParaBaixa(tx, listaContas, pagamentos) {
 // Tenta a baixa automática de um lançamento recém-salvo. Devolve a conta
 // baixada ou null. Nunca cria lançamento e nunca baixa duas vezes no mês:
 // persistBaixa/Store.darBaixa já são idempotentes por (conta, mês).
-async function tentarBaixaAutomatica(tx) {
-  try {
-    if (!tx || tx.kind === "internal_transfer") return null;
-    if (HAS_STORE) {
-      await Store.loadContasAll();
-      syncContasFromStore();
-    } else {
-      contas = lsGet(LS_CONTAS_FALLBACK, []).filter((c) => (c.espaco || "casal") === spaceTipo);
-      contasPag = lsGet(LS_CONTAS_PAG_FALLBACK, []).filter((p) => (p.espaco || "casal") === spaceTipo);
-    }
-    const conta = encontrarContaParaBaixa(tx, contas, contasPag);
-    if (!conta) return null;
-    await persistBaixa(conta.id, monthOfDate(tx.data));
-    return conta;
-  } catch (e) {
-    console.warn("Baixa automática falhou (segue sem ela):", e);
-    return null;
+function accountCandidatesForExpense(tx,accounts,payments){
+ const norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+ const mes=monthOfDate(tx.data);
+ return accounts.filter(c=>contaNoMes(c,mes,payments,currentMonth()).visivel &&
+  Math.round(Number(tx.valor)*100)===Math.round(Number(c.valor_parcela)*100) && norm(tx.local)===norm(c.descricao));
+}
+function askAccountForExpense(tx,candidates,payments){
+ return new Promise(resolve=>{
+  const dialog=document.createElement("dialog");dialog.setAttribute("aria-label","Este gasto paga uma conta?");
+  dialog.style.cssText="width:min(520px,calc(100vw - 32px));max-height:85vh;overflow:auto;box-sizing:border-box;border:1px solid #ddd;border-radius:16px;padding:24px";
+  const title=document.createElement("h2");title.textContent="Este gasto paga uma conta?";
+  const note=document.createElement("p");note.textContent="O gasto "+tx.local+" de "+brl(tx.valor)+" já foi salvo. Encontramos conta(s) com o mesmo nome e valor em "+monthName(monthOfDate(tx.data))+". Escolha para evitar contar o pagamento duas vezes.";
+  dialog.append(title,note);
+  const finish=value=>{dialog.close();dialog.remove();resolve(value);};
+  for(const c of candidates){
+   const paid=payments.some(p=>p.conta_id===c.id&&p.mes===monthOfDate(tx.data));
+   const b=document.createElement("button");b.type="button";b.className="btn-ghost";b.style.cssText="display:block;width:100%;white-space:normal;margin:10px 0;min-height:44px";
+   b.textContent="É o pagamento de "+c.descricao+(paid?" (já com baixa)":" — confirmar baixa");b.addEventListener("click",()=>finish(c));dialog.append(b);
   }
+  const other=document.createElement("button");other.type="button";other.className="btn-ghost";other.textContent="É outro gasto";other.style.cssText="white-space:normal;margin:8px 8px 0 0";other.addEventListener("click",()=>finish("different"));
+  const later=document.createElement("button");later.type="button";later.className="btn-link";later.textContent="Revisar depois";later.addEventListener("click",()=>finish(null));
+  dialog.append(other,later);dialog.addEventListener("cancel",e=>{e.preventDefault();finish(null);});
+  document.body.append(dialog);dialog.showModal();
+ });
+}
+async function confirmarContaDoGasto(tx){
+ if(!tx||tx.kind==="internal_transfer"||Store.status==="offline")return null;
+ const workspace=Store.space.workspaceId;
+ try{
+  await Store.loadContasAll();syncContasFromStore();
+  const candidates=accountCandidatesForExpense(tx,contas,contasPag);if(!candidates.length)return null;
+  const choice=await askAccountForExpense(tx,candidates,contasPag);
+  if(!choice)return null;
+  if(Store.space.workspaceId!==workspace)throw new Error("O espaço mudou. Revise a conta no espaço original.");
+  const mes=monthOfDate(tx.data);
+  for(const c of candidates)await saveAccountDecision(c.id,mes,choice==="different"||choice.id!==c.id);
+  if(choice==="different"){render();return null;}
+  if(!contasPag.some(p=>p.conta_id===choice.id&&p.mes===mes))await persistBaixa(choice.id,mes);
+  render();return Store.status==="offline"?null:choice;
+ }catch(error){console.warn("Gasto salvo; vínculo da conta aguarda revisão:",error);alert("O gasto foi salvo. Não foi possível confirmar a baixa da conta. Confira em Contas a pagar.");return null;}
 }
 async function persistEntradaAdd(entrada) {
   if (HAS_STORE) { entradas = await Store.addEntrada(entrada); syncContasFromStore(); return entradas; }
@@ -3003,9 +3047,10 @@ function initForm() {
     novos = await salvar(patch);
     if (editTx) { setText("form-msg", "Lançamento atualizado."); location.href = "lancamentos.html"; return; }
     render();
-    // Baixa automática: se o gasto for uma conta cadastrada (fixa ou
-    // parcelada, mesmo valor e descrição), a conta já fica como paga.
-    const contaBaixada = await tentarBaixaAutomatica(tx);
+    // O usuário confirma se o gasto paga uma conta; nunca dá baixa por semelhança.
+    submit.disabled=true;
+    let contaBaixada;
+    try{contaBaixada=await confirmarContaDoGasto(tx);}finally{submit.disabled=false;}
     setText("form-msg", `Gasto lançado: ${brl(tx.valor)} — ${tx.local} (${tx.pessoa}, ${formatISODate(tx.data)}).${contaBaixada ? ` Conta ${contaBaixada.descricao} marcada como paga ✓` : ""}`);
     form.reset();
     el("f-data").value = todayISO();
