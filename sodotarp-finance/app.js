@@ -3322,6 +3322,46 @@ async function refreshSupportNav() {
     document.querySelectorAll('[data-nav="admin-suporte"]').forEach(n=>{n.textContent="Admin · Suporte"+(queue?" ("+queue+")":"");});
   } catch { /* A navegação permanece disponível se a contagem falhar. */ }
 }
+function initBottomNavViewport() {
+  const nav=document.querySelector(".bottomnav");
+  if(!nav||nav.dataset.viewportPinned)return;
+  nav.dataset.viewportPinned="true";
+  const mobile=window.matchMedia("(max-width: 899px)");
+  const viewport=window.visualViewport;
+  let frame=0;
+  const update=()=>{
+    frame=0;
+    if(!mobile.matches||viewport&&Math.abs(viewport.scale-1)>.01){
+      nav.style.removeProperty("--finance-nav-top");
+      nav.classList.remove("viewport-pinned","keyboard-open");
+      document.body.classList.remove("has-pinned-bottomnav");
+      return;
+    }
+    const height=nav.getBoundingClientRect().height;
+    if(!height)return;
+    const visibleHeight=viewport?viewport.height:window.innerHeight;
+    const offset=viewport?viewport.offsetTop:0;
+    nav.style.setProperty("--finance-nav-top",Math.max(0,offset+visibleHeight-height)+"px");
+    document.body.style.setProperty("--finance-bottomnav-height",height+"px");
+    nav.classList.add("viewport-pinned");
+    document.body.classList.add("has-pinned-bottomnav");
+    const focus=document.activeElement;
+    const editing=focus&&(focus.matches("input,textarea,select")||focus.isContentEditable);
+    nav.classList.toggle("keyboard-open",Boolean(editing&&window.innerHeight-visibleHeight>150));
+  };
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(update);};
+  viewport?.addEventListener("resize",schedule,{passive:true});
+  viewport?.addEventListener("scroll",schedule,{passive:true});
+  window.addEventListener("scroll",schedule,{passive:true});
+  window.addEventListener("resize",schedule,{passive:true});
+  window.addEventListener("pageshow",schedule);
+  document.addEventListener("focusin",schedule);
+  document.addEventListener("focusout",schedule);
+  mobile.addEventListener?.("change",schedule);
+  if(typeof ResizeObserver!=="undefined")new ResizeObserver(schedule).observe(nav);
+  update();
+}
+
 function initNav() {
   // Garante a barra inferior mesmo numa página antiga em cache: o Safari
   // (e o ícone da tela de início) pode guardar o HTML de uma versão sem a
@@ -3414,6 +3454,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Navegação e Tour respondem antes das consultas financeiras mais demoradas.
   safe(initNav);
+  safe(initBottomNavViewport);
   safe(initTour);
 
   // Suporte não carrega dados financeiros nem depende de assinatura ativa.
