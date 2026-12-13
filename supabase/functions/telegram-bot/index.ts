@@ -580,7 +580,12 @@ async function fixedWizard(chatId: number, userId: string, text: string): Promis
   return true;
  }
  if(!row?.dados?.fixedWizard)return false;
- if(new Date(row.expira)<=new Date()){await send(chatId,"O cadastro expirou. Envie /fixa ou /parcelada para começar novamente.");return true;}
+ if(new Date(row.expira)<=new Date()){
+  // An expired draft must not consume a new expense message.
+  await sb("telegram_pendentes?id=eq."+row.id+"&user_id=eq."+userId+"&chat_id=eq."+chatId,"DELETE");
+  if(/^\/?cancelar$/i.test(text)){await send(chatId,"Conversa antiga encerrada. Envie o valor e a descrição do novo gasto.");return true;}
+  return false;
+ }
  if(/^\/?cancelar$/i.test(text)){await sb(`telegram_pendentes?id=eq.${row.id}`,"DELETE");await send(chatId,"Cadastro cancelado. Nenhum gasto foi lançado.");return true;}
  const d={...row.dados};
  const set=async(step:string,prompt:string)=>{
@@ -708,7 +713,7 @@ async function requestDescriptionCorrection(chatId:number,userId:string,text:str
  return true;
 }
 
-const nativeCommands=[{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
+const nativeCommands=[{command:"novo",description:"Novo lançamento"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
 let nativeMenuPromise:Promise<boolean>|undefined;
 async function ensureNativeMenu():Promise<boolean>{
  if(!nativeMenuPromise)nativeMenuPromise=(async()=>{
@@ -717,7 +722,7 @@ async function ensureNativeMenu():Promise<boolean>{
    if(!result.ok)return false;
   }
   const result=await tg("getMyCommands",{scope:{type:"all_private_chats"},language_code:"pt"});
-  return result.ok&&result.result?.some((c:any)=>c.command==="corrigir")===true;
+  return result.ok&&result.result?.some((c:any)=>c.command==="novo")===true;
  })().catch(()=>false);
  const ok=await nativeMenuPromise;if(!ok)nativeMenuPromise=undefined;return ok;
 }
@@ -781,6 +786,12 @@ serve(async (req) => {
     if(msg?.text){
       const link=await sb(`telegram_links?chat_id=eq.${msg.chat.id}&select=user_id`);
       const uid=link.data?.[0]?.user_id;
+      if(/^\/novo(?:@\w+)?\s*$/i.test(msg.text.trim())){
+        if(!uid){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
+        const reset=await sb("telegram_pendentes?chat_id=eq."+msg.chat.id+"&user_id=eq."+uid,"DELETE");
+        await send(msg.chat.id,reset.ok?"Novo lançamento. Envie o valor e a descrição, por exemplo: <code>93,00 Mercado</code>.\nA conversa anterior foi encerrada. Gastos e contas já salvos foram preservados.":"Não consegui encerrar a conversa anterior. Tente Novo lançamento novamente.");
+        return new Response("ok");
+      }
       if(uid && await handleNameConversation(msg.chat.id,uid,msg.text))return new Response("ok");
       if(uid && await requestDescriptionCorrection(msg.chat.id,uid,msg.text))return new Response("ok");
       if(!uid && (descriptionCorrection(msg.text)!==null||msg.text.trim()==="Corrigir nome do último gasto")){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
