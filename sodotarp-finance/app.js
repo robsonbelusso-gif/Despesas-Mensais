@@ -2272,10 +2272,12 @@ function syncContasFromStore() {
   contas = Store.contas || [];
   contasPag = Store.contasPag || [];
   entradas = Store.entradas || [];
+  const tipo=Store.space?.tipo||spaceTipo;
+  spaceTipo=tipo;
   const porEspaco = Store.contasPorEspaco;
   if (porEspaco) {
-    porEspaco[spaceTipo] = { contas, pagamentos: contasPag, entradas, reconciliacoes:Store.reconciliacoes||[] };
-    const outro = spaceTipo === "pessoal" ? "casal" : "pessoal";
+    porEspaco[tipo] = { contas, pagamentos: contasPag, entradas, reconciliacoes:Store.reconciliacoes||[] };
+    const outro = tipo === "pessoal" ? "casal" : "pessoal";
     contasOutro = porEspaco[outro] || { contas: [], pagamentos: [], entradas: [] };
   }
 }
@@ -2302,8 +2304,8 @@ function initSpaceSwitch() {
       buttons.forEach(b => { b.disabled = true; });
       try {
         const data = await Store.switchSpace(tipo);
-        syncStoreData(data);
         spaceTipo = tipo;
+        syncStoreData(data);
         const needsPreferences = document.querySelector("#forecast-content, #reminder-form, #favorites-list");
         const preferences = needsPreferences && typeof reloadExperiencePreferences === "function" ? reloadExperiencePreferences() : Promise.resolve();
         state.mes = "todos";
