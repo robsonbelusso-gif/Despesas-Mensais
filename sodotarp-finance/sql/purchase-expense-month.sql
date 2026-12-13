@@ -4,7 +4,7 @@ alter table public.contas
   add column data_gasto date,
   add column compra_lancamento_id uuid unique references public.lancamentos(id);
 
-create function public.finance_registrar_compra_mensal()
+create or replace function public.finance_registrar_compra_mensal()
 returns trigger language plpgsql security invoker set search_path = '' as $$
 declare
   actor uuid := auth.uid();
@@ -20,7 +20,15 @@ begin
     return new;
   end if;
   if new.compra_lancamento_id is not null then
-    raise exception 'O vínculo da compra é gerado ao salvar o cadastro.';
+    if new.categoria <> 'Parcelado' or new.data_gasto is null or new.inicio_mes is null
+       or to_char(new.data_gasto,'YYYY-MM') > new.inicio_mes or not exists(
+      select 1 from public.lancamentos t where t.id = new.compra_lancamento_id
+        and t.workspace_id = new.workspace_id and t.data = new.data_gasto
+        and t.valor = new.valor_total and coalesce(t.kind,'expense') = 'expense'
+        and lower(btrim(t.local)) = lower(btrim(new.descricao))) then
+      raise exception 'Confira o gasto selecionado: espaço, data, nome e valor devem corresponder à compra.';
+    end if;
+    return new;
   end if;
   if new.data_gasto is null then return new; end if;
   if actor is null or new.categoria <> 'Parcelado' then
@@ -34,7 +42,7 @@ begin
     where t.workspace_id = new.workspace_id and t.data = new.data_gasto
       and lower(btrim(t.local)) = lower(btrim(new.descricao))
       and t.valor = new.valor_total and coalesce(t.kind,'expense') = 'expense') then
-    raise exception 'Já existe um gasto com este nome, valor e data. Deixe a opção de registrar o gasto desmarcada para não duplicar.';
+    raise exception 'Já existe um gasto com este nome, valor e data. Atualize a página e confirme o vínculo com esse gasto, sem criar outro.';
   end if;
   select nullif(btrim(m.nome), '') into person from public.workspace_members m
     where m.workspace_id = new.workspace_id and m.user_id = actor limit 1;

@@ -13,7 +13,7 @@ as parcelas pagas e pendentes, sem descontar o valor inteiro no mês da compra.
 A gravação do gasto e do cadastro é atômica, por trigger SECURITY INVOKER,
 respeitando as políticas existentes. A referência ao lançamento é criada pelo
 servidor, única e protegida contra troca ou exclusão enquanto houver parcelas
-vinculadas. Nenhum cadastro anterior é convertido automaticamente. A opção
+vinculadas. Um gasto existente com o mesmo nome, data e valor pode ser vinculado somente após confirmação explícita, inclusive ao recriar um cadastro mensal. Nenhum cadastro anterior é convertido automaticamente. A opção
 desmarcada preserva o comportamento anterior.
 
 Editar ou excluir o cadastro mensal preserva o gasto original. Correções nesse
