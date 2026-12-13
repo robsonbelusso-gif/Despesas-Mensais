@@ -1915,6 +1915,16 @@ function initContas() {
       if(!confirmMonthlyDuplicates(dados,existing,editId||null)){
         setText("conta-msg","Não salvei a duplicação. O formulário continua preenchido para revisão.");return;
       }
+      if(registerPurchase&&!atual?.compra_lancamento_id){
+        const matches=expenseTx(allTx()).filter(t=>t.data===purchaseDate&&Math.round(t.valor*100)===Math.round(total*100)&&String(t.local||"").trim().toLowerCase()===descricao.toLowerCase());
+        if(matches.length>1){setText("conta-msg","Há mais de um gasto com esse nome, data e valor. Confira os lançamentos em Despesas antes de cadastrar as parcelas.");return;}
+        if(matches.length===1){
+          if(!confirm("Este gasto já está registrado em Despesas: "+descricao+" — "+brl(total)+" em "+formatISODate(purchaseDate)+". Usar esse lançamento para as parcelas, sem criar outro gasto?")){
+            setText("conta-msg","Nenhuma alteração salva. Revise o gasto antes de continuar.");return;
+          }
+          dados.compra_lancamento_id=matches[0].id;
+        }
+      }
       if(editId){await persistContaUpdate(editId,dados);setText("conta-msg","Despesa mensal atualizada. Os pagamentos anteriores foram preservados.");}
       else {await persistContaAdd(dados);setText("conta-msg","Despesa mensal cadastrada. Ela já aparece em Contas a pagar.");}
       if(HAS_STORE){

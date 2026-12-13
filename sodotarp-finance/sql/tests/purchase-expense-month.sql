@@ -59,5 +59,12 @@ begin
   if not exists(select 1 from public.lancamentos where id=expense_id) then
     raise exception 'Deleting schedule removed original expense';
   end if;
+  -- Recreating a schedule can explicitly reuse the preserved purchase.
+  insert into public.contas(id,workspace_id,user_id,descricao,classe,categoria,
+    dia_vencimento,valor_total,parcelas,parcelas_total,valor_parcela,inicio_mes,data_gasto,compra_lancamento_id)
+  values(account_id,auth.uid(),auth.uid(),'__Teste compra mensal__','Extra','Parcelado',10,
+    180,3,3,60,'2027-01','2026-12-13',expense_id);
+  select count(*) into after_count from public.lancamentos;
+  if after_count <> before_count+1 then raise exception 'Recreated schedule duplicated purchase'; end if;
 end;
 $$;
