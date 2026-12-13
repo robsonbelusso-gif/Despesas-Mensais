@@ -649,3 +649,29 @@ html { background-color: #202124; }
     z-index: 45;
   }
 }
+
+/* Keep the dark top edge stationary while mobile content scrolls. */
+@media (max-width: 900px) {
+  html, body { overscroll-behavior-y: none; }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    isolation: isolate;
+    background-color: #202124;
+    background-image: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  header::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: max(100px, env(safe-area-inset-top, 0px));
+    background: #202124;
+    pointer-events: none;
+  }
+}
