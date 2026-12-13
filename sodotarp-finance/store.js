@@ -305,6 +305,8 @@ const Store = {
       split_user_id: c.split_user_id || null,
       split_pct: Number.isFinite(Number(c.split_pct))&&c.split_pct!=null?Math.min(100,Math.max(0,Number(c.split_pct))):50,
       inicio_mes: c.inicio_mes || null,
+      data_gasto: c.data_gasto || null,
+      compra_lancamento_id: c.compra_lancamento_id || null,
       ativa: c.ativa !== false,
     };
   },
@@ -626,7 +628,7 @@ const Store = {
         valor_total: Number(r.valor_total), parcelas: Number(r.parcelas),
         valor_parcela: Number(r.valor_parcela),
         split_user_id: r.split_user_id, split_pct: Number(r.split_pct),
-        inicio_mes: r.inicio_mes, ativa: r.ativa !== false,
+        inicio_mes: r.inicio_mes, data_gasto:r.data_gasto, compra_lancamento_id:r.compra_lancamento_id, ativa: r.ativa !== false,
       }));
       this._preserveUnconfirmed("contas",space,local,remote);
       this.saveLocalContas([...localAll.filter(c=>(c.espaco||"casal")!==space.tipo),...remote]);
@@ -679,6 +681,8 @@ const Store = {
       split_user_id: c.split_user_id || null,
       split_pct: c.split_pct,
       inicio_mes: c.inicio_mes || null,
+      data_gasto: c.data_gasto || null,
+      compra_lancamento_id: c.compra_lancamento_id || null,
       ativa: c.ativa !== false,
     };
   },
@@ -1023,9 +1027,10 @@ const Store = {
     if(!item.inicio_mes)item.inicio_mes=this._mesAtual();
     if(this._isRemote()){
       const client=await this._ensureClient();
-      const result=await client.from(SUPABASE_CONTAS).insert(this._contaToRow(item,this.space.workspaceId)).select("id");
+      const result=await client.from(SUPABASE_CONTAS).insert(this._contaToRow(item,this.space.workspaceId)).select("id,data_gasto,compra_lancamento_id");
       if(result.error)throw result.error;
       if(!result.data?.length)throw new Error("A gravação não foi confirmada.");
+      Object.assign(item,result.data[0]);
       this._setStatus("sync");
     }
     this.contas=[...this.contas,item];this._saveContasLocal();return this.contas;
@@ -1035,9 +1040,10 @@ const Store = {
     const merged=this.normalizeConta({...cur,...patch,id,espaco:this.space.tipo,workspace_id:this.space.workspaceId});
     if(this._isRemote()){
       const client=await this._ensureClient();
-      const result=await client.from(SUPABASE_CONTAS).update(this._contaToRow(merged,this.space.workspaceId)).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      const result=await client.from(SUPABASE_CONTAS).update(this._contaToRow(merged,this.space.workspaceId)).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id,data_gasto,compra_lancamento_id");
       if(result.error)throw result.error;
       if(!result.data?.length)throw new Error("A alteração não foi confirmada.");
+      Object.assign(merged,result.data[0]);
       this._setStatus("sync");
     }
     this.contas=this.contas.map(c=>c.id===id?merged:c);this._saveContasLocal();return this.contas;
@@ -1064,7 +1070,7 @@ const Store = {
   // consome 1; quando chega a 0, a conta vira Quitada (ativa=false) e
   // sai das próximas listas.
   async _alterarBaixa(contaId,mes,desfazer){
-    if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(mes))throw new Error("Mês inválido.");
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes))throw new Error("Mês inválido.");
     const space={...this.space};
     if(!this._isRemote())throw new Error("Conecte-se para confirmar ou desfazer uma baixa com segurança.");
     const client=await this._ensureClient();

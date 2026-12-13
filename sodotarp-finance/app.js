@@ -671,9 +671,16 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
   return c?.classe || (t.despesa_fixa_id||t.fixo?"Fixa":"Variável");
  };
  originals.forEach(t=>{t._expenseClass=classFor(t);});
+ // A purchase is recognized once on its expense date. Installment payments
+ // settle that purchase; they are still present in Contas, never added again.
+ for(const c of accounts){
+  const purchase=originals.find(t=>t.id===c.compra_lancamento_id);
+  if(purchase){purchase._expenseClass=c.classe;purchase._purchaseAccount=c.id;}
+ }
  for(const p of [...payments].sort((a,b)=>(a.mes+":"+a.conta_id).localeCompare(b.mes+":"+b.conta_id))){
   const c=accountMap.get(p.conta_id);
   if(!c||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.mes))continue;
+  if(c.compra_lancamento_id && originals.some(t=>t.id===c.compra_lancamento_id))continue;
   const value=cents(p.valor_pago??c.valor_parcela);if(!Number.isFinite(value)||value<=0)continue;
   const key=p.conta_id+":"+p.mes,name=p.descricao_paga||c.descricao;
   const linkedModel=(options.fixed||[]).find(f=>f.conta_id===c.id);
@@ -716,6 +723,13 @@ function realizedMonth(mes){
  return {transactions,total:transactions.reduce((n,t)=>n+Number(t.valor),0),matches:data.matches.filter(m=>m.payment.mes===mes),matchedTransactionIds:data.matchedTransactionIds};
 }
 function realizedMovementCount(list){return new Set(list.map((t,i)=>t._movement_id||t.id||i)).size;}
+function cashRealizedMonth(mes){
+ const realized=realizedMonth(mes);
+ const purchases=realized.transactions.filter(t=>t._purchaseAccount).reduce((sum,t)=>sum+Number(t.valor),0);
+ const payments=contasPag.filter(p=>p.mes===mes&&contas.some(c=>c.id===p.conta_id&&c.compra_lancamento_id))
+  .reduce((sum,p)=>sum+Number(p.valor_pago??valorContaNoMes(contas.find(c=>c.id===p.conta_id),mes)),0);
+ return arredondar(realized.total-purchases+payments);
+}
 async function saveAccountDecision(contaId,mes,separate,transactionId){
  const workspace=Store.space.workspaceId,client=await Auth.client();
  const result=await client.rpc("finance_revisar_vinculo",{p_conta:contaId,p_mes:mes,p_lancamento:transactionId,p_separado:separate});
@@ -798,9 +812,9 @@ function renderOverviewBudget(host,mes){
   const r=resumoContas(mes);
   add("Entradas do mês",brl(r.entradasEu),"Base mensal cadastrada na aba Entradas");
   const realized=realizedMonth(mes),pending=monthlyAccountOverview(mes).open;
-  const balance=r.entradasEu-realized.total-pending-r.parteEu;
+  const balance=r.entradasEu-cashRealizedMonth(mes)-pending-r.parteEu;
   if(r.parteEu)add("Sua parte nas contas do Casal",brl(r.parteEu),"Adicional ao gasto e às pendências do Pessoal");
-  const card=add("Saldo previsto",brl(balance),"Entradas menos gasto realizado, pendências e sua parte das contas do Casal.");
+  const card=add("Saldo previsto",brl(balance),"Entradas menos pagamentos, pendências e sua parte das contas do Casal. Compras parceladas seguem o mês de pagamento.");
   if(balance<0)card.amount.style.color="var(--danger)";
   return;
  }
@@ -820,7 +834,7 @@ function renderOverviewBudget(host,mes){
   const incomes=incomeReady?members.reduce((n,m)=>n+Number(m.entradas),0):null;
   income.amount.textContent=incomes==null?"Aguardando autorização":brl(incomes);
   if(incomes==null||!expensesReady){balance.amount.textContent="Aguardando autorização";return;}
-  const out=realizedMonth(mes).total+monthlyAccountOverview(mes).open+members.reduce((n,m)=>n+Number(m.contas_pessoais),0);
+  const out=cashRealizedMonth(mes)+monthlyAccountOverview(mes).open+members.reduce((n,m)=>n+Number(m.contas_pessoais),0);
   const result=incomes-out;balance.amount.textContent=brl(result);if(result<0)balance.amount.style.color="var(--danger)";
  }).catch(()=>{
   if(host.dataset.budgetRequest!==token||spaceTipo!=="casal"||Store.space.workspaceId!==ws)return;
@@ -835,15 +849,16 @@ function monthlyAccountOverview(mes){
  const classes={Fixa:{total:0,paid:0,open:0,recorded:0},"Variável":{total:0,paid:0,open:0,recorded:0},Extra:{total:0,paid:0,open:0,recorded:0}};
  const real=realizedMonth(mes),used=new Set(real.matchedTransactionIds),matches=[...real.matches];
  const normalized=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
- let total=0,paid=0,open=0,recorded=0;
+ let total=0,paid=0,open=0,recorded=0,purchaseOpen=0,purchasePaid=0;
  for(const x of items){
   const payment=contasPag.find(p=>p.conta_id===x.conta.id&&p.mes===mes);
   const value=Number(payment?.valor_pago??valorContaNoMes(x.conta,mes))||0,bucket=classes[payment?.classe_paga||x.conta.classe]||classes["Variável"];
   bucket.total+=value;total+=value;
-  if(x.st.paga){paid+=value;bucket.paid+=value;continue;}
+  if(x.st.paga){paid+=value;bucket.paid+=value;if(x.conta.compra_lancamento_id)purchasePaid+=value;continue;}
+  if(x.conta.compra_lancamento_id){open+=value;bucket.open+=value;purchaseOpen+=value;bucket.purchaseOpen=(bucket.purchaseOpen||0)+value;continue;}
   const decision=(Store.reconciliacoes||[]).find(d=>d.conta_id===x.conta.id&&d.mes===mes);
   const differs=t=>(decision?.gastos_diferentes||[]).includes(t.id)||(decision?.manter_separado&&!(decision?.gastos_diferentes||[]).length&&(!decision?.lancamento_id||decision.lancamento_id===t.id));
-  const candidates=real.transactions.filter(t=>!t._paymentVirtual&&!used.has(t._movement_id)&&Math.round(Number(t.valor)*100)===Math.round(value*100)&&normalized(t.local)===normalized(x.conta.descricao));
+  const candidates=real.transactions.filter(t=>!t._paymentVirtual&&!t._purchaseAccount&&!used.has(t._movement_id)&&Math.round(Number(t.valor)*100)===Math.round(value*100)&&normalized(t.local)===normalized(x.conta.descricao));
   for(const t of candidates.filter(differs))matches.push({key:x.conta.id+":"+mes,payment:{conta_id:x.conta.id,mes},account:x.conta,transaction:t,separate:true,pending:true});
   const match=candidates.find(t=>t.id===decision?.lancamento_id&&!differs(t))||candidates.find(t=>!differs(t));
   if(match){
@@ -852,18 +867,20 @@ function monthlyAccountOverview(mes){
   }
   open+=value;bucket.open+=value;
  }
- return {items,classes,total,paid,open,recorded,matches};
+ return {items,classes,total,paid,open,recorded,matches,purchaseOpen,purchasePaid};
 }
 function renderMonthlyAccountOverview(mes,cardsId,listId){
  const host=el(cardsId);if(!host)return;
  const data=monthlyAccountOverview(mes),realized=realizedMonth(mes);
  const realizedClasses={Fixa:0,"Variável":0,Extra:0};
  for(const t of realized.transactions)realizedClasses[t._expenseClass in realizedClasses?t._expenseClass:"Variável"]+=Number(t.valor)||0;
- const cards=[["Gasto realizado no mês",realized.total,"Lançamentos + contas pagas, sem duplicar"],["Contas pendentes",data.open,"Sem lançamento correspondente; entram na previsão"],["Previsão de gasto",realized.total+data.open,"Realizado + contas pendentes"]];
+ const cards=[["Gasto realizado no mês",realized.total,"Compras pela data do gasto; parcelas não somam novamente"],["Contas pendentes",data.open,"Pagamentos ainda pendentes neste mês"],["Previsão de gasto",realized.total+data.open-data.purchaseOpen,"Realizado + pendências, sem repetir parcelas de compras já lançadas"]];
  for(const [name,value]of Object.entries(data.classes)){
-  const actual=realizedClasses[name],pending=value.open;
+  const actual=realizedClasses[name],pending=value.open-(value.purchaseOpen||0);
   cards.push([name==="Fixa"?"Fixas — previsão":name==="Extra"?"Extras — previsão":"Variáveis — previsão",actual+pending,"Realizado "+brl(actual)+" · pendente "+brl(pending)]);
  }
+ if(data.purchaseOpen)cards.push(["Parcelas a pagar de compras lançadas",data.purchaseOpen,"Incluídas em Contas pendentes e no saldo previsto; não são outro gasto."]);
+ if(data.purchasePaid)cards.push(["Parcelas pagas de compras lançadas",data.purchasePaid,"Pagamento confirmado neste mês; gasto reconhecido na data da compra."]);
  if(data.recorded)cards.push(["Contas com gasto já lançado",data.recorded,"O gasto já entra no realizado; falta confirmar a baixa da conta."]);
  host.innerHTML=cards.map(([label,value,sub])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+sub+'</div></div>').join("");
  if(data.recorded){
@@ -1630,6 +1647,10 @@ function preencherFormConta(id) {
   el("f-conta-total").value = String(c.valor_total).replace(".", ",");
   el("f-conta-parcelas").value = String(totalParcelasConta(c));
   el("f-conta-inicio").value = c.inicio_mes || contasMes;
+  if(el("f-conta-registrar-gasto")){
+    el("f-conta-registrar-gasto").checked=!!c.compra_lancamento_id;
+    el("f-conta-data-gasto").value=c.data_gasto||todayISO();
+  }
   el("f-conta-split").value = String(minhaPartePct(c));
   atualizarFormConta();
   const btn = el("conta-submit-btn");
@@ -1646,6 +1667,10 @@ function limparFormConta() {
   el("f-conta-edit-id").value = "";
   el("f-conta-parcelas").value = "1";
   el("f-conta-inicio").value = contasMes;
+  if(el("f-conta-registrar-gasto")){
+    el("f-conta-registrar-gasto").checked=false;
+    el("f-conta-data-gasto").value=todayISO();
+  }
   el("f-conta-split").value = "50";
   const btn = el("conta-submit-btn");
   if (btn) btn.textContent = "Adicionar despesa mensal";
@@ -1660,6 +1685,7 @@ function atualizarFormConta() {
   if (parcRow) parcRow.hidden = cat !== "Parcelado";
   const total = parseValor(el("f-conta-total")?.value || "");
   const parc = Number(el("f-conta-parcelas")?.value || 1);
+  updatePurchaseOption();
   const info = el("conta-parcela-info");
   if (info) {
     if (cat === "Parcelado" && Number.isFinite(total) && total > 0 && parc >= 1) {
@@ -1675,6 +1701,25 @@ function atualizarFormConta() {
       info.textContent = "";
     }
   }
+}
+
+function updatePurchaseOption(){
+ const section=el("conta-compra-fields"),checkbox=el("f-conta-registrar-gasto"),date=el("f-conta-data-gasto");
+ if(!section||!checkbox||!date)return;
+ const account=contas.find(c=>c.id===el("f-conta-edit-id")?.value),linked=!!account?.compra_lancamento_id;
+ section.hidden=el("f-conta-categoria")?.value!=="Parcelado";
+ checkbox.disabled=linked;
+ el("f-conta-categoria").disabled=linked;
+ date.disabled=linked;
+ if(linked)checkbox.checked=true;
+ const enabled=!section.hidden&&checkbox.checked;
+ el("conta-data-gasto-field").hidden=!enabled;
+ date.required=enabled&&!linked;
+ const preview=el("conta-compra-preview"),value=parseValor(el("f-conta-total")?.value||""),start=el("f-conta-inicio")?.value;
+ const valid=/^\d{4}-\d{2}-\d{2}$/.test(date.value)&&/^\d{4}-(0[1-9]|1[0-2])$/.test(start||"");
+ preview.textContent=linked?"Compra já registrada em Despesas. Este formulário altera os pagamentos; para corrigir o gasto, use a aba Despesas.":
+  enabled&&valid&&Number.isFinite(value)&&value>0?brl(value)+" em Despesas de "+monthName(date.value.slice(0,7))+". Pagamentos a partir de "+monthName(start)+".":
+  !enabled?"Somente o calendário de pagamentos será cadastrado. Nenhum novo gasto será criado.":"Informe a data do gasto e o primeiro mês de pagamento.";
 }
 
 
@@ -1790,6 +1835,9 @@ function initContas() {
   safe(fillEntradaPessoaOptions);
   if(form){
   el("f-conta-inicio").value = contasMes;
+  if(el("f-conta-data-gasto"))el("f-conta-data-gasto").value=todayISO();
+  for(const id of ["f-conta-registrar-gasto","f-conta-data-gasto","f-conta-inicio"])
+    el(id)?.addEventListener("change",updatePurchaseOption);
   el("f-conta-split").value = "50";
   const onCat = () => atualizarFormConta();
   el("f-conta-categoria")?.addEventListener("change", onCat);
@@ -1815,10 +1863,18 @@ function initContas() {
     const editId = el("f-conta-edit-id").value;
     const atual = editId ? contas.find((x) => x.id === editId) : null;
     const inicio = el("f-conta-inicio").value || contasMes;
+    const registerPurchase=categoria==="Parcelado"&&!!el("f-conta-registrar-gasto")?.checked;
+    const purchaseDate=registerPurchase?(atual?.data_gasto||el("f-conta-data-gasto")?.value):null;
     if (!descricao) { setText("conta-msg", "Informe a descrição da conta."); return; }
     if (!Number.isFinite(total) || total <= 0) { setText("conta-msg", "Informe um valor total válido maior que zero."); return; }
     if (!Number.isFinite(dia) || dia < 1 || dia > 31) { setText("conta-msg", "O dia do vencimento vai de 1 a 31."); return; }
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(inicio)) { setText("conta-msg", "Informe o primeiro mês (AAAA-MM)."); return; }
+    if(registerPurchase&&(!/^\d{4}-\d{2}-\d{2}$/.test(purchaseDate||"")||purchaseDate.slice(0,7)>inicio)){
+      setText("conta-msg","Informe a data do gasto. O primeiro mês de pagamento deve ser no mesmo mês do gasto ou depois.");return;
+    }
+    if(registerPurchase&&!atual?.compra_lancamento_id&&(!HAS_STORE||!Store._isRemote())){
+      setText("conta-msg","Conecte-se para salvar a compra e suas parcelas juntas com segurança.");return;
+    }
     const uid = (typeof Store !== "undefined" && Store.uid) || (typeof Auth !== "undefined" && Auth.getUserId && Auth.getUserId()) || null;
     const rawSplit=Number(el("f-conta-split").value);
     const splitPct=spaceTipo==="casal"&&Number.isFinite(rawSplit)?Math.min(100,Math.max(0,rawSplit)):50;
@@ -1837,6 +1893,8 @@ function initContas() {
       split_user_id: spaceTipo === "casal" ? uid : null,
       split_pct: splitPct,
       inicio_mes: inicio,
+      data_gasto:purchaseDate,
+      compra_lancamento_id:atual?.compra_lancamento_id||null,
       ativa: categoria!=="Parcelado"||contasPag.filter(p=>p.conta_id===editId).length<parcelas,
     };
     if(!Number.isInteger(parcelas)||parcelas<1||parcelas>600||Math.round(total*100)<parcelas){setText("conta-msg","Informe de 1 a 600 parcelas e ao menos R$ 0,01 por parcela.");return;}
@@ -1859,7 +1917,14 @@ function initContas() {
       }
       if(editId){await persistContaUpdate(editId,dados);setText("conta-msg","Despesa mensal atualizada. Os pagamentos anteriores foram preservados.");}
       else {await persistContaAdd(dados);setText("conta-msg","Despesa mensal cadastrada. Ela já aparece em Contas a pagar.");}
-      if(HAS_STORE){Store.fixas=await Store._loadFixasFor(Store.space);fixas=Store.fixas;}
+      if(HAS_STORE){
+        Store.fixas=await Store._loadFixasFor(Store.space);fixas=Store.fixas;
+        if(registerPurchase){
+          try{syncStoreData(await Store.refreshAll());}
+          catch{setText("conta-msg","Cadastro salvo. Atualize a tela para conferir o gasto e as parcelas antes de cadastrar novamente.");limparFormConta();render();return;}
+          setText("conta-msg","Gasto registrado em "+monthName(purchaseDate.slice(0,7))+"; parcelas a partir de "+monthName(inicio)+". O valor não será contado novamente nas baixas.");
+        }
+      }
       limparFormConta();render();
     }catch(err){setText("conta-msg","Não foi possível salvar: "+(err.message||"Confira a conexão."));}
     finally{submit.disabled=false;appPronto=originalReady;spaceButtons.forEach((b,i)=>b.disabled=buttonStates[i]);}
@@ -2027,7 +2092,7 @@ function encontrarContaParaBaixa(tx, listaContas, pagamentos) {
 function accountCandidatesForExpense(tx,accounts,payments){
  const norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
  const mes=monthOfDate(tx.data);
- return accounts.filter(c=>contaNoMes(c,mes,payments,currentMonth()).visivel &&
+ return accounts.filter(c=>c.compra_lancamento_id!==tx.id&&contaNoMes(c,mes,payments,currentMonth()).visivel &&
   Math.round(Number(tx.valor)*100)===Math.round(valorContaNoMes(c,mes)*100) && norm(tx.local)===norm(c.descricao));
 }
 function askAccountForExpense(tx,candidates,payments){
@@ -2614,7 +2679,7 @@ const TOUR_STEPS = [
   {
     "pagina": "contas.html",
     "titulo": "Preencher a conta",
-    "texto": "Informe descrição, classe, categoria, valor e vencimento. No Casal, informe também o rateio.",
+    "texto": "Informe descrição, classe, categoria, valor e vencimento. O primeiro mês de pagamento pode ser diferente do mês da compra. Em Parcelado, marque Registrar o gasto no mês do lançamento para criar o gasto pelo valor total na data escolhida; as parcelas seguem o calendário sem contar o gasto novamente. No Casal, informe também o rateio.",
     "seletor": "#conta-form"
   },
   {
@@ -2917,7 +2982,7 @@ function renderMonthlyAccounts(){
   const row=document.createElement("div");row.className="conta-row";
   const desc=document.createElement("span");desc.className="conta-desc";
   const legacy=fixas.find(f=>f.conta_id===c.id&&!f.arquivada);
-  desc.textContent=c.descricao+" · "+c.classe+" · "+c.categoria+" · dia "+c.dia+" · "+brl(c.valor_parcela)+(c.ativa===false?" · Inativa/quitada":"")+(legacy?.tipo==="recorrente"?" · Recorrência anterior preservada":"")+(legacy?.unificacao_revisar?" · Revisar: cadastro anterior "+brl(legacy.valor)+" / dia "+legacy.dia:"");
+  desc.textContent=c.descricao+" · "+c.classe+" · "+c.categoria+" · dia "+c.dia+" · "+brl(c.valor_parcela)+" · Pagamentos a partir de "+monthName(c.inicio_mes||currentMonth())+(c.compra_lancamento_id?" · Gasto lançado em "+monthName(c.data_gasto.slice(0,7)):"")+(c.ativa===false?" · Inativa/quitada":"")+(legacy?.tipo==="recorrente"?" · Recorrência anterior preservada":"")+(legacy?.unificacao_revisar?" · Revisar: cadastro anterior "+brl(legacy.valor)+" / dia "+legacy.dia:"");
   const edit=document.createElement("button");edit.type="button";edit.className="btn-ghost btn-mini";edit.textContent="Editar";
   edit.addEventListener("click",()=>{mensalEditingWorkspace=Store.space.workspaceId;preencherFormConta(c.id);});
   const remove=document.createElement("button");remove.type="button";remove.className="btn-link";remove.textContent="Excluir";
