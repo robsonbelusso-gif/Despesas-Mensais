@@ -628,3 +628,24 @@ main .card > .period-heading > h2 { flex:1; }
 }
 #dashboard-planned-list > details,
 #report-account-list > details { clear:both; margin-bottom:12px; }
+
+/* Keep the iPhone status area and app header on one opaque surface. */
+html { background-color: #202124; }
+@media (max-width: 900px) {
+  header {
+    background: #202124;
+    opacity: 1;
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top, 0px);
+    background: #202124;
+    pointer-events: none;
+    z-index: 45;
+  }
+}
