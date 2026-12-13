@@ -571,3 +571,22 @@ main .card > .period-heading > h2 { flex:1; }
  main .card > .period-heading > h2,
  main .card > .actions > h2 { padding:9px 10px; font-size:1.05rem; }
 }
+
+/* Mantém o acesso a Contas separado da revisão de correspondências. */
+#dashboard-planned-list > a.btn-ghost,
+#report-account-list > a.btn-ghost {
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ width:fit-content;
+ max-width:100%;
+ box-sizing:border-box;
+ margin:16px 0 12px;
+ min-height:44px;
+ white-space:normal;
+ line-height:1.4;
+ text-align:center;
+ text-decoration:none;
+}
+#dashboard-planned-list > details,
+#report-account-list > details { clear:both; margin-bottom:12px; }
