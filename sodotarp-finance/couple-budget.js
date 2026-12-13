@@ -65,21 +65,8 @@ function paintCoupleBudget(ws,month){
    "Saldo previsto":"Entradas do casal menos saídas previstas. É uma estimativa, não o saldo bancário. Depende da autorização dos dois para entradas e contas pessoais."
   };
   info.dataset.info=explanation;
-  const tip=budgetElement("span",hoverText[label],"info-tip");
-  tip.id="couple-budget-tip-"+cards.children.length;
-  tip.setAttribute("role","tooltip");info.setAttribute("aria-describedby",tip.id);info.append(tip);
-  info.addEventListener("click",event=>{
-   event.stopPropagation();
-   if(!document.getElementById("info-modal")&&typeof initInfo==="function")initInfo();
-   const modal=document.getElementById("info-modal"),text=document.getElementById("info-modal-text");
-   if(modal&&text){
-    text.textContent=explanation;
-    const panel=modal.querySelector(".info-modal-card");
-    if(panel){panel.style.maxHeight="calc(100dvh - 40px)";panel.style.overflowY="auto";panel.style.overscrollBehavior="contain";panel.style.boxSizing="border-box";}
-    modal.setAttribute("role","dialog");modal.setAttribute("aria-label",label);modal.hidden=false;
-    document.getElementById("info-modal-fechar")?.focus({preventScroll:true});
-   }
-  });
+  info.dataset.infoSummary=hoverText[label];
+  info.dataset.infoTitle=label;
   heading.append(info);card.append(heading,budgetElement("div",value==null?"Aguardando autorização":brl(arredondar(value)),"value"),budgetElement("div",note,"sub"));cards.append(card);
  }
  host.append(cards);
