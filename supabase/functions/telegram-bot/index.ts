@@ -28,7 +28,7 @@ async function tg(method: string, body: Record<string, unknown>) {
   return await r.json().catch(() => ({}));
 }
 const send = (chat_id: number, text: string, reply_markup?: unknown) =>
-  tg("sendMessage", { chat_id, text, parse_mode: "HTML", reply_markup: reply_markup || { keyboard: [[{ text: "Menu" }]], resize_keyboard: true, is_persistent: true } });
+  tg("sendMessage", { chat_id, text, parse_mode: "HTML", reply_markup: reply_markup || { remove_keyboard: true } });
 
 async function sb(path: string, method = "GET", body?: unknown) {
   const r = await fetch(`${SB_URL}/rest/v1/${path}`, {
@@ -173,11 +173,7 @@ async function reviewExpenseName(chatId:number,pendId:string,d:any,categoria?:st
  return true;
 }
 async function handleNameConversation(chatId:number,userId:string,text:string):Promise<boolean>{
- if(text.trim()==="Menu"||text.trim()==="/menu"){
- await send(chatId,"O que você deseja fazer?",{keyboard:[[{text:"Corrigir nome do último gasto"}],[{text:"Voltar ao lançamento"}]],resize_keyboard:true});return true;
- }
- if(text.trim()==="Voltar ao lançamento"){await send(chatId,"Envie o valor e o nome do gasto para lançar. Se já houver uma etapa em andamento, continue pelos botões da conversa.");return true;}
- const menu=text.trim()==="Corrigir nome do último gasto";
+  const menu=text.trim()==="Corrigir nome do último gasto"||/^\/corrigir(?:@\w+)?\s*$/iu.test(text.trim());
  const result=await sb("telegram_pendentes?chat_id=eq."+chatId+"&user_id=eq."+userId+"&order=created_at.desc&limit=1&select=*");
  if(!result.ok){if(menu){await send(chatId,"Não consegui consultar a conversa. Tente novamente.");return true;}return false;}
  const row=result.data?.[0],d=row?.dados,active=row&&new Date(row.expira)>new Date();
@@ -712,14 +708,29 @@ async function requestDescriptionCorrection(chatId:number,userId:string,text:str
  return true;
 }
 
+const nativeCommands=[{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
+let nativeMenuPromise:Promise<boolean>|undefined;
+async function ensureNativeMenu():Promise<boolean>{
+ if(!nativeMenuPromise)nativeMenuPromise=(async()=>{
+  for(const scope of [{type:"default"},{type:"all_private_chats"}])for(const language_code of ["","pt"]){
+   const result=await tg("setMyCommands",{commands:nativeCommands,scope,language_code});
+   if(!result.ok)return false;
+  }
+  const result=await tg("getMyCommands",{scope:{type:"all_private_chats"},language_code:"pt"});
+  return result.ok&&result.result?.some((c:any)=>c.command==="corrigir")===true;
+ })().catch(()=>false);
+ const ok=await nativeMenuPromise;if(!ok)nativeMenuPromise=undefined;return ok;
+}
+
 serve(async (req) => {
-  if (req.method !== "POST") return new Response("ok");
+  if (req.method !== "POST") return Response.json({nativeMenuReady:await ensureNativeMenu()});
   const body = await req.json().catch(() => ({}));
   if (TG_SECRET) {
     const sig = req.headers.get("x-telegram-bot-api-secret-token") || "";
     if (sig !== TG_SECRET) return new Response("unauthorized", { status: 401 });
   }
   const update = body;
+  await ensureNativeMenu();
   try {
     // ---- /start CODIGO: vincular conta ----
     const msg = update.message;
@@ -750,7 +761,7 @@ serve(async (req) => {
 
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
       await send(msg.chat.id,"Para cadastrar despesas fixas, use /fixa. Para informar total, parcelas e primeiro mês, use /parcelada. O cadastro vai para Despesas mensais do app, com revisão antes de salvar. Use /cancelar para sair.");
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe houver uma conta com mesmo nome, valor e mês, pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria. Antes de salvar, mostro o nome entendido com Nome correto e Editar nome. Para corrigir depois, abra Menu → Corrigir nome do último gasto e digite apenas o nome. Mostro o registro e peço confirmação antes de alterar.");
+      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Não mande só o número</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe houver uma conta com mesmo nome, valor e mês, pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria. Antes de salvar, mostro o nome entendido com Nome correto e Editar nome. Para corrigir depois, abra o menu do Telegram → Corrigir nome do último gasto e digite apenas o nome. Mostro o registro e peço confirmação antes de alterar.");
       return new Response("ok");
     }
     // O bot usa credenciais de serviço: aplica a assinatura antes de qualquer fluxo financeiro.
@@ -970,7 +981,7 @@ serve(async (req) => {
         const saved=await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id,"PATCH",{dados:next});
         if(!saved.ok){await send(cb.message.chat.id,"Não consegui confirmar o nome. Tente novamente.");return new Response("ok");}
         await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:"Nome confirmado: "+next.loja});
-        await send(cb.message.chat.id,"Nome confirmado: <b>"+escHtml(next.loja)+"</b>. Depois de salvar, a opção de corrigir o último gasto fica no Menu.");
+        await send(cb.message.chat.id,"Nome confirmado: <b>"+escHtml(next.loja)+"</b>. Para editar depois de salvar, use Corrigir nome do último gasto no menu do Telegram.");
         if(next.categoria)await proximoPasso({chatId:cb.message.chat.id,pendId,userId:row.user_id,dados:next,categoria:next.categoria});
         else await responderCategoria(cb.message.chat.id,next,pendId);
         return new Response("ok");
