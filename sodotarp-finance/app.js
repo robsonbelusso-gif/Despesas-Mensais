@@ -3362,6 +3362,44 @@ function initBottomNavViewport() {
   update();
 }
 
+function initMobileMoreNav() {
+  const nav=document.querySelector(".bottomnav");
+  const top=document.querySelector("nav.topnav");
+  const panel=top?.querySelector(".mobile-menu-panel");
+  const links=panel?.querySelector(".page-nav");
+  if(!nav||!panel||!links||document.getElementById("mobile-more-dialog"))return;
+  const old=nav.querySelector('[data-nav="relatorio"]');
+  if(!old)return;
+  const more=document.createElement("button");
+  more.type="button";more.className="mobile-more-button";more.textContent="Mais";
+  more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-controls","mobile-more-dialog");
+  old.replaceWith(more);
+  const dialog=document.createElement("dialog");
+  dialog.id="mobile-more-dialog";dialog.className="mobile-more-dialog";
+  dialog.setAttribute("aria-labelledby","mobile-more-title");
+  const heading=document.createElement("div");heading.className="mobile-more-heading";
+  const title=document.createElement("h2");title.id="mobile-more-title";title.textContent="Mais opções";
+  const close=document.createElement("button");close.type="button";close.className="btn-ghost";close.textContent="Fechar";
+  heading.append(title,close);dialog.append(heading);
+  const content=document.createElement("div");content.className="mobile-more-content";dialog.append(content);
+  document.body.append(dialog);
+  const status=panel.querySelector(".topnav-status");
+  const mobile=window.matchMedia("(max-width: 899px)");
+  const dismiss=()=>{if(dialog.open)dialog.close();};
+  const sync=()=>{
+    dismiss();
+    const target=mobile.matches?content:panel;
+    target.append(links);if(status)target.append(status);
+  };
+  sync();mobile.addEventListener?.("change",sync);
+  more.addEventListener("click",()=>{dialog.showModal();document.body.classList.add("finance-more-open");close.focus({preventScroll:true});});
+  close.addEventListener("click",dismiss);
+  dialog.addEventListener("close",()=>{document.body.classList.remove("finance-more-open");if(mobile.matches)more.focus({preventScroll:true});});
+  content.addEventListener("click",event=>{if(event.target.closest("a[href]"))dismiss();});
+  const mainPages=["dashboard","lancar","contas","lancamentos"];
+  more.classList.toggle("active",!mainPages.includes(document.body.dataset.page||"dashboard"));
+}
+
 function initNav() {
   // Garante a barra inferior mesmo numa página antiga em cache: o Safari
   // (e o ícone da tela de início) pode guardar o HTML de uma versão sem a
@@ -3454,6 +3492,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Navegação e Tour respondem antes das consultas financeiras mais demoradas.
   safe(initNav);
+  safe(initMobileMoreNav);
   safe(initBottomNavViewport);
   safe(initTour);
 
