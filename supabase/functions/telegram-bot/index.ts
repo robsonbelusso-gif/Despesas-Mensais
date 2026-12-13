@@ -287,45 +287,35 @@ function descricaoCasaCom(a, b) {
   const palavrasC = c.split(" ").filter((w) => w.length > 2);
   return palavrasC.length > 0 && palavrasC.every((w) => palavrasG.has(w));
 }
-function contaValeNoMesAutoBot(c, mes) {
-  if (!c || c.ativa === false) return false;
-  const inicio = c.inicio_mes || mes;
-  if (mes < inicio) return false;
-  if (c.categoria === "Parcelado" && Number(c.parcelas) <= 0) return false;
-  if (c.categoria !== "Parcelado" && c.classe !== "Fixa" && mes !== inicio) return false;
-  return true;
+function contaValeNoMesAutoBot(c,mes){
+ if(!c||c.ativa===false||mes<(c.inicio_mes||mes))return false;
+ if(c.categoria==="Parcelado"){
+  const start=c.inicio_mes||mes,n=Number(c.parcelas_total||c.parcelas||1),i=(Number(mes.slice(0,4))-Number(start.slice(0,4)))*12+Number(mes.slice(5))-Number(start.slice(5));return i>=0&&i<n;
+ }
+ return c.classe==="Fixa"||mes===(c.inicio_mes||mes);
 }
 // Registra o pagamento do mês e consome 1 parcela (parcelada), igual ao
 // "Dar baixa" do app. Retorna "ok" (marcou), "ja" (já estava pago no mês)
 // ou "erro". Usado pela baixa automática e pelo "marcar como paga" do
 // "Levar para Contas" quando a conta já existe.
-async function marcarContaPaga(conta, mes: string): Promise<string> {
-  const ja = await sb(`contas_pagamentos?conta_id=eq.${conta.id}&mes=eq.${mes}&select=conta_id`);
-  if (ja.ok && Array.isArray(ja.data) && ja.data.length) return "ja"; // já paga no mês: idempotente
-  const ins = await sb("contas_pagamentos", "POST", [{ conta_id: conta.id, mes }]);
-  if (!ins.ok) { console.log("[tg] baixa: falhou ao registrar pagamento", JSON.stringify(ins.data).slice(0, 200)); return "erro"; }
-  // Consome 1 parcela nas parceladas, igual ao "Dar baixa" do app.
-  let patch = null;
-  if (conta.categoria === "Parcelado") {
-    if (Number(conta.parcelas) > 1) patch = { parcelas: Number(conta.parcelas) - 1 };
-    else if (mes === (conta.inicio_mes || mes)) { if (conta.classe !== "Fixa") patch = { ativa: false }; }
-    else patch = { parcelas: 0, ativa: false };
-  } else if (conta.classe !== "Fixa" && mes === (conta.inicio_mes || mes)) {
-    patch = { ativa: false };
-  }
-  if (patch) await sb(`contas?id=eq.${conta.id}`, "PATCH", patch);
-  return "ok";
+async function marcarContaPaga(conta,mes:string,userId:string):Promise<string>{
+ const result=await sb("rpc/finance_baixa_conta","POST",{p_conta:conta.id,p_mes:mes,p_desfazer:false,p_user:userId});
+ return result.ok?(result.data?.alterou?"ok":"ja"):"erro";
 }
-
+function botAmount(c,mes){
+ const n=Number(c.parcelas_total||c.parcelas||1),v=Number(c.valor_parcela),total=Number(c.valor_total),start=c.inicio_mes;
+ const i=start?(Number(mes.slice(0,4))-Number(start.slice(0,4)))*12+Number(mes.slice(5))-Number(start.slice(5)):-1;
+ return c.categoria==="Parcelado"&&i===n-1&&Math.abs(total-v*n)<=n*0.01+0.000001?Math.round((total-v*(n-1))*100)/100:v;
+}
 function accountMatchName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();}
 async function perguntarVinculoConta(userId:string,workspaceId:string,d,pendId:string,chatId:number,messageId?:number){
  const mes=d.data.slice(0,7),q=await sb("contas?workspace_id=eq."+workspaceId+"&select=*");
  if(!q.ok||!Array.isArray(q.data))return false;
  const paid=await sb("contas_pagamentos?mes=eq."+mes+"&select=conta_id");
  if(!paid.ok)return false;
- const candidates=q.data.filter(c=>(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(Number(c.valor_parcela)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
+ const candidates=q.data.filter(c=>(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(botAmount(c,mes)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
  if(!candidates.length)return false;
- const dados={...d,vinculoConta:true,vinculoWorkspace:workspaceId,vinculoCandidates:candidates.map(c=>c.id)};
+ const dados={...d,lancamentoId:pendId,vinculoConta:true,vinculoWorkspace:workspaceId,vinculoCandidates:candidates.map(c=>c.id)};
  const saved=await sb("telegram_pendentes?id=eq."+pendId,"PATCH",{dados});
  if(!saved.ok){await send(chatId,"Gasto salvo. Não consegui abrir a revisão da conta; confira em Contas a pagar.");return true;}
  const buttons=candidates.map((c,i)=>[{text:("É o pagamento de "+c.descricao).slice(0,60),callback_data:"vinc:"+pendId+":"+i}]);
@@ -883,20 +873,15 @@ serve(async (req) => {
         if(ws!==row.user_id&&ws!==casal)return new Response("ok");
         const q=await sb("contas?workspace_id=eq."+ws+"&select=*"),paid=await sb("contas_pagamentos?mes=eq."+mes+"&select=conta_id");
         if(!q.ok||!paid.ok){await send(cb.message.chat.id,"Gasto salvo. Não consegui consultar as contas; revise pelo app.");return new Response("ok");}
-        const candidates=q.data.filter(c=>d.vinculoCandidates?.includes(c.id)&&(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(Number(c.valor_parcela)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
+        const candidates=q.data.filter(c=>d.vinculoCandidates?.includes(c.id)&&(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(botAmount(c,mes)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
         const chosen=terceiro==="outro"?null:q.data.find(c=>c.id===d.vinculoCandidates?.[Number(terceiro)]&&candidates.some(x=>x.id===c.id));
         if(terceiro!=="outro"&&!chosen){await send(cb.message.chat.id,"A conta mudou desde a pergunta. O gasto permanece salvo; confira o vínculo pelo app.");return new Response("ok");}
         for(const c of candidates){
-          const decision={workspace_id:ws,conta_id:c.id,mes,manter_separado:!chosen||c.id!==chosen.id};
-          const existing=await sb("finance_account_reconciliation?conta_id=eq."+c.id+"&mes=eq."+mes+"&workspace_id=eq."+ws+"&select=conta_id");
-          if(!existing.ok){await send(cb.message.chat.id,"Não consegui salvar a revisão. O gasto continua salvo.");return new Response("ok");}
-          const saved=existing.data?.length
-            ?await sb("finance_account_reconciliation?conta_id=eq."+c.id+"&mes=eq."+mes+"&workspace_id=eq."+ws,"PATCH",decision)
-            :await sb("finance_account_reconciliation","POST",[decision]);
+          const saved=await sb("rpc/finance_revisar_vinculo","POST",{p_conta:c.id,p_mes:mes,p_lancamento:d.lancamentoId||pendId,p_separado:!chosen||c.id!==chosen.id,p_user:row.user_id});
           if(!saved.ok){await send(cb.message.chat.id,"Não consegui salvar a revisão. O gasto continua salvo; confira pelo app.");return new Response("ok");}
         }
         if(chosen){
-          const result=await marcarContaPaga(chosen,mes);
+          const result=await marcarContaPaga(chosen,mes,row.user_id);
           if(result==="erro"){await send(cb.message.chat.id,"Gasto salvo e vínculo registrado. A baixa não foi confirmada; tente o botão novamente ou confira no app.");return new Response("ok");}
         }
         await sb("telegram_pendentes?id=eq."+pendId,"DELETE");
@@ -1071,7 +1056,7 @@ serve(async (req) => {
         }
         const conta = d.contaExistente;
         const mes = d.contaExistenteMes || new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
-        const r = conta ? await marcarContaPaga(conta, mes) : "erro";
+        const r = conta ? await marcarContaPaga(conta, mes, row.user_id) : "erro";
         await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
         const texto = r === "ok"
           ? `🧾 Conta <b>${escHtml(conta.descricao)}</b> marcada como paga em ${mes.slice(5, 7)}/${mes.slice(0, 4)}.`

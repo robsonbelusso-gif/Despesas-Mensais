@@ -102,7 +102,7 @@ document.addEventListener("DOMContentLoaded",()=>{
       status("Importando… não feche esta tela.");
       const client=await Store._ensureClient();
       // Reconfere o servidor antes da gravação; não confia apenas no cache.
-      const fresh=await client.from("lancamentos").select("data,valor,local,kind").eq("workspace_id",Store.space.workspaceId);
+      const fresh={data:await Store._fetchAll(()=>client.from("lancamentos").select("id,data,valor,local,kind").eq("workspace_id",Store.space.workspaceId).order("id",{ascending:true}))};
       if(fresh.error)throw fresh.error;
       const known=new Set((fresh.data||[]).filter(t=>(t.kind||"expense")==="expense").map(key));
       // Bloqueia duplicidades novas desde a prévia; as já sinalizadas exigiram seleção explícita.
