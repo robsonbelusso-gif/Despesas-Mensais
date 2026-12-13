@@ -1,0 +1,9 @@
+# Auditoria financeira — 13/12/2026
+
+Correções: edição de lançamentos próprios não históricos protegida por RLS; baixa/desfazer em RPC transacional com bloqueio de linha e idempotência; calendário fixo pelo primeiro mês e parcelas_total; centavos na última parcela; preservação de snapshots pagos; rateio por centavos; confirmação vinculada ao lançamento específico; categorias preservadas no carregamento; leitura paginada; falhas de gravação sem falso sucesso; prevenção de restauração automática de caches antigos, preservados para recuperação; escape de texto nos visuais financeiros.
+
+Backend: finance_baixa_conta, finance_revisar_vinculo, finance_valor_conta_mes e finance_total_contas_mes. Novos campos: contas.parcelas_total; finance_account_reconciliation.lancamento_id e gastos_diferentes. Mudanças registradas nas migrações do Supabase em 13/12/2026. Um checkpoint privado dos cadastros anteriores foi preservado em finance_archive. Nenhum dado financeiro privado integra este documento ou os testes versionados.
+
+Validação: 152 combinações de espaço/mês cruzadas entre backend e frontend; 60 cenários de centavos em parcelamentos; 199 rateios de valores ímpares/pares; edição própria, acesso pessoal negado a outro usuário, vínculo específico, baixa idempotente, desfazer e mês fora do parcelamento testados em transações revertidas. Falhas de conexão, paginação de 1.234 registros, cache antigo, diálogo de revisão e escape HTML testados localmente. Execute node sodotarp-finance/tests/financial-engine.cjs para a regressão reproduzível com dados fictícios.
+
+Limites: entradas usam a base mensal atualmente cadastrada; previsões não são saldo bancário; sugestões de vínculo usam nome, valor e competência, com confirmação humana. Registros históricos parecidos não são removidos automaticamente. Aprovação em testes e ausência de alertas críticos não equivalem a garantia absoluta contra falhas ou incidentes.

@@ -298,11 +298,12 @@ const Store = {
       dia: Math.min(31, Math.max(1, Number(c.dia ?? c.dia_vencimento) || 1)),
       valor_total: valorTotal,
       parcelas,
+      parcelas_total:Number(c.parcelas_total)||null,
       valor_parcela: Number.isFinite(valorParcela) && valorParcela > 0
         ? Math.round(valorParcela * 100) / 100
         : (parcelas > 0 ? Math.round((valorTotal / parcelas) * 100) / 100 : Math.round(valorTotal * 100) / 100),
       split_user_id: c.split_user_id || null,
-      split_pct: Math.min(100, Math.max(0, Number(c.split_pct) ?? 50)),
+      split_pct: Number.isFinite(Number(c.split_pct))&&c.split_pct!=null?Math.min(100,Math.max(0,Number(c.split_pct))):50,
       inicio_mes: c.inicio_mes || null,
       ativa: c.ativa !== false,
     };
@@ -455,6 +456,17 @@ const Store = {
 
   /* ---------- Carga por espaço ---------- */
 
+  _preserveUnconfirmed(kind,space,local,remote){
+    const keyOf=r=>r.id||(r.conta_id+":"+r.mes),ids=new Set(remote.map(keyOf));
+    const missing=local.filter(r=>!ids.has(keyOf(r)));if(!missing.length)return;
+    try{const key=this._dataKey("finance-local-recovery"),archive=JSON.parse(localStorage.getItem(key)||"{}"),section=space.workspaceId+":"+kind;
+      const previous=archive[section]||[];archive[section]=[...new Map([...previous,...missing].map(r=>[keyOf(r),r])).values()];localStorage.setItem(key,JSON.stringify(archive));}
+    catch(error){throw new Error("Não foi possível preservar cópias locais. Libere espaço no navegador antes de sincronizar.");}
+  },
+  async _fetchAll(query){
+    const rows=[];for(let offset=0;;offset+=500){const r=await query().range(offset,offset+499);if(r.error)throw r.error;rows.push(...(r.data||[]));if((r.data||[]).length<500)return rows;}
+  },
+
   async _loadNovosFor(space) {
     const local = this.loadLocalNovos(space.tipo);
     if (!this._authOn() || !space.workspaceId || String(space.workspaceId).startsWith("local-")) {
@@ -462,36 +474,9 @@ const Store = {
     }
     try {
       const client = await this._ensureClient();
-      const { data, error } = await client
-        .from(SUPABASE_TABLE)
-        .select("*")
-        .eq("workspace_id", space.workspaceId)
-        .order("data", { ascending: true });
-      if (error) throw error;
+      const data=await this._fetchAll(()=>client.from(SUPABASE_TABLE).select("*").eq("workspace_id",space.workspaceId).order("data",{ascending:true}).order("id",{ascending:true}));
       const remote = (data || []).map((r) => this._fromRow(r));
-      if (remote.length === 0 && local.length > 0) {
-        // Primeira sincronização deste espaço: sobe o que estava só aqui.
-        // Mas antes confere se essas linhas já existem no banco: uma cópia
-        // local pode ser de um lançamento que mudou de espaço (bot, outro
-        // aparelho) ou foi apagado — essa cópia NÃO volta para o banco e
-        // sai do cache local, senão o lançamento aparece nos dois espaços.
-        const ids = local.map((t) => t.id).filter(Boolean);
-        const existentes = new Set();
-        if (ids.length) {
-          const { data: ex } = await client.from(SUPABASE_TABLE).select("id").in("id", ids);
-          (ex || []).forEach((r) => existentes.add(r.id));
-        }
-        const novos = local.filter((t) => !existentes.has(t.id));
-        if (novos.length) {
-          const { error: upErr } = await client
-            .from(SUPABASE_TABLE)
-            .insert(novos.map((t) => this._toRow({ ...t, workspace_id: space.workspaceId })));
-          if (upErr) throw upErr;
-        }
-        this.saveLocalNovos(space.tipo, novos);
-        this._setStatus("sync");
-        return novos;
-      }
+      this._preserveUnconfirmed("gastos",space,local,remote);
       this.saveLocalNovos(space.tipo, remote);
       this._setStatus("sync");
       return remote;
@@ -568,33 +553,7 @@ const Store = {
         dia: Number(r.dia),
         workspace_id: r.workspace_id,
       }));
-      if (remote.length === 0 && local.length > 0) {
-        // Só sobe o que é novo de verdade: uma cópia local de uma fixa
-        // que já existe no banco (mudou de espaço ou foi apagada) não
-        // volta para o banco e sai do cache local.
-        const ids = local.map((f) => f.id).filter(Boolean);
-        const existentes = new Set();
-        if (ids.length) {
-          const { data: ex } = await client.from(SUPABASE_FIXAS).select("id").in("id", ids);
-          (ex || []).forEach((r) => existentes.add(r.id));
-        }
-        const novas = local.filter((f) => !existentes.has(f.id));
-        if (novas.length) {
-          const rows = novas.map((f) => ({
-            id: f.id,
-            workspace_id: space.workspaceId,
-            descricao: f.descricao,
-            valor: f.valor,
-            categoria: f.categoria,
-            dia: f.dia,
-          }));
-          const { error: upErr } = await client.from(SUPABASE_FIXAS).insert(rows);
-          if (upErr) throw upErr;
-        }
-        const others = localAll.filter((f) => (f.espaco || "casal") !== space.tipo);
-        this.saveLocalFixas([...others, ...novas]);
-        return novas;
-      }
+      this._preserveUnconfirmed("fixas",space,local,remote);
       const others = localAll.filter((f) => (f.espaco || "casal") !== space.tipo);
       this.saveLocalFixas([...others, ...remote]);
       return remote;
@@ -628,35 +587,7 @@ const Store = {
         vencimento_dia: r.vencimento_dia || null,
         workspace_id: r.workspace_id,
       }));
-      if (remote.length === 0 && local.length > 0) {
-        // Só sobe o que é novo de verdade: uma cópia local de um cartão
-        // que já existe no banco (mudou de espaço ou foi apagado) não
-        // volta para o banco e sai do cache local.
-        const ids = local.map((c) => c.id).filter(Boolean);
-        const existentes = new Set();
-        if (ids.length) {
-          const { data: ex } = await client.from(SUPABASE_CARTOES).select("id").in("id", ids);
-          (ex || []).forEach((r) => existentes.add(r.id));
-        }
-        const novos = local.filter((c) => !existentes.has(c.id));
-        if (novos.length) {
-          const rows = novos.map((c) => ({
-            id: c.id,
-            workspace_id: space.workspaceId,
-            user_id: this.uid,
-            nome: c.nome,
-            banco: c.banco,
-            pessoa: c.pessoa,
-            fechamento_dia: c.fechamento_dia || null,
-            vencimento_dia: c.vencimento_dia || null,
-          }));
-          const { error: upErr } = await client.from(SUPABASE_CARTOES).insert(rows);
-          if (upErr) throw upErr;
-        }
-        const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
-        this.saveLocalCartoes([...others, ...novos]);
-        return novos;
-      }
+      this._preserveUnconfirmed("cartoes",space,local,remote);
       const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
       this.saveLocalCartoes([...others, ...remote]);
       return remote;
@@ -687,105 +618,42 @@ const Store = {
     try {
       const client = await this._ensureClient();
       // --- contas ---
-      const { data, error } = await client
-        .from(SUPABASE_CONTAS)
-        .select("*")
-        .eq("workspace_id", space.workspaceId)
-        .order("dia_vencimento", { ascending: true });
-      if (error) throw error;
+      const data=await this._fetchAll(()=>client.from(SUPABASE_CONTAS).select("*").eq("workspace_id",space.workspaceId).order("id",{ascending:true}));
       let remote = (data || []).map((r) => this.normalizeConta({
         id: r.id, espaco: space.tipo, workspace_id: r.workspace_id, user_id: r.user_id,
-        descricao: r.descricao, classe: r.classe, categoria: r.categoria,
+        descricao: r.descricao, classe: r.classe, categoria: r.categoria, categoria_gasto:r.categoria_gasto,parcelas_total:r.parcelas_total,
         conta_pagamento: r.conta_pagamento, banco: r.banco, dia: r.dia_vencimento,
         valor_total: Number(r.valor_total), parcelas: Number(r.parcelas),
         valor_parcela: Number(r.valor_parcela),
         split_user_id: r.split_user_id, split_pct: Number(r.split_pct),
         inicio_mes: r.inicio_mes, ativa: r.ativa !== false,
       }));
-      if (remote.length === 0 && local.length > 0) {
-        const ids = local.map((c) => c.id).filter(Boolean);
-        const existentes = new Set();
-        if (ids.length) {
-          const { data: ex } = await client.from(SUPABASE_CONTAS).select("id").in("id", ids);
-          (ex || []).forEach((r) => existentes.add(r.id));
-        }
-        const novas = local.filter((c) => !existentes.has(c.id));
-        if (novas.length) {
-          const rows = novas.map((c) => this._contaToRow(c, space.workspaceId));
-          const { error: upErr } = await client.from(SUPABASE_CONTAS).insert(rows);
-          if (upErr) throw upErr;
-        }
-        const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
-        this.saveLocalContas([...others, ...novas]);
-        remote = novas;
-      } else {
-        const others = localAll.filter((c) => (c.espaco || "casal") !== space.tipo);
-        this.saveLocalContas([...others, ...remote]);
-      }
+      this._preserveUnconfirmed("contas",space,local,remote);
+      this.saveLocalContas([...localAll.filter(c=>(c.espaco||"casal")!==space.tipo),...remote]);
       // --- baixas (só das contas deste espaço) ---
       const ids = remote.map((c) => c.id);
       let pagamentos = [];
       if (ids.length) {
-        const { data: pag, error: pagErr } = await client
-          .from(SUPABASE_CONTAS_PAG)
-          .select("*")
-          .in("conta_id", ids);
-        if (pagErr) throw pagErr;
-        pagamentos = (pag || []).map(p=>({...p,espaco:space.tipo}));
-        if (pagamentos.length === 0 && localPag.length > 0) {
-          const subidas = localPag.filter((p) => ids.includes(p.conta_id));
-          const rows = subidas.map((p) => ({ conta_id: p.conta_id, mes: p.mes }));
-          if (rows.length) {
-            const { error: upErr } = await client.from(SUPABASE_CONTAS_PAG).upsert(rows, { onConflict: "conta_id,mes" });
-            if (upErr) throw upErr;
-          }
-          const others = localPagAll.filter((p) => (p.espaco || "casal") !== space.tipo);
-          this.saveLocalContasPag([...others, ...subidas]);
-          pagamentos = subidas;
-        } else {
-          const others = localPagAll.filter((p) => (p.espaco || "casal") !== space.tipo);
-          this.saveLocalContasPag([...others, ...pagamentos]);
+        const pag=[];
+        for(let i=0;i<ids.length;i+=100){
+          pag.push(...await this._fetchAll(()=>client.from(SUPABASE_CONTAS_PAG).select("*").in("conta_id",ids.slice(i,i+100)).order("conta_id",{ascending:true}).order("mes",{ascending:true})));
         }
+        pagamentos=pag.map(p=>({...p,espaco:space.tipo}));
       }
+      this._preserveUnconfirmed("baixas",space,localPag,pagamentos);
+      this.saveLocalContasPag([...localPagAll.filter(p=>(p.espaco||"casal")!==space.tipo),...pagamentos]);
       // --- entradas ---
-      const { data: ent, error: entErr } = await client
-        .from(SUPABASE_ENTRADAS)
-        .select("*")
-        .eq("workspace_id", space.workspaceId)
-        .order("descricao", { ascending: true });
-      if (entErr) throw entErr;
+      const ent=await this._fetchAll(()=>client.from(SUPABASE_ENTRADAS).select("*").eq("workspace_id",space.workspaceId).order("id",{ascending:true}));
       let entradas = (ent || []).map((r) => this.normalizeEntrada({
         id: r.id, espaco: space.tipo, workspace_id: r.workspace_id, user_id: r.user_id,
         descricao: r.descricao, valor: Number(r.valor), dia: r.dia, pessoa: r.pessoa,
       }));
-      if (entradas.length === 0 && localEnt.length > 0) {
-        const idsE = localEnt.map((e) => e.id).filter(Boolean);
-        const existentes = new Set();
-        if (idsE.length) {
-          const { data: ex } = await client.from(SUPABASE_ENTRADAS).select("id").in("id", idsE);
-          (ex || []).forEach((r) => existentes.add(r.id));
-        }
-        const novas = localEnt.filter((e) => !existentes.has(e.id));
-        if (novas.length) {
-          const rows = novas.map((e) => ({
-            id: e.id, workspace_id: space.workspaceId, user_id: this.uid,
-            descricao: e.descricao, valor: e.valor, dia: e.dia, pessoa: e.pessoa,
-          }));
-          const { error: upErr } = await client.from(SUPABASE_ENTRADAS).insert(rows);
-          if (upErr) throw upErr;
-        }
-        const others = localEntAll.filter((e) => (e.espaco || "casal") !== space.tipo);
-        this.saveLocalEntradas([...others, ...novas]);
-        entradas = novas;
-      } else {
-        const others = localEntAll.filter((e) => (e.espaco || "casal") !== space.tipo);
-        this.saveLocalEntradas([...others, ...entradas]);
-      }
-      const reconciliation=await client.from("finance_account_reconciliation").select("conta_id,mes,manter_separado").eq("workspace_id",space.workspaceId);
-      if(reconciliation.error)throw reconciliation.error;
+      this._preserveUnconfirmed("entradas",space,localEnt,entradas);
+      this.saveLocalEntradas([...localEntAll.filter(e=>(e.espaco||"casal")!==space.tipo),...entradas]);
+      const reconciliation={data:await this._fetchAll(()=>client.from("finance_account_reconciliation").select("conta_id,mes,manter_separado,lancamento_id,gastos_diferentes").eq("workspace_id",space.workspaceId).order("conta_id",{ascending:true}).order("mes",{ascending:true}))};
       reconciliationCache[space.workspaceId]=reconciliation.data||[];
       try{localStorage.setItem(this._dataKey("finance-reconciliation"),JSON.stringify(reconciliationCache));}catch{}
-      return { contas: remote, pagamentos, entradas, reconciliacoes:reconciliation.data||[] };
+      return { contas: remote, pagamentos, entradas, reconciliacoes:reconciliation.data||[],remoteConfirmed:true };
     } catch (e) {
       console.warn("Supabase indisponível para contas, usando modo local:", e);
       return vazio;
@@ -806,6 +674,7 @@ const Store = {
       dia_vencimento: c.dia,
       valor_total: c.valor_total,
       parcelas: c.parcelas,
+      parcelas_total:c.parcelas_total,
       valor_parcela: c.valor_parcela,
       split_user_id: c.split_user_id || null,
       split_pct: c.split_pct,
@@ -944,102 +813,39 @@ const Store = {
 
   /* ---------- Lançamentos novos ---------- */
 
-  async add(tx, currentList) {
-    const item = this.normalize({
-      ...tx,
-      espaco: this.space.tipo,
-      workspace_id: this.space.workspaceId,
-      user_id: this.uid,
-    });
-    const next = currentList.some(t => t.id === item.id) ? currentList : [...currentList, item];
-    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client.from(SUPABASE_TABLE).upsert(this._toRow(item), { onConflict: "id", ignoreDuplicates: true });
-        if (error) throw error;
-        this.saveLocalNovos(this.space.tipo, next);
-        this._setStatus("sync");
-      } catch (e) {
-        if (item.despesa_fixa_id) throw e;
-        console.warn("Não foi possível sincronizar, salvo só neste aparelho:", e);
-        this.saveLocalNovos(this.space.tipo, next);
-        this._setStatus("offline");
-      }
-    } else {
-      this.saveLocalNovos(this.space.tipo, next);
+  async add(tx,currentList){
+    const item=this.normalize({...tx,espaco:this.space.tipo,workspace_id:this.space.workspaceId,user_id:this.uid});
+    if(this._isRemote()){
+      const client=await this._ensureClient(),result=await client.from(SUPABASE_TABLE).upsert(this._toRow(item),{onConflict:"id",ignoreDuplicates:true});
+      if(result.error)throw result.error;this._setStatus("sync");
     }
-    return next;
+    const next=currentList.some(t=>t.id===item.id)?currentList:[...currentList,item];
+    this.saveLocalNovos(this.space.tipo,next);return next;
   },
-
-  async remove(id, currentList) {
-    const next = currentList.filter((t) => t.id !== id);
-    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_TABLE)
-          .delete()
-          .eq("id", id)
-          .eq("workspace_id", this.space.workspaceId);
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível apagar no Supabase, apagado só aqui:", e);
-        this._setStatus("offline");
-      }
+  async update(id,patch,currentList){
+    const current=currentList.find(t=>t.id===id);
+    if(!current||current.historico)throw new Error("Este lançamento não pode ser editado.");
+    const item={...current,...patch,id},next=currentList.map(t=>t.id===id?item:t);
+    if(this._isRemote()){
+      const client=await this._ensureClient(),result=await client.from(SUPABASE_TABLE).update(this._toRow({...item,workspace_id:this.space.workspaceId})).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      if(result.error)throw result.error;if(!result.data?.length)throw new Error("Edição não confirmada. Atualize a tela.");this._setStatus("sync");
     }
-    this.saveLocalNovos(this.space.tipo, next);
-    return next;
+    this.saveLocalNovos(this.space.tipo,next);return next;
   },
-
-  // Atualiza um lançamento feito no app (editar). O histórico nunca chega
-  // aqui — não há botão de editar para ele — e a policy do banco também
-  // barra alterar histórico. Devolve a lista atualizada.
-  async update(id, patch, currentList) {
-    const next = (currentList || []).map((t) => (t.id === id ? { ...t, ...patch } : t));
-    const item = next.find((t) => t.id === id);
-    if (item && !item.historico && this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_TABLE)
-          .update(this._toRow({ ...item, workspace_id: this.space.workspaceId }))
-          .eq("id", id)
-          .eq("workspace_id", this.space.workspaceId);
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível atualizar no Supabase, atualizado só aqui:", e);
-        this._setStatus("offline");
-      }
+  async remove(id,currentList){
+    if(this._isRemote()){
+      const client=await this._ensureClient(),result=await client.from(SUPABASE_TABLE).delete().eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      if(result.error)throw result.error;if(!result.data?.length)throw new Error("Exclusão não confirmada. Atualize a tela.");this._setStatus("sync");
     }
-    this.saveLocalNovos(this.space.tipo, next);
-    return next;
+    const next=currentList.filter(t=>t.id!==id);this.saveLocalNovos(this.space.tipo,next);return next;
   },
-
-  // Apaga SÓ os lançamentos feitos no app. O histórico migrado
-  // (historico=true) nunca é apagado por aqui — nem no Supabase
-  // (filtro historico=false) nem no cache local — e a policy de delete
-  // do banco também barra apagar histórico. Devolve as linhas que ficam.
-  async clear(currentList) {
-    const kept = (currentList || []).filter((t) => t.historico);
-    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_TABLE)
-          .delete()
-          .eq("workspace_id", this.space.workspaceId)
-          .eq("historico", false);
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível apagar no Supabase, apagado só aqui:", e);
-        this._setStatus("offline");
-      }
+  async clear(currentList){
+    const kept=currentList.filter(t=>t.historico||(this._isRemote()&&t.user_id!==this.uid));
+    if(this._isRemote()){
+      const client=await this._ensureClient(),result=await client.from(SUPABASE_TABLE).delete().eq("workspace_id",this.space.workspaceId).eq("historico",false).eq("user_id",this.uid);
+      if(result.error)throw result.error;this._setStatus("sync");
     }
-    this.saveLocalNovos(this.space.tipo, kept);
-    return kept;
+    this.saveLocalNovos(this.space.tipo,kept);return kept;
   },
 
   /* ---------- Metas mensais por categoria ---------- */
@@ -1257,107 +1063,22 @@ const Store = {
   // (nunca duplica com os gastos). "Parcelas" = quantas FALTAM: a baixa
   // consome 1; quando chega a 0, a conta vira Quitada (ativa=false) e
   // sai das próximas listas.
-  async darBaixa(contaId, mes) {
-    const conta = this.contas.find((c) => c.id === contaId);
-    if (!conta) return this.contasPag;
-    if (this.contasPag.some((p) => p.conta_id === contaId && p.mes === mes)) return this.contasPag;
-    const row = { conta_id: contaId, mes, pago_em: new Date().toISOString(), espaco: this.space.tipo,
-      valor_pago:conta.valor_parcela,descricao_paga:conta.descricao,classe_paga:conta.classe,categoria_gasto_paga:conta.categoria_gasto||"Outros",pagamento_registrado:conta.conta_pagamento,banco_registrado:conta.banco,split_user_id_pago:conta.split_user_id,split_pct_pago:conta.split_pct };
-    this.contasPag = [...this.contasPag, row];
-    const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
-    this.saveLocalContasPag([...othersPag, ...this.contasPag]);
-    let mudouConta = false;
-    if (conta.categoria === "Parcelado") {
-      if (Number(conta.parcelas) > 1) {
-        conta.parcelas = Math.max(0, Number(conta.parcelas) - 1);
-        mudouConta = true;
-      } else if (mes === (conta.inicio_mes || mes)) {
-        // 1 parcela no mês de início: conta avulsa de 1x (não Fixa quita;
-        // Fixa repete todo mês e não consome nada).
-        if (conta.classe !== "Fixa") { conta.ativa = false; mudouConta = true; }
-      } else {
-        // Última parcela de uma parcelada (começou em mês anterior).
-
-        conta.ativa = false;
-        mudouConta = true;
-      }
-    } else if (conta.classe !== "Fixa" && mes === (conta.inicio_mes || mes)) {
-      conta.ativa = false; // avulsa (Única) paga no mês de início
-      mudouConta = true;
-    }
-    if (mudouConta) {
-      this._saveContasLocal();
-    }
-    if (this._isRemote()) {
-      try {
-        const client = await this._ensureClient();
-        const { data, error } = await client
-          .from(SUPABASE_CONTAS_PAG)
-          .upsert({ conta_id: contaId, mes }, { onConflict: "conta_id,mes" }).select("*");
-        if (error) throw error;
-        if(data?.[0]){Object.assign(row,data[0]);this.saveLocalContasPag([...othersPag,...this.contasPag]);}
-        if (mudouConta) {
-          const { error: contaError } = await client.from(SUPABASE_CONTAS).update({ parcelas: conta.parcelas, ativa: conta.ativa }).eq("id", contaId);
-          if (contaError) throw contaError;
-        }
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível sincronizar a baixa, salva só aqui:", e);
-        this._setStatus("offline");
-      }
-    }
+  async _alterarBaixa(contaId,mes,desfazer){
+    if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(mes))throw new Error("Mês inválido.");
+    const space={...this.space};
+    if(!this._isRemote())throw new Error("Conecte-se para confirmar ou desfazer uma baixa com segurança.");
+    const client=await this._ensureClient();
+    const result=await client.rpc("finance_baixa_conta",{p_conta:contaId,p_mes:mes,p_desfazer:desfazer});
+    if(result.error)throw result.error;
+    const bundle=await this._loadContasBundleFor(space);
+    if(!bundle.remoteConfirmed)throw new Error("A operação foi recebida pelo servidor, mas a atualização da tela falhou. Reabra a tela para conferir.");
+    if(this.space.workspaceId!==space.workspaceId)return this.contasPag;
+    this.contas=bundle.contas;this.contasPag=bundle.pagamentos;this.entradas=bundle.entradas;this.reconciliacoes=bundle.reconciliacoes;
+    this.contasPorEspaco={...(this.contasPorEspaco||{}),[space.tipo]:bundle};this._setStatus("sync");
     return this.contasPag;
   },
-
-  // Desfazer baixa: apaga o pagamento do mês e devolve a parcela que a
-  // baixa tinha consumido. O padrão repetitivo Fixa de 1 parcela nunca
-  // consome, então não devolve nada.
-  async desfazerBaixa(contaId, mes) {
-    const conta = this.contas.find((c) => c.id === contaId);
-    const tinha = this.contasPag.some((p) => p.conta_id === contaId && p.mes === mes);
-    this.contasPag = this.contasPag.filter((p) => !(p.conta_id === contaId && p.mes === mes));
-    const othersPag = this.loadLocalContasPag().filter((p) => (p.espaco || "casal") !== this.space.tipo);
-    this.saveLocalContasPag([...othersPag, ...this.contasPag]);
-    let mudouConta = false;
-    if (conta && tinha) {
-      if (conta.categoria === "Parcelado") {
-        if (conta.ativa === false) {
-          if (Number(conta.parcelas) === 0) conta.parcelas = 1; // última parcela de volta
-          conta.ativa = true;
-          mudouConta = true;
-        } else if (!(conta.classe === "Fixa" && Number(conta.parcelas) <= 1)) {
-          conta.parcelas = Number(conta.parcelas) + 1;
-          mudouConta = true;
-        }
-      } else if (conta.ativa === false) {
-        conta.ativa = true;
-        mudouConta = true;
-      }
-    }
-    if (mudouConta) {
-      this._saveContasLocal();
-    }
-    if (this._isRemote()) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_CONTAS_PAG)
-          .delete()
-          .eq("conta_id", contaId)
-          .eq("mes", mes);
-        if (error) throw error;
-        if (mudouConta) {
-          const { error: contaError } = await client.from(SUPABASE_CONTAS).update({ parcelas: conta.parcelas, ativa: conta.ativa }).eq("id", contaId);
-          if (contaError) throw contaError;
-        }
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível desfazer a baixa no Supabase, desfeita só aqui:", e);
-        this._setStatus("offline");
-      }
-    }
-    return this.contasPag;
-  },
+  async darBaixa(contaId,mes){return this._alterarBaixa(contaId,mes,false);},
+  async desfazerBaixa(contaId,mes){return this._alterarBaixa(contaId,mes,true);},
 
   /* ---------- Entradas (aba Contas): escrita ---------- */
 
@@ -1366,69 +1087,28 @@ const Store = {
     this.saveLocalEntradas([...others, ...this.entradas]);
   },
 
-  async addEntrada(entrada) {
-    const item = this.normalizeEntrada({ ...entrada, espaco: this.space.tipo, workspace_id: this.space.workspaceId, user_id: this.uid });
-    this.entradas = [...this.entradas, item];
-    this._saveEntradasLocal();
-    if (this._isRemote()) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client.from(SUPABASE_ENTRADAS).insert({
-          id: item.id, workspace_id: this.space.workspaceId, user_id: this.uid,
-          descricao: item.descricao, valor: item.valor, dia: item.dia, pessoa: item.pessoa,
-        });
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível sincronizar a entrada, salva só aqui:", e);
-        this._setStatus("offline");
-      }
+  async addEntrada(entrada){
+    const item=this.normalizeEntrada({...entrada,espaco:this.space.tipo,workspace_id:this.space.workspaceId,user_id:this.uid});
+    if(this._isRemote()){
+      const client=await this._ensureClient(),r=await client.from(SUPABASE_ENTRADAS).insert({id:item.id,workspace_id:this.space.workspaceId,user_id:this.uid,descricao:item.descricao,valor:item.valor,dia:item.dia,pessoa:item.pessoa}).select("id");
+      if(r.error)throw r.error;if(!r.data?.length)throw new Error("Entrada não confirmada.");this._setStatus("sync");
     }
-    return this.entradas;
+    this.entradas=[...this.entradas,item];this._saveEntradasLocal();return this.entradas;
   },
-
-  async updateEntrada(id, patch) {
-    const cur = this.entradas.find((e) => e.id === id);
-    if (!cur) return this.entradas;
-    const merged = this.normalizeEntrada({ ...cur, ...patch, id, espaco: this.space.tipo, workspace_id: this.space.workspaceId });
-    this.entradas = this.entradas.map((e) => (e.id === id ? merged : e));
-    this._saveEntradasLocal();
-    if (this._isRemote()) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_ENTRADAS)
-          .update({ descricao: merged.descricao, valor: merged.valor, dia: merged.dia, pessoa: merged.pessoa })
-          .eq("id", id)
-          .eq("workspace_id", this.space.workspaceId);
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível atualizar a entrada no Supabase, atualizada só aqui:", e);
-        this._setStatus("offline");
-      }
+  async updateEntrada(id,patch){
+    const cur=this.entradas.find(e=>e.id===id);if(!cur)throw new Error("Entrada não encontrada.");
+    const merged=this.normalizeEntrada({...cur,...patch,id});
+    if(this._isRemote()){
+      const client=await this._ensureClient(),r=await client.from(SUPABASE_ENTRADAS).update({descricao:merged.descricao,valor:merged.valor,dia:merged.dia,pessoa:merged.pessoa}).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      if(r.error)throw r.error;if(!r.data?.length)throw new Error("Edição não confirmada.");this._setStatus("sync");
     }
-    return this.entradas;
+    this.entradas=this.entradas.map(e=>e.id===id?merged:e);this._saveEntradasLocal();return this.entradas;
   },
-
-  async removeEntrada(id) {
-    this.entradas = this.entradas.filter((e) => e.id !== id);
-    this._saveEntradasLocal();
-    if (this._isRemote()) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_ENTRADAS)
-          .delete()
-          .eq("id", id)
-          .eq("workspace_id", this.space.workspaceId);
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível apagar a entrada no Supabase, apagada só aqui:", e);
-        this._setStatus("offline");
-      }
+  async removeEntrada(id){
+    if(this._isRemote()){
+      const client=await this._ensureClient(),r=await client.from(SUPABASE_ENTRADAS).delete().eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      if(r.error)throw r.error;if(!r.data?.length)throw new Error("Exclusão não confirmada.");this._setStatus("sync");
     }
-    return this.entradas;
+    this.entradas=this.entradas.filter(e=>e.id!==id);this._saveEntradasLocal();return this.entradas;
   },
 };
