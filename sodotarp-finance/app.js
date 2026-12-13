@@ -1694,7 +1694,10 @@ function atualizarFormConta() {
       const editId = el("f-conta-edit-id")?.value;
       const editConta = editId ? contas.find((x) => x.id === editId) : null;
       const mensal = Math.floor(Math.round(total*100)/parc)/100;
-      info.textContent = `Total em ${parc} parcela(s) de ${brl(mensal)}. Eventual diferença de centavos fica na última; baixas anteriores são preservadas.`;
+      const amount=document.createElement("strong");
+      amount.className="installment-amount";amount.textContent=brl(mensal);
+      info.replaceChildren(document.createTextNode(`Total em ${parc} parcela(s) de `),amount,
+        document.createTextNode(". Eventual diferença de centavos fica na última; baixas anteriores são preservadas."));
     } else if (Number.isFinite(total) && total > 0) {
       info.textContent = `Valor mensal: ${brl(total)}`;
     } else {
