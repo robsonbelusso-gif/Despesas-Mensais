@@ -16,3 +16,21 @@ const result=c.buildRealizedExpenses(tx,[account],[paid],{decisions:[{conta_id:"
 assert.equal(result.added.length,0);assert.equal(result.transactions.reduce((s,t)=>s+t.valor,0),200);
 for(let cents=1;cents<200;cents++){const account={id:"b",descricao:"Conta",valor_parcela:cents/100,classe:"Fixa"},payment={conta_id:"b",mes:"2026-12",valor_pago:cents/100};const myShare=uid=>c.buildRealizedExpenses([],[account],[payment],{space:"casal",uid,memberIds:["a","b"]}).transactions.find(t=>t.id.endsWith(":me"))?.valor||0;assert.equal(Math.round((myShare("a")+myShare("b"))*100),cents);}
 console.log("PASS: fixed schedule, installment cents, last fixed installment, per-transaction reconciliation, 199 shared cent allocations.");
+
+// Purchase date and installment schedule are independent, including year rollover.
+const purchase={id:"purchase",local:"Compra exemplo",data:"2026-12-13",valor:180,kind:"expense"};
+const schedule={...bill,id:"schedule",descricao:purchase.local,classe:"Extra",valor_total:180,valor_parcela:60,compra_lancamento_id:purchase.id,data_gasto:purchase.data};
+assert(!c.contaNoMes(schedule,"2026-12",[],"2026-12").visivel);
+for(const month of ["2027-01","2027-02","2027-03"])assert(c.contaNoMes(schedule,month,[],"2026-12").visivel);
+assert(!c.contaNoMes(schedule,"2027-04",[],"2026-12").visivel);
+for(let paid=0;paid<=3;paid++){
+ const payments=["2027-01","2027-02","2027-03"].slice(0,paid).map(mes=>({conta_id:schedule.id,mes,valor_pago:60}));
+ const ledger=c.buildRealizedExpenses([purchase],[schedule],payments);
+ assert.equal(ledger.transactions.reduce((sum,t)=>sum+t.valor,0),180);
+ assert.equal(ledger.added.length,0);
+ assert.equal(ledger.transactions[0]._expenseClass,"Extra");
+ assert.equal(ledger.transactions.filter(t=>t.data.startsWith("2027-")).length,0);
+}
+const withoutOption=c.buildRealizedExpenses([],[{...schedule,compra_lancamento_id:null}],[{conta_id:schedule.id,mes:"2027-01",valor_pago:60}]);
+assert.equal(withoutOption.transactions.reduce((sum,t)=>sum+t.valor,0),60);
+console.log("PASS: purchase recognized in December once; January–March installments and legacy behavior preserved.");

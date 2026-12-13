@@ -9,7 +9,7 @@
   <meta property="og:description" content="Controle as despesas da casa, sozinho ou em casal. Teste 30 dias grátis.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/">
-<link rel="stylesheet" href="styles.css?v=130">
+<link rel="stylesheet" href="styles.css?v=131">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
 <meta name="theme-color" content="#202124">
@@ -90,7 +90,7 @@
   </section>
 
   <section class="card"><h2>Gasto realizado por classe</h2><div class="kpis" id="dashboard-expense-totals"></div><p class="muted">Segue os filtros do Dashboard. Soma lançamentos e contas pagas, sem repetir correspondências. Fixas e Extras usam a classe do cadastro; os demais lançamentos ficam em Variáveis. Os valores originais dos lançamentos são preservados.</p></section>
-  <section class="card"><h2>Resumo mensal: realizado e previsto</h2><label for="dashboard-planned-month">Mês do resumo</label><input id="dashboard-planned-month" type="month"><div class="actions" role="group" aria-label="Mês das contas previstas" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px"><button type="button" class="btn-ghost" id="dashboard-month-prev">‹ Mês anterior</button><button type="button" class="btn-ghost" id="dashboard-month-current">Mês atual</button><button type="button" class="btn-ghost" id="dashboard-month-next">Próximo mês ›</button></div><div class="kpis" id="dashboard-planned-totals"></div><div id="dashboard-planned-list"></div><p class="muted">Realizado é o que foi lançado ou recebeu baixa. Previsão de gasto soma realizado e contas pendentes sem lançamento correspondente. No Pessoal, o saldo desconta também sua parte das contas do Casal. No Casal, contas pessoais só entram no saldo quando autorizadas. Não é saldo bancário. Confira as correspondências se dois gastos iguais forem pagamentos diferentes.</p></section>
+  <section class="card"><h2>Resumo mensal: realizado e previsto</h2><label for="dashboard-planned-month">Mês do resumo</label><input id="dashboard-planned-month" type="month"><div class="actions" role="group" aria-label="Mês das contas previstas" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px"><button type="button" class="btn-ghost" id="dashboard-month-prev">‹ Mês anterior</button><button type="button" class="btn-ghost" id="dashboard-month-current">Mês atual</button><button type="button" class="btn-ghost" id="dashboard-month-next">Próximo mês ›</button></div><div class="kpis" id="dashboard-planned-totals"></div><div id="dashboard-planned-list"></div><p class="muted">Realizado é o que foi lançado ou recebeu baixa. Previsão de gasto soma realizado e contas pendentes sem lançamento correspondente, exceto parcelas de compras cujo valor total já foi lançado. Essas parcelas seguem em Contas a pagar e no saldo previsto. No Pessoal, o saldo desconta também sua parte das contas do Casal. No Casal, contas pessoais só entram no saldo quando autorizadas. Não é saldo bancário. Confira as correspondências se dois gastos iguais forem pagamentos diferentes.</p></section>
   
 
   <section class="card" id="fx-card">
@@ -124,11 +124,11 @@
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=120"></script>
+<script src="store.js?v=131"></script>
 <script src="auth.js?v=77"></script>
 <script src="trust.js?v=92"></script>
 <script src="couple-budget.js?v=122"></script>
-<script src="app.js?v=130"></script>
+<script src="app.js?v=131"></script>
 <script src="experience.js?v=114"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
