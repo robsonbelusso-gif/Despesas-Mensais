@@ -680,3 +680,19 @@ html { background-color: #202124; }
   header h1 { font-size: 1.25rem; line-height: 24px; }
   nav.topnav { top: calc(56px + env(safe-area-inset-top, 0px)); }
 }
+
+/* Anchor navigation to the visible viewport on mobile WebKit. */
+@media (max-width: 899px) {
+  .bottomnav.viewport-pinned {
+    position: fixed;
+    top: var(--finance-nav-top);
+    bottom: auto;
+    left: 0;
+    right: 0;
+    margin: 0;
+    transform: translate3d(0, 0, 0);
+    transition: none;
+  }
+  .bottomnav.keyboard-open { visibility: hidden; pointer-events: none; }
+  body.has-pinned-bottomnav { padding-bottom: calc(var(--finance-bottomnav-height) + 16px); }
+}
