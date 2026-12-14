@@ -10,6 +10,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/despesas-fixas.html">
 <link rel="stylesheet" href="styles.css?v=140">
+<link rel="stylesheet" href="monthly.css?v=142">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
@@ -44,11 +45,12 @@
 </nav>
 <main>
 <p class="error-banner" id="error-banner" role="alert" hidden></p>
-<section class="card"><h2>Despesas mensais</h2><p>Cadastre aqui despesas fixas, variáveis e extras. Elas aparecem automaticamente em Contas a pagar no mês correspondente. O cadastro organiza os pagamentos. Para uma compra parcelada, você também pode registrar o valor total em Despesas na data do gasto, separadamente do início das parcelas.</p><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted"></p><div id="mensais-list"></div></section>
+<section class="card monthly-registry"><div class="monthly-page-heading"><div><h2>Despesas mensais</h2><p>Seus compromissos recorrentes, parcelados e pagamentos únicos.</p></div><a class="btn-ghost" href="#cadastro-conta">Ir para cadastro</a></div><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted" role="status"></p><div id="mensais-summary" class="monthly-summary" aria-label="Cadastros por classe"></div><div id="mensais-list"></div><p class="monthly-registry-note">Esta lista organiza os cadastros. Para conferir o mês e confirmar pagamentos, abra <a href="contas.html">Contas a pagar</a>.</p></section>
   <section class="card" id="cadastro-conta">
     <h2>Cadastrar / editar despesa mensal <button class="info-btn" type="button" data-info="Cadastre uma despesa fixa, variável ou extra. Informe o valor, vencimento e primeiro mês. Para parcelar, escolha Parcelado. O cadastro aparece em Contas a pagar; gastos já registrados permanecem em Despesas." aria-label="O que é isto?">i</button></h2>
     <form id="conta-form">
       <input type="hidden" id="f-conta-edit-id" value="">
+      <fieldset class="monthly-form-section"><legend>1. Descrição e valor</legend>
       <div class="row">
         <div><label for="f-conta-desc">Descrição</label><input id="f-conta-desc" placeholder="Ex.: Aluguel, Geladeira" required></div>
         <div><label for="f-conta-total">Valor total (R$)</label><input id="f-conta-total" inputmode="decimal" placeholder="0,00" required></div>
@@ -69,6 +71,8 @@
         <div><label for="f-conta-parcelas">Quantidade total de parcelas</label><input id="f-conta-parcelas" type="number" min="1" max="600" value="1"></div>
       </div>
       <p class="muted" id="conta-parcela-info"></p>
+      </fieldset>
+      <fieldset class="monthly-form-section"><legend>2. Conta e pagamento</legend>
       <div class="row" id="conta-payment-fields">
         <div><label for="f-conta-pagamento">Cartão / conta</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Ex.: Sicoob Conjunta"><datalist id="conta-pagamento-list"></datalist></div>
         <div><label for="f-conta-banco">Banco</label><input id="f-conta-banco" list="conta-banco-list" placeholder="Ex.: Sicoob"><datalist id="conta-banco-list"></datalist></div>
@@ -76,6 +80,8 @@
       </div>
       <p class="muted" id="conta-payment-note" role="status"></p>
       <p class="muted">A conta identifica de onde sai o dinheiro; o banco identifica a instituição; a forma indica como você paga. Selecione uma conta cadastrada para preencher o banco.</p>
+      </fieldset>
+      <fieldset class="monthly-form-section"><legend>3. Datas e divisão</legend>
       <div class="row">
         <div><label for="f-conta-dia">Dia do vencimento</label><input id="f-conta-dia" type="number" min="1" max="31" placeholder="10" required></div>
         <div><label for="f-conta-inicio">Primeiro mês de pagamento</label><input id="f-conta-inicio" type="month" required></div>
@@ -90,7 +96,8 @@
       <div class="row" id="f-conta-split-row">
         <div><label for="f-conta-split" id="f-conta-split-label">Minha parte (%)</label><input id="f-conta-split" type="number" min="0" max="100" value="50"><p class="muted">A outra pessoa fica com o resto (100% − sua parte). Padrão 50/50.</p></div>
       </div>
-      <div class="actions">
+      </fieldset>
+      <div class="actions monthly-form-actions">
         <button class="btn" id="conta-submit-btn" type="submit">Adicionar despesa mensal</button>
         <button class="btn-ghost" id="conta-cancel-edit" type="button">Cancelar</button>
       </div>
@@ -108,7 +115,7 @@
 <script src="trust.js?v=92"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=140"></script>
-<script src="app.js?v=141"></script>
+<script src="app.js?v=142"></script>
 <script src="experience.js?v=134"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>

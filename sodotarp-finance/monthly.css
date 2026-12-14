@@ -1,0 +1,59 @@
+/* Visual exclusivo do cadastro de despesas mensais. */
+.monthly-page-heading {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;}
+.monthly-page-heading h2 {margin-bottom:6px;}
+.monthly-page-heading p {color:var(--muted);margin:0;line-height:1.5;}
+.monthly-page-heading a {text-decoration:none;white-space:nowrap;}
+.monthly-summary {display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 24px;}
+.monthly-summary-chip {padding:7px 12px;border-radius:20px;background:var(--surface-muted);font-size:.83rem;}
+.monthly-group {margin:24px 0;}
+.monthly-group-heading {font-size:1rem;margin-bottom:12px;}
+.monthly-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+.monthly-account-card {border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0;display:flex;flex-direction:column;}
+.monthly-account-heading {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:14px;}
+.monthly-account-heading h4 {font-size:1rem;margin:0 0 8px;line-height:1.5;overflow-wrap:anywhere;}
+.monthly-account-tags {display:flex;flex-wrap:wrap;gap:6px;font-size:.75rem;color:var(--muted);}
+.monthly-account-tags span {padding:4px 7px;background:var(--surface-muted);border-radius:5px;}
+.monthly-account-tags .monthly-inactive {border:1px solid var(--line);background:transparent;}
+.monthly-account-value {display:grid;gap:4px;text-align:right;white-space:nowrap;}
+.monthly-account-value small {font-size:.72rem;color:var(--muted);}
+.monthly-account-value strong {font-size:1.15rem;letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
+.monthly-account-card dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0;}
+.monthly-account-card dt {color:var(--muted);font-size:.75rem;margin-bottom:4px;}
+.monthly-account-card dd {margin:0;font-size:.9rem;line-height:1.5;overflow-wrap:anywhere;}
+.monthly-progress {margin:0 0 14px;}
+.monthly-progress > div {display:flex;justify-content:space-between;gap:8px;font-size:.75rem;color:var(--muted);margin-bottom:7px;}
+.monthly-progress strong {color:var(--ink);font-weight:500;white-space:nowrap;}
+.monthly-progress progress {display:block;width:100%;height:6px;border:0;border-radius:10px;overflow:hidden;accent-color:var(--green);background:var(--surface-muted);}
+.monthly-progress progress::-webkit-progress-bar {background:var(--surface-muted);border-radius:10px;}
+.monthly-progress progress::-webkit-progress-value {background:var(--green);border-radius:10px;}
+.monthly-progress progress::-moz-progress-bar {background:var(--green);border-radius:10px;}
+.monthly-account-detail {border-top:1px solid var(--line);padding:8px 0;}
+.monthly-account-detail summary {color:var(--green);font-size:.82rem;cursor:pointer;min-height:36px;padding:8px 0;width:fit-content;}
+.monthly-account-detail .purchase-timeline {font-size:.85rem;}
+.monthly-account-actions {margin-top:auto;padding-top:12px;display:flex;justify-content:flex-end;align-items:center;gap:16px;}
+.monthly-account-actions button {min-height:44px;}
+.monthly-registry-note {font-size:.85rem;line-height:1.6;color:var(--muted);margin-bottom:0;}
+.monthly-review-note {padding:10px;border-left:3px solid var(--warn);font-size:.85rem;line-height:1.5;}
+.monthly-empty {border:1px dashed var(--line);border-radius:12px;padding:28px 16px;text-align:center;}
+.monthly-empty p {color:var(--muted);line-height:1.6;}
+.monthly-empty a {display:inline-block;text-decoration:none;margin-top:8px;}
+#cadastro-conta {scroll-margin-top:20px;}
+#conta-form > .monthly-form-section {border:1px solid var(--line);border-radius:12px;padding:18px;margin:20px 0;min-width:0;}
+.monthly-form-section > legend {font-weight:600;font-size:.92rem;padding:0 8px;}
+.monthly-form-section .row {gap:16px;margin-bottom:14px;}
+.monthly-form-section .muted {font-size:.82rem;line-height:1.6;}
+.monthly-form-section > #conta-compra-fields {margin:16px 0;min-width:0;}
+.monthly-form-actions {padding-top:4px;gap:12px;}
+.monthly-form-actions button {min-height:46px;}
+.monthly-sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+.monthly-account-detail summary:focus-visible {outline:2px solid var(--green);outline-offset:3px;}
+@media(max-width:800px){.monthly-grid {grid-template-columns:1fr;}}
+@media(max-width:520px){
+ .monthly-account-card {padding:14px;}
+ .monthly-account-heading {gap:10px;}
+ .monthly-account-value strong {font-size:1.08rem;}
+ #conta-form > .monthly-form-section {padding:14px 12px;}
+ .monthly-form-section .row {grid-template-columns:1fr;}
+ .monthly-form-actions {display:grid;grid-template-columns:1fr;}
+}
+@media(max-width:360px){.monthly-account-heading {grid-template-columns:1fr;}.monthly-account-value {justify-self:end;}}
