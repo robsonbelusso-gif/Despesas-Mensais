@@ -1,0 +1,19 @@
+.bills-overview {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0;}
+.bills-state-summary {display:grid;gap:7px;padding:18px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-decoration:none;min-width:0;}
+.bills-state-summary strong {font-size:1.25rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.bills-state-summary span {font-weight:600;font-size:.9rem;}
+.bills-state-summary small {color:var(--muted);}
+.bills-state-summary[data-state="vencidas"] {border-top:3px solid var(--danger);}
+.bills-state-summary[data-state="proximas"] {border-top:3px solid var(--warn);}
+.bills-state-summary[data-state="pagas"] {border-top:3px solid #44745b;}
+.bills-section {scroll-margin-top:20px;}
+.bills-section-note {font-size:.85rem;line-height:1.5;color:var(--muted);}
+.bills-section > summary {cursor:pointer;font-weight:600;font-size:1.05rem;padding:4px 0;}
+.bill-card[data-bill-state="overdue"] {border-left:3px solid var(--danger);}
+.bill-card[data-bill-state="paid"] {border-left:3px solid #44745b;}
+.bill-due-hint {font-size:.82rem;color:var(--muted);margin:12px 0 0;}
+[data-bill-state="overdue"] .bill-due-hint {color:var(--danger);}
+.bill-pay-primary {min-width:120px;}
+body[data-page="contas"] .bill-actions {align-items:center;}
+body[data-page="contas"] .bill-actions button {min-height:44px;}
+@media(max-width:520px){.bills-overview {gap:7px;}.bills-state-summary {padding:12px 9px;}.bills-state-summary strong {font-size:1rem;}.bills-state-summary span {font-size:.78rem;}.bill-pay-primary {min-width:0;}body[data-page="contas"] .bill-actions .bill-pay-primary {grid-column:1/-1;}}
