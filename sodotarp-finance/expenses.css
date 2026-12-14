@@ -1,0 +1,41 @@
+/* Lista de despesas: cabeçalhos diários e cartões, isolados das demais tabelas. */
+body[data-page="lancamentos"] #tx-body {display:block;width:100%;}
+.expense-day {margin:26px 0;}
+.expense-day-heading {display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:10px;}
+.expense-day-heading h3 {font-size:.95rem;margin:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+.expense-day-heading h3 span {color:var(--muted);font-size:.8rem;font-weight:400;}
+.expense-day-total {font-size:.9rem;font-weight:600;white-space:nowrap;}
+.expense-day-total small {font-weight:400;color:var(--muted);}
+.expense-items {margin:0;padding:0;list-style:none;display:grid;gap:10px;}
+.expense-item {padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--card);min-width:0;}
+.expense-item-heading {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:16px;}
+.expense-item-heading h4 {font-size:1rem;line-height:1.45;margin:0;font-weight:650;overflow-wrap:anywhere;}
+.expense-item-amount {font-size:1.15rem;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.expense-item-meta {display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:10px 0 6px;font-size:.82rem;color:var(--muted);}
+.expense-category {padding:4px 9px;background:var(--surface-muted);border-radius:6px;color:var(--ink);overflow-wrap:anywhere;}
+.expense-fixed {color:var(--green);font-size:.76rem;font-weight:600;}
+.expense-payment {font-size:.85rem;line-height:1.5;color:var(--muted);margin:0;overflow-wrap:anywhere;}
+.expense-detail {margin-top:12px;border-top:1px solid var(--line);padding-top:10px;}
+.expense-detail summary {cursor:pointer;font-size:.82rem;color:var(--green);width:fit-content;min-height:32px;padding:6px 0;}
+.expense-detail dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:12px 0 16px;}
+.expense-detail dt {color:var(--muted);font-size:.75rem;margin-bottom:4px;}
+.expense-detail dd {font-size:.9rem;margin:0;line-height:1.5;overflow-wrap:anywhere;}
+.expense-item-actions {display:flex;gap:16px;align-items:center;justify-content:flex-end;}
+.expense-item-actions button {min-height:44px;}
+.expense-history-note {margin:8px 0 0;}
+.expense-empty {text-align:center;padding:40px 16px;border:1px dashed var(--line);border-radius:14px;margin:20px 0;}
+.expense-empty p {color:var(--muted);line-height:1.6;}
+.expense-empty a {display:inline-block;text-decoration:none;margin-top:8px;}
+.expense-detail summary:focus-visible {outline:2px solid var(--green);outline-offset:4px;border-radius:3px;}
+.sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+@media(max-width:520px){
+ .expense-item {padding:14px;}
+ .expense-item-heading {gap:10px;}
+ .expense-item-heading h4 {font-size:.96rem;}
+ .expense-item-amount {font-size:1.08rem;}
+ .expense-day-heading {align-items:flex-start;gap:8px;}
+ .expense-day-heading h3 {flex-direction:column;align-items:flex-start;gap:4px;}
+ .expense-day-total {font-size:.85rem;}
+ .expense-detail dl {gap:12px;}
+}
+@media(max-width:360px){.expense-detail dl {grid-template-columns:1fr;}.expense-item-heading {grid-template-columns:1fr;}.expense-item-amount {justify-self:end;}}

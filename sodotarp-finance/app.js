@@ -936,17 +936,26 @@ function renderList() {
   const list = filteredTx().slice().sort(sortTxDesc);
   renderExpenseTotals(list,"list-expense-totals");
   setText("list-count", `${list.length} lançamentos · ${brl(list.reduce((s, t) => s + t.valor, 0))}`);
-  body.innerHTML = list.map((t) => `
-    <tr>
-      <td data-label="Data">${formatISODate(t.data)}${t.hora ? `<br><span class="muted">${fixaEscape(t.hora)}</span>` : ""}</td>
-      <td data-label="Local">${fixaEscape(t.local)}${isFixo(t) ? ' <span class="badge badge-fixo">fixo</span>' : ""}${t.historico ? "" : ' <span class="badge">novo</span>'}</td>
-      <td data-label="Quem">${fixaEscape(nomeExibido(t.pessoa))}</td>
-      <td data-label="Categoria">${fixaEscape(t.categoria)}</td>
-      <td data-label="Pagto.">${fixaEscape(t.pagamento)}</td>
-      <td data-label="Cartão">${fixaEscape(t.cartao)}</td>
-      <td class="num" data-label="Valor">${brl(t.valor)}</td>
-      <td class="tx-actions">${t.historico ? "" : `<button class="btn-link" data-edit="${t.id}" title="Editar este lançamento">editar</button> <button class="btn-link" data-del="${t.id}" title="Excluir este lançamento novo">excluir</button>`}</td>
-    </tr>`).join("") || `<tr><td colspan="8" class="muted">Nenhum lançamento com esses filtros.</td></tr>`;
+  const days=new Map();
+  for(const t of list){if(!days.has(t.data))days.set(t.data,[]);days.get(t.data).push(t);}
+  body.innerHTML=[...days].map(([date,items],index)=>{
+    const total=items.reduce((sum,t)=>sum+Number(t.valor),0);
+    return `<section class="expense-day" aria-labelledby="expense-day-${index}">
+      <div class="expense-day-heading"><h3 id="expense-day-${index}">${fixaEscape(formatISODate(date))}<span>${items.length} lançamento${items.length===1?"":"s"}</span></h3><span class="expense-day-total">${brl(total)} <small>no dia</small></span></div>
+      <ul class="expense-items">${items.map(t=>{
+        const card=String(t.cartao||"").trim(),payment=String(t.pagamento||"").trim();
+        const paymentLabel=[payment,!/^(não identificado|não se aplica|pix\/dinheiro)$/i.test(card)?card:""].filter(Boolean).join(" · ");
+        return `<li><article class="expense-item">
+          <div class="expense-item-heading"><h4>${fixaEscape(t.local||"Sem descrição")}</h4><strong class="expense-item-amount">${brl(t.valor)}</strong></div>
+          <div class="expense-item-meta"><span class="expense-category">${fixaEscape(t.categoria||"Outros")}</span>${isFixo(t)?'<span class="expense-fixed">Fixa</span>':""}<span>${fixaEscape(nomeExibido(t.pessoa))}</span>${t.hora?`<time>${fixaEscape(t.hora)}</time>`:""}</div>
+          <p class="expense-payment">${fixaEscape(paymentLabel||"Pagamento a conferir")}</p>
+          <details class="expense-detail"><summary>Ver detalhes<span class="sr-only"> de ${fixaEscape(t.local||"lançamento")}</span></summary>
+            <dl><div><dt>Data</dt><dd>${fixaEscape(formatISODate(t.data))}${t.hora?" · "+fixaEscape(t.hora):""}</dd></div><div><dt>Forma de pagamento</dt><dd>${fixaEscape(payment||"Não informada")}</dd></div><div><dt>Cartão / conta</dt><dd>${fixaEscape(card||"Não informado")}</dd></div><div><dt>Origem</dt><dd>${t.historico?"Histórico importado":fixaEscape(t.origem||"Lançamento registrado")}</dd></div></dl>
+            ${t.historico?'<p class="muted expense-history-note">Registro histórico disponível para consulta.</p>':`<div class="expense-item-actions"><button class="btn-ghost btn-mini" type="button" data-edit="${fixaEscape(t.id)}" aria-label="Editar ${fixaEscape(t.local)}">Editar</button><button class="btn-link" type="button" data-del="${fixaEscape(t.id)}" aria-label="Excluir ${fixaEscape(t.local)}">Excluir</button></div>`}
+          </details>
+        </article></li>`;
+      }).join("")}</ul></section>`;
+  }).join("")||'<div class="expense-empty"><h3>Nenhum lançamento encontrado</h3><p>Confira o período e os filtros ou registre um novo gasto.</p><a class="btn-ghost" href="lancar.html">Lançar gasto</a></div>';
   document.querySelectorAll("[data-edit]").forEach((btn) => {
     btn.addEventListener("click", () => {
       location.href = `lancar.html?edit=${encodeURIComponent(btn.dataset.edit)}`;
@@ -2739,8 +2748,8 @@ const TOUR_STEPS = [
   {
     "pagina": "lancamentos.html",
     "titulo": "Consultar lançamentos",
-    "texto": "Use os filtros para localizar gastos e as ações de cada lançamento para corrigir registros.",
-    "seletor": "main .card"
+    "texto": "Os gastos estão agrupados por dia, com o total diário e o valor de cada lançamento em destaque. Consulte categoria, pessoa e pagamento no cartão. Abra Ver detalhes para conferir os dados completos, editar ou excluir. Os filtros e a exportação continuam disponíveis.",
+    "seletor": "#expense-list"
   },
   {
     "pagina": "relatorio.html",
