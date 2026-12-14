@@ -10,6 +10,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancamentos.html">
 <link rel="stylesheet" href="styles.css?v=140">
+<link rel="stylesheet" href="expenses.css?v=141">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
@@ -47,22 +48,17 @@
   <section class="card">
     <h2>Despesas</h2>
     <details class="filter-panel"><summary>Filtrar lançamentos</summary><div class="filters">
-      <select id="f-mes"></select>
-      <select id="f-pessoa"><option value="todos">Todas as pessoas</option></select>
-      <select id="f-categoria-f"></select>
-      <select id="f-pagamento-f"></select>
-      <select id="f-cartao-f"></select>
-      <input id="f-busca" type="search" placeholder="Descrição, valor ou categoria…">
+      <select aria-label="Mês" id="f-mes"></select>
+      <select aria-label="Pessoa" id="f-pessoa"><option value="todos">Todas as pessoas</option></select>
+      <select aria-label="Categoria" id="f-categoria-f"></select>
+      <select aria-label="Forma de pagamento" id="f-pagamento-f"></select>
+      <select aria-label="Cartão / conta" id="f-cartao-f"></select>
+      <input id="f-busca" type="search" aria-label="Buscar lançamentos" placeholder="Descrição, valor ou categoria…">
     </div>
     </details>
-    <p class="muted" id="list-count"></p>
+    <p class="muted" id="list-count" role="status" aria-live="polite"></p>
     <div class="kpis" id="list-expense-totals"></div><p class="muted">Totais dos gastos filtrados. Fixas e extras são identificadas pelos cadastros atuais; gastos sem correspondência ficam em Variáveis. O total inclui cada gasto uma única vez.</p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Data</th><th>Local</th><th>Quem</th><th>Categoria</th><th>Pagto.</th><th>Cartão</th><th class="num">Valor</th><th></th></tr></thead>
-        <tbody id="tx-body"></tbody>
-      </table>
-    </div>
+    <section id="expense-list" aria-label="Lançamentos por dia"><div id="tx-body"></div></section>
     <div class="actions">
       <button class="btn-ghost" id="btn-atualizar" type="button">🔄 Atualizar</button>
       <span class="muted" id="atualizado-em" role="status"></span>
@@ -91,7 +87,7 @@
 <script src="trust.js?v=92"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=140"></script>
-<script src="app.js?v=140"></script>
+<script src="app.js?v=141"></script>
 <script src="experience.js?v=134"></script>
 <script src="csv-import.js?v=2"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
