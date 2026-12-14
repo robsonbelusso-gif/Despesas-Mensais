@@ -1309,7 +1309,7 @@ function buildPaymentSuggestions(accounts,cards,names=[]){
  };
  return {
   banks:unique([...CONTAS_BANCO_OPCOES,...accounts.map(c=>c.banco),...cards.map(c=>c.banco)]),
-  payments:unique([...CONTAS_PAGAMENTO_OPCOES,...CONTAS_BANCO_OPCOES,...accounts.map(c=>c.conta_pagamento),...cards.map(c=>c.nome),...names.flatMap(n=>["Cartão "+n,"Pix "+n])])
+  payments:unique([...CONTAS_PAGAMENTO_OPCOES,...CONTAS_BANCO_OPCOES,...accounts.map(c=>c.conta_pagamento),...cards.map(c=>c.nome)])
  };
 }
 function renderPaymentSuggestions(){
