@@ -45,6 +45,10 @@ let Window;
  await evaluate('FinanceRegistrationReview.render()');assert.equal(await evaluate('testLog.length'),0);
 
  assert.equal(await evaluate('document.querySelector("#f-conta-forma").options.length'),8);
+ await evaluate('document.getElementById("f-conta-categoria").value="Parcelado";document.getElementById("f-conta-total").value="100,00";document.getElementById("f-conta-parcelas").value="3";document.getElementById("f-conta-inicio").value="2027-01";document.getElementById("f-conta-dia").value="31";atualizarFormConta()');
+ const preview=await evaluate('Array.from(document.querySelectorAll(".installment-schedule li")).map(n=>n.textContent)');assert.equal(preview.length,3);assert.match(preview[0],/31\/01\/2027.*33,33/);assert.match(preview[1],/28\/02\/2027.*33,33/);assert.match(preview[2],/31\/03\/2027.*33,34/);assert.equal(await evaluate('testLog.length'),0);
+ await evaluate('limparFormConta()');
+
  await evaluate(`for(const [id,value] of Object.entries({"f-conta-desc":"Compra teste","f-conta-total":"180,00","f-conta-dia":"10","f-conta-inicio":"2027-01","f-conta-pagamento":"Conta teste","f-conta-forma":"Pix"}))document.getElementById(id).value=value;document.getElementById('f-conta-pagamento').dispatchEvent(new Event('change'));document.getElementById('conta-form').requestSubmit();`);
  await until(()=>evaluate('testLog.length===1'),'new monthly account');
  assert.equal(await evaluate('testLog[0].record.banco'),'Banco teste');assert.equal(await evaluate('testLog[0].record.forma_pagamento'),'Pix');

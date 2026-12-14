@@ -422,7 +422,10 @@ function renderSyncBadge() {
     loading: "Sincronizando…",
     local: "Só neste aparelho",
     sync: "Sincronizado ✓",
-    offline: "Sem conexão — salvo só aqui",
+    offline: "Sem conexão — confira antes de lançar novamente",
+    saving: "Salvando…",
+    partial: "Salvo — há dados sem atualizar",
+    error: "Falha ao salvar — confira a conexão",
   };
   badge.textContent = labels[status] || status;
   badge.classList.toggle("offline", status === "offline");
@@ -1833,6 +1836,16 @@ function atualizarFormConta() {
       amount.className="installment-amount";amount.textContent=brl(mensal);
       info.replaceChildren(document.createTextNode(`Total em ${parc} parcela(s) de `),amount,
         document.createTextNode(". Eventual diferença de centavos fica na última; baixas anteriores são preservadas."));
+      const start=el("f-conta-inicio")?.value;
+      if(/^\d{4}-(0[1-9]|1[0-2])$/.test(start||"")&&Number.isInteger(parc)&&parc<=600){
+       const details=document.createElement("details"),summary=document.createElement("summary"),list=document.createElement("ol");list.tabIndex=0;list.setAttribute("aria-label","Vencimentos e valores das parcelas");details.className="installment-schedule";summary.textContent="Conferir calendário das "+parc+" parcelas";details.append(summary,list);
+       for(let i=0;i<parc;i++){
+        const month=addMonths(start,i),last=i===parc-1,cents=Math.round(total*100),amount=last?cents-Math.floor(cents/parc)*(parc-1):Math.floor(cents/parc);
+        const row=document.createElement("li"),day=Math.min(Number(el("f-conta-dia")?.value)||1,daysInMonth(month));row.textContent=(i+1)+"/"+parc+" · "+String(day).padStart(2,"0")+"/"+month.slice(5)+"/"+month.slice(0,4)+" · "+brl(amount/100);list.append(row);
+       }
+       info.append(details);
+      }
+
     } else if (Number.isFinite(total) && total > 0) {
       info.textContent = `Valor mensal: ${brl(total)}`;
     } else {
@@ -1976,13 +1989,14 @@ function initContas() {
   el("f-conta-inicio").value = contasMes;
   if(el("f-conta-data-gasto"))el("f-conta-data-gasto").value=todayISO();
   for(const id of ["f-conta-registrar-gasto","f-conta-data-gasto","f-conta-inicio"])
-    el(id)?.addEventListener("change",updatePurchaseOption);
+    el(id)?.addEventListener("change",atualizarFormConta);
   el("f-conta-split").value = "50";
   el("f-conta-pagamento")?.addEventListener("change",syncPaymentBank);
   const onCat = () => atualizarFormConta();
   el("f-conta-categoria")?.addEventListener("change", onCat);
   el("f-conta-total")?.addEventListener("input", onCat);
   el("f-conta-parcelas")?.addEventListener("input", onCat);
+  el("f-conta-dia")?.addEventListener("input",onCat);
   el("btn-cadastrar-conta")?.addEventListener("click", () => {
     el("cadastro-conta")?.scrollIntoView({ block: "start", behavior: "smooth" });
     el("conta-form")?.querySelector("input")?.focus({ preventScroll: true });
@@ -2500,6 +2514,7 @@ async function updateHeaderNames() {
 function syncStoreData(data) {
   if (!data) return;
   if(window.FinanceTools)window.FinanceTools.invalidate();
+  if(window.FinanceReliability)window.FinanceReliability.invalidate();
   novos = data.novos || [];
   metas = data.metas || {};
   fixas = data.fixas || [];
@@ -2774,6 +2789,10 @@ const TOUR_STEPS = [
     "texto": "Aprenda a navegar e registrar seus primeiros dados.",
     "seletor": ".space-switch"
   },
+  {"pagina":"index.html","titulo":"Confirmação de salvamento","texto":"Durante uma gravação, o app mostra Salvando. Salvo e confirmado só aparece após resposta do servidor. Em falhas, o formulário permanece preenchido. Se a conexão caiu durante o envio, atualize e confira o registro antes de tentar outra vez.","seletor":"#sync-badge"},
+  {"pagina":"despesas-fixas.html","titulo":"Conferir parcelas antes de salvar","texto":"Ao escolher Parcelado, informe o total, a quantidade, o primeiro mês e o dia de pagamento. Abra Conferir calendário para ver as parcelas e o ajuste de centavos na última. Confira separadamente o mês do gasto e o início dos pagamentos. A prévia não grava nada.","seletor":"#conta-form"},
+  {"pagina":"index.html","titulo":"Recuperar exclusões","texto":"Use Lixeira no topo. Despesas mensais, cartões/contas e seus lançamentos excluídos a partir da ativação podem ser recuperados por 30 dias. Ao recuperar uma conta, suas baixas históricas também voltam. Escolha o espaço correto; a lixeira respeita Pessoal e Casal.","seletor":"#finance-trash-open"},
+  {"pagina":"index.html","titulo":"Conferência do mês","texto":"Use Conferir mês para revisar contas sem baixa, possíveis lançamentos repetidos e cadastros incompletos. Escolha o mês e abra cada tela para corrigir. É uma conferência: não paga, exclui nem fecha o mês automaticamente.","seletor":"#finance-month-review-open"},
   {
     "pagina": "index.html",
     "titulo": "Pessoal e Casal",
@@ -3368,7 +3387,12 @@ function initForm() {
       const label = submit.textContent;
       submit.textContent = "Salvando…";
       try {
-        return await (editTx ? storeUpdate(editId, dados, novos) : storeAdd(dados, novos));
+        if(!editTx){
+         const signature=JSON.stringify({...dados,id:null,hora:null,workspace:Store.space.workspaceId});
+         if(form._retryExpense?.signature===signature){dados.id=form._retryExpense.id;tx.id=dados.id;}else form._retryExpense={signature,id:dados.id};
+        }
+        const result=await (editTx ? storeUpdate(editId,dados,novos) : storeAdd(dados,novos));
+        delete form._retryExpense;return result;
       } finally {
         submit.disabled = false;
         submit.textContent = label;
@@ -3790,6 +3814,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initMobileMoreNav);
   safe(initBottomNavViewport);
   if(window.FinanceTools)safe(FinanceTools.init);
+  if(window.FinanceReliability)safe(FinanceReliability.init);
   if(window.FinanceVoice)safe(FinanceVoice.init);
   safe(initTour);
 

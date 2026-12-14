@@ -92,3 +92,17 @@ function initFinanceDataExport() {
     catch(error){status.textContent=error.message;}finally{button.disabled=false;}
   }));
 }
+
+/* A confirmação só aparece depois da operação de gravação. Não anuncia validação como salvamento. */
+document.addEventListener('DOMContentLoaded',()=>{
+ if(typeof Store==='undefined'||!document.querySelector('main'))return;
+ const banner=document.createElement('p');banner.id='finance-save-status';banner.className='finance-save-status';banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');banner.hidden=true;
+ document.querySelector('main').prepend(banner);let writing=false;
+ Store.onStatusChange(status=>{
+  if(status==='saving'){writing=true;banner.hidden=false;banner.dataset.state='saving';banner.textContent='Salvando… Aguarde a confirmação.';}
+  else if(status==='error'){writing=false;banner.hidden=false;banner.dataset.state='error';banner.textContent='Falha ao salvar. O preenchimento foi mantido. Se a conexão caiu durante o envio, atualize e confira o registro antes de repetir.';}
+  else if(writing&&status==='partial'){writing=false;banner.hidden=false;banner.dataset.state='sync';banner.textContent='Gravação confirmada. Alguns dados não puderam ser atualizados; use Atualizar para conferir.';}
+  else if(writing&&status==='offline'){writing=false;banner.hidden=false;banner.dataset.state='error';banner.textContent='Não foi possível confirmar a atualização completa. Confira a conexão e use Atualizar antes de repetir o lançamento.';}
+  else if(writing&&(status==='sync'||status==='local')){writing=false;banner.hidden=false;banner.dataset.state=status;banner.textContent=status==='sync'?'Salvo e confirmado no servidor.':'Salvo somente neste aparelho.';}
+ });
+});
