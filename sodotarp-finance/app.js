@@ -699,7 +699,7 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
   }
   const base={id:"paid:"+key,_movement_id:"paid:"+key,_paymentVirtual:true,_paymentConta:c.id,_expenseClass:p.classe_paga||c.classe,
     data:p.mes+"-01",hora:"",local:name,valor:value/100,pessoa:options.personalName||"Você",origem:"Conta paga",
-    pagamento:p.pagamento_registrado||c.conta_pagamento||"Não informado",cartao:p.banco_registrado||c.banco||"Não identificado",
+    pagamento:p.forma_registrada!=null?(p.forma_registrada||"Não informado"):(paymentFields({banco:p.banco_registrado,conta_pagamento:p.pagamento_registrado}).forma_pagamento||"Não informado"),cartao:p.conta_registrada??p.pagamento_registrado??c.conta_pagamento??"",
     categoria:p.categoria_gasto_paga||c.categoria_gasto||"Outros",kind:"expense",historico:false};
   if(options.space==="casal"){
    const splitUser=p.split_user_id_pago??c.split_user_id,pct=Number(p.split_pct_pago??c.split_pct??50);
@@ -1250,8 +1250,10 @@ function renderCartoes() {
     host.innerHTML = cartoes.map((c) => `
       <div class="cartao-row">
         <span class="cartao-desc">${fixaEscape(c.nome)} <span class="muted">· ${fixaEscape(c.banco)} · ${fixaEscape(nomeExibido(c.pessoa))}</span></span>
+        <button class="btn-ghost btn-mini" data-edit-cartao="${c.id}" type="button">Editar</button>
         <button class="btn-link" data-del-cartao="${c.id}" type="button">excluir</button>
       </div>`).join("");
+    host.querySelectorAll("[data-edit-cartao]").forEach(button=>button.addEventListener("click",()=>editCard(button.dataset.editCartao)));
     host.querySelectorAll("[data-del-cartao]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         if (confirm("Excluir este cartão?")) {
@@ -1261,12 +1263,25 @@ function renderCartoes() {
       });
     });
   }
-  safe(fillCartaoPessoaOptions);
+  if(!el("cartao-form")?.dataset.editId)safe(fillCartaoPessoaOptions);
+}
+function resetCardForm(){
+ const form=el("cartao-form");if(!form)return;form.reset();delete form.dataset.editId;delete form.dataset.original;delete form.dataset.workspace;
+ el("cartao-submit").textContent="Adicionar cartão / conta";el("cartao-cancel").hidden=true;el("cartao-propagate-row").hidden=true;safe(fillCartaoPessoaOptions);
+}
+function editCard(id){
+ const card=cartoes.find(c=>c.id===id);if(!card)return;const form=el("cartao-form");
+ form.dataset.editId=id;form.dataset.original=card.nome;form.dataset.workspace=Store.space.workspaceId;
+ fillCartaoPessoaOptions();el("f-cartao-nome").value=card.nome;el("f-cartao-banco").value=card.banco;
+ if(![...el("f-cartao-pessoa").options].some(o=>o.value===card.pessoa))el("f-cartao-pessoa").add(new Option(card.pessoa,card.pessoa));
+ el("f-cartao-pessoa").value=card.pessoa;el("f-cartao-fechamento").value=card.fechamento_dia||"";el("f-cartao-vencimento").value=card.vencimento_dia||"";
+ el("cartao-submit").textContent="Salvar edição";el("cartao-cancel").hidden=false;el("cartao-propagate-row").hidden=false;el("f-cartao-propagate").checked=false;form.scrollIntoView({behavior:"smooth",block:"start"});
 }
 function initCartoes() {
   const form = el("cartao-form");
   if (!form) return;
   safe(fillCartaoPessoaOptions);
+  el("cartao-cancel")?.addEventListener("click",resetCardForm);
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     const nome = el("f-cartao-nome").value.trim();
@@ -1278,10 +1293,18 @@ function initCartoes() {
     const fechamento = Number(el("f-cartao-fechamento")?.value) || null;
     const vencimento = Number(el("f-cartao-vencimento")?.value) || null;
     if (Boolean(fechamento) !== Boolean(vencimento)) { setText("cartoes-msg", "Informe fechamento e vencimento juntos, ou deixe os dois em branco."); return; }
-    await persistCartaoAdd({ nome, banco, pessoa, fechamento_dia: fechamento, vencimento_dia: vencimento });
-    setText("cartoes-msg", `Cartão "${nome}" adicionado.`);
-    form.reset();
-    render();
+    if(FORMAS_PAGAMENTO.includes(banco)&&banco!=="Outro"){setText("cartoes-msg","Informe a instituição no campo Banco, por exemplo Sicoob.");return;}
+    if(cartoes.some(c=>c.id!==form.dataset.editId&&c.nome.trim().toLocaleLowerCase("pt-BR")===nome.toLocaleLowerCase("pt-BR"))){setText("cartoes-msg","Já existe um cartão / conta com esse nome neste espaço.");return;}
+    const button=el("cartao-submit");button.disabled=true;
+    try{
+     if(form.dataset.editId){
+      if(form.dataset.workspace!==Store.space.workspaceId)throw Error("O espaço mudou. Abra a edição novamente.");
+      const result=await Store.editCartao(form.dataset.editId,{nome,banco,pessoa,fechamento_dia:fechamento,vencimento_dia:vencimento,original:form.dataset.original},el("f-cartao-propagate").checked);
+      cartoes=Store.cartoes;setText("cartoes-msg",`Cadastro atualizado. ${result.contas} conta(s) e ${result.gastos} gasto(s) atualizado(s). Gastos históricos e de outras pessoas foram preservados.`);
+     }else{await persistCartaoAdd({ nome, banco, pessoa, fechamento_dia: fechamento, vencimento_dia: vencimento });setText("cartoes-msg",`Cartão "${nome}" adicionado.`);}
+     resetCardForm();await refreshPaymentSuggestions();render();
+    }catch(error){setText("cartoes-msg","Não consegui confirmar a gravação: "+(error.message||"Tente novamente."));}
+    finally{button.disabled=false;}
   }));
 }
 
@@ -1298,8 +1321,18 @@ function initCartoes() {
 const LS_CONTAS_FALLBACK = "seiva-casal-contas-v1";
 const LS_CONTAS_PAG_FALLBACK = "seiva-casal-contas-pag-v1";
 const LS_ENTRADAS_FALLBACK = "seiva-casal-entradas-v1";
-const CONTAS_PAGAMENTO_OPCOES = ["Conta Conjunta", "Pix Conjunto", "Boleto", "Crédito", "Débito", "Débito automático", "Dinheiro", "Pix", "Outro"];
-const CONTAS_BANCO_OPCOES = ["Banco do Brasil", "Bradesco", "C6 Bank", "Caixa", "Cresol", "Inter", "Itaú", "Mercado Pago", "Nubank", "Santander", "Sicoob", "Sicredi", "Boleto", "Débito automático", "Dinheiro", "Pix", "Outro"];
+const CONTAS_PAGAMENTO_OPCOES = ["Conta Conjunta", "Outro"];
+const FORMAS_PAGAMENTO = ["Pix", "Boleto", "Crédito", "Débito", "Débito automático", "Dinheiro", "Outro"];
+function paymentFields(c={}) {
+ const forma=v=>FORMAS_PAGAMENTO.filter(f=>f!=="Outro").find(f=>f.toLocaleLowerCase("pt-BR")===String(v||"").trim().toLocaleLowerCase("pt-BR"))||"";
+ return {conta_pagamento:forma(c.conta_pagamento)?"":c.conta_pagamento||"",banco:forma(c.banco)?"":c.banco||"",forma_pagamento:c.forma_pagamento||forma(c.banco)||forma(c.conta_pagamento)};
+}
+function syncPaymentBank(){
+ const label=el("f-conta-pagamento")?.value.trim();
+ const card=[...cartoes,...paymentSuggestionCards].find(c=>c.nome===label);
+ if(el("f-conta-banco"))el("f-conta-banco").value=card?.banco||"";
+}
+const CONTAS_BANCO_OPCOES = ["Banco do Brasil", "Bradesco", "C6 Bank", "Caixa", "Cresol", "Inter", "Itaú", "Mercado Pago", "Nubank", "Santander", "Sicoob", "Sicredi", "Outro"];
 let paymentSuggestionAccounts=[],paymentSuggestionCards=[];
 function buildPaymentSuggestions(accounts,cards,names=[]){
  const unique=values=>{
@@ -1308,8 +1341,8 @@ function buildPaymentSuggestions(accounts,cards,names=[]){
   return [...map.values()].sort((a,b)=>a.localeCompare(b,"pt-BR"));
  };
  return {
-  banks:unique([...CONTAS_BANCO_OPCOES,...accounts.map(c=>c.banco),...cards.map(c=>c.banco)]),
-  payments:unique([...CONTAS_PAGAMENTO_OPCOES,...CONTAS_BANCO_OPCOES,...accounts.map(c=>c.conta_pagamento),...cards.map(c=>c.nome)])
+  banks:unique([...CONTAS_BANCO_OPCOES,...accounts.map(c=>paymentFields(c).banco),...cards.map(c=>c.banco)]),
+  payments:unique([...CONTAS_PAGAMENTO_OPCOES,...accounts.map(c=>paymentFields(c).conta_pagamento),...cards.map(c=>c.nome)])
  };
 }
 function renderPaymentSuggestions(){
@@ -1331,7 +1364,7 @@ async function refreshPaymentSuggestions(){
   const ids=[...new Set(spaces.map(s=>s.workspaceId).filter(Boolean))];
   const results=await Promise.allSettled(ids.map(async id=>{
    const [accounts,cards]=await Promise.all([
-    client.from("contas").select("banco,conta_pagamento").eq("workspace_id",id),
+    client.from("contas").select("banco,conta_pagamento,forma_pagamento").eq("workspace_id",id),
     client.from("cartoes").select("nome,banco").eq("workspace_id",id)
    ]);
    return {accounts:accounts.error?[]:accounts.data||[],cards:cards.error?[]:cards.data||[]};
@@ -1475,6 +1508,13 @@ function resumoContas(mes) {
 }
 
 
+function purchaseTimeline(c){
+ if(c.categoria!=="Parcelado")return "";
+ const first=c.inicio_mes||currentMonth(),last=addMonths(first,Math.max(1,totalParcelasConta(c))-1);
+ const recognition=c.compra_lancamento_id&&c.data_gasto?"Compra registrada em "+monthName(c.data_gasto.slice(0,7))+" · "+brl(c.valor_total):"Somente previsão de pagamentos";
+ return '<div class="purchase-timeline"><strong>'+fixaEscape(recognition)+'</strong><span>Parcelas de '+fixaEscape(monthName(first))+' a '+fixaEscape(monthName(last))+'</span><small>'+(c.compra_lancamento_id?"A compra entra uma vez nas despesas. Cada baixa confirma um pagamento, sem repetir o gasto.":"O gasto realizado acompanha os pagamentos confirmados, sem antecipar o total da compra.")+'</small></div>';
+}
+
 function renderBillCard(c,st) {
  const escape=fixaEscape,parcelada=categoriaEfetiva(c)==="Parcelado";
  const overdue=!st.paga && (st.vencida || contasMes<currentMonth() || (contasMes===currentMonth() && Number(c.dia)<Number(todayISO().slice(8,10))));
@@ -1487,7 +1527,7 @@ function renderBillCard(c,st) {
  }
  return '<article class="bill-card">'+
  '<div class="bill-heading"><div><h3>'+escape(c.descricao)+'</h3><div class="bill-tags"><span>'+escape(c.classe)+'</span><span>'+(parcelada?"Parcelada":c.classe==="Fixa"?"Mensal":"Pagamento único")+'</span><span class="badge '+(st.paga?"badge-paga":"badge-pendente")+'">'+status+'</span></div></div><div class="bill-amount"><small>'+(parcelada?"Parcela do mês":"Valor do mês")+'</small><strong>'+brl(c.valor_parcela)+'</strong></div></div>'+
- '<dl class="bill-details"><div><dt>Vencimento</dt><dd>Dia '+c.dia+'</dd></div><div><dt>Onde paga</dt><dd>'+escape(c.conta_pagamento||"Não informado")+'</dd></div>'+(c.banco?'<div><dt>Banco / forma</dt><dd>'+escape(c.banco)+'</dd></div>':"")+'</dl>'+
+ '<dl class="bill-details"><div><dt>Vencimento</dt><dd>Dia '+c.dia+'</dd></div><div><dt>Cartão / conta</dt><dd>'+escape(c.conta_pagamento||"Não informado")+'</dd></div>'+(c.banco?'<div><dt>Banco</dt><dd>'+escape(c.banco)+'</dd></div>':"")+(c.forma_pagamento?'<div><dt>Forma de pagamento</dt><dd>'+escape(c.forma_pagamento)+'</dd></div>':"")+'</dl>'+purchaseTimeline(c)+
  (parcelada?'<div class="bill-installments"><div><small>Parcelas restantes</small><strong>'+escape(st.faltam??Number(c.parcelas))+'</strong></div><div><small>Valor total cadastrado</small><strong>'+brl(c.valor_total)+'</strong></div></div>':"")+
  split+'<div class="bill-actions">'+(st.paga?'<button class="btn-ghost btn-mini" data-desfazer-baixa="'+escape(c.id)+'" type="button">Desfazer baixa</button>':'<button class="btn-ghost btn-mini" data-dar-baixa="'+escape(c.id)+'" type="button">Dar baixa</button>')+
  '<button class="btn-ghost btn-mini" data-edit-conta="'+escape(c.id)+'" type="button">Editar</button><button class="btn-link" data-del-conta="'+escape(c.id)+'" type="button">Excluir</button></div></article>';
@@ -1685,7 +1725,9 @@ function preencherFormConta(id) {
   el("f-conta-classe").value = c.classe;
   el("f-conta-categoria").value = c.categoria;
   el("f-conta-pagamento").value = c.conta_pagamento;
-  el("f-conta-banco").value = c.banco || "";
+  el("f-conta-banco").value = paymentFields(c).banco;
+  if(el("f-conta-forma"))el("f-conta-forma").value=paymentFields(c).forma_pagamento;
+  if(el("conta-payment-note"))el("conta-payment-note").textContent=c.pagamento_legado?"Dados anteriores preservados para conferir: conta "+(c.pagamento_legado.conta||"sem identificação")+"; banco/forma "+(c.pagamento_legado.banco||"sem identificação")+". Confira os campos separados antes de salvar.":"";
   el("f-conta-dia").value = String(c.dia);
   el("f-conta-total").value = formatMoneyValue(c.valor_total);
   el("f-conta-parcelas").value = String(totalParcelasConta(c));
@@ -1708,6 +1750,7 @@ function limparFormConta() {
   const form = el("conta-form");
   if (form) form.reset();
   el("f-conta-edit-id").value = "";
+  if(el("conta-payment-note"))el("conta-payment-note").textContent="";
   el("f-conta-parcelas").value = "1";
   el("f-conta-inicio").value = contasMes;
   if(el("f-conta-registrar-gasto")){
@@ -1885,6 +1928,7 @@ function initContas() {
   for(const id of ["f-conta-registrar-gasto","f-conta-data-gasto","f-conta-inicio"])
     el(id)?.addEventListener("change",updatePurchaseOption);
   el("f-conta-split").value = "50";
+  el("f-conta-pagamento")?.addEventListener("change",syncPaymentBank);
   const onCat = () => atualizarFormConta();
   el("f-conta-categoria")?.addEventListener("change", onCat);
   el("f-conta-total")?.addEventListener("input", onCat);
@@ -1924,12 +1968,14 @@ function initContas() {
     const uid = (typeof Store !== "undefined" && Store.uid) || (typeof Auth !== "undefined" && Auth.getUserId && Auth.getUserId()) || null;
     const rawSplit=Number(el("f-conta-split").value);
     const splitPct=spaceTipo==="casal"&&Number.isFinite(rawSplit)?Math.min(100,Math.max(0,rawSplit)):50;
+    if(FORMAS_PAGAMENTO.includes(el("f-conta-banco").value.trim())&&el("f-conta-banco").value.trim()!=="Outro"){setText("conta-msg","Informe o banco no campo Banco e selecione Pix, boleto ou cartão em Forma de pagamento.");return;}
     const dados = {
       descricao,
       categoria_gasto: el("f-conta-gasto-categoria")?.value || atual?.categoria_gasto || "Outros",
       classe: el("f-conta-classe").value,
       categoria,
-      conta_pagamento: el("f-conta-pagamento").value.trim() || "Conta Conjunta",
+      conta_pagamento: el("f-conta-pagamento").value.trim(),
+      forma_pagamento: el("f-conta-forma")?.value || "",
       banco: el("f-conta-banco").value.trim(),
       dia,
       valor_total: Math.round(total * 100) / 100,
@@ -2657,7 +2703,7 @@ async function checkAssinatura() {
 }
 /* ---------- Tour inicial ---------- */
 // Ao adicionar ou alterar um fluxo do app, atualize seus passos, destinos e o alvo do Tour.
-const LS_TOUR = "sodotarp-finance-tour-v6";
+const LS_TOUR = "sodotarp-finance-tour-v7";
 const tourStorageKey = () => LS_TOUR + ":" + (Auth.getUserId() || "local");
 const TOUR_STEPS = [
   {
@@ -2718,7 +2764,19 @@ const TOUR_STEPS = [
     "pagina": "despesas-fixas.html",
     "titulo": "Despesas mensais",
     "texto": "Cadastre e edite despesas fixas, variáveis e extras. Elas aparecem em Contas a pagar para acompanhar vencimentos e pagamentos.",
-    "seletor": "#fixa-form"
+    "seletor": "#conta-form"
+  },
+  {
+    "pagina": "despesas-fixas.html",
+    "titulo": "Uma compra, dois momentos",
+    "texto": "A data do gasto define quando o total entra nas despesas. O primeiro mês de pagamento define as parcelas. O detalhe mostra Compra registrada em e Parcelas de… a…. Dar baixa confirma o pagamento sem repetir a compra.",
+    "seletor": "#conta-form"
+  },
+  {
+    "pagina": "despesas-fixas.html",
+    "titulo": "Conta, banco e forma de pagamento",
+    "texto": "Escolha a conta ou cartão, por exemplo Sicoob Conjunta. O banco é a instituição; a forma de pagamento é Pix, boleto, crédito, débito ou dinheiro. Escolher uma conta cadastrada preenche o banco.",
+    "seletor": "#conta-payment-fields"
   },
   {
     "pagina": "contas.html",
@@ -2727,13 +2785,13 @@ const TOUR_STEPS = [
     "seletor": "#ct-resumo"
   },
   {
-    "pagina": "contas.html",
+    "pagina": "despesas-fixas.html",
     "titulo": "Cadastrar conta",
-    "texto": "Use Cadastrar conta para descer até o formulário. Uma compra de 1x pode ser cadastrada como parcelada sem virar recorrente.",
-    "seletor": "#btn-cadastrar-conta"
+    "texto": "Cadastre o compromisso em Despesas mensais. Uma compra de 1x pode ser parcelada sem virar recorrente. Depois acompanhe cada pagamento em Contas a pagar.",
+    "seletor": "#cadastro-conta"
   },
   {
-    "pagina": "contas.html",
+    "pagina": "despesas-fixas.html",
     "titulo": "Preencher a conta",
     "texto": "Informe descrição, classe, categoria, valor e vencimento. O primeiro mês de pagamento pode ser diferente do mês da compra. Em Parcelado, marque Registrar o gasto no mês do lançamento para criar o gasto pelo valor total na data escolhida; as parcelas seguem o calendário sem contar o gasto novamente. No Casal, informe também o rateio.",
     "seletor": "#conta-form"
@@ -2752,6 +2810,12 @@ const TOUR_STEPS = [
   },
   {
     "pagina": "cartoes.html",
+    "titulo": "Editar cartões e padronizar nomes",
+    "texto": "Toque em Editar no cartão. Você pode renomear, ajustar banco, titular e ciclo. Para atualizar também contas e seus gastos editáveis com o mesmo nome, marque a opção do formulário. Históricos e gastos de outras pessoas são preservados.",
+    "seletor": "#cartoes-list"
+  },
+  {
+    "pagina": "cartoes.html",
     "titulo": "Ciclo de fatura",
     "texto": "Aqui você também configura fechamento e vencimento de cartões já cadastrados. As faturas são estimadas a partir dos gastos registrados como Crédito ou Cartão.",
     "seletor": "#invoice-settings"
@@ -2759,7 +2823,7 @@ const TOUR_STEPS = [
   {
     "pagina": "ajuda.html",
     "titulo": "Bot do Telegram",
-    "texto": "Gere um código para vincular o bot e registrar despesas pela conversa no espaço escolhido.",
+    "texto": "Gere um código para vincular o Bot. Envie valor e descrição ou uma foto. Para parcelas, experimente: 180 C&A Jeans, 3x, começa em janeiro. O Bot aproveita os dados, pergunta o que falta e mostra a revisão antes de salvar.",
     "seletor": "#btn-gerar-codigo-tg"
   },
   {
@@ -3059,7 +3123,7 @@ function renderMonthlyAccounts(){
    finally{appPronto=ready;buttons.forEach((b,i)=>b.disabled=previous[i]);}
   });
   const actions=document.createElement("div");actions.className="actions";actions.style.margin="0";actions.append(edit,remove);
-  row.append(desc,actions);host.append(row);
+  const detail=document.createElement("div");detail.innerHTML=purchaseTimeline(c);row.append(desc,actions);host.append(row);if(detail.firstElementChild)host.append(detail.firstElementChild);
  }
  const requested=new URLSearchParams(location.search).get("editConta");
  if(requested && !form.dataset.requested && contas.some(c=>c.id===requested)){

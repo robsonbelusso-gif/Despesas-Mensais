@@ -1,4 +1,4 @@
-// Sodotarp Finance — Bot do Telegram (v74)
+// Sodotarp Finance — Bot do Telegram (v75)
 // Gasto por texto/foto com confirmação; contas mensais e parcelas usam contas.
 // Valor TOTAL, primeiro pagamento e data do gasto são escolhas separadas.
 // Rascunho revisável, idempotência por UUID e espaço autorizado no salvamento.
@@ -552,6 +552,25 @@ function wizardChoice(d:any,token:string){
  if(revision!==String(d.wizardRevision)||!/^\d+$/.test(index||""))return null;
  return d.wizardChoices?.[Number(index)]?.value??null;
 }
+const BOT_PAYMENT_FORMS=["Pix","Boleto","Crédito","Débito","Débito automático","Dinheiro","Outro"];
+function parseQuickAccount(text:string){
+ const raw=text.replace(/^\/parcelada(?:@\w+)?\s*/i,"");
+ const installments=raw.match(/\b([1-9]\d{0,2})\s*(?:x\b|parcelas?\b)/i);
+ if(!installments)return null;
+ // "3x de 60" é valor por parcela: não interpretar como total da compra.
+ if(/\b\d+\s*x\s*de\s*\d/i.test(raw))return null;
+ const start=raw.match(/(?:come[cç]a|inicia|primeiro pagamento|primeira parcela|a partir)(?:r)?\s*(?:em|de)?\s+([^,;]+)/i);
+ let inicio=null,dia=null;
+ if(start){
+  const full=start[1].trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(full){const iso=full[3]+"-"+full[2].padStart(2,"0")+"-"+full[1].padStart(2,"0"),date=new Date(iso+"T12:00:00Z");if(Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===iso){inicio=iso.slice(0,7);dia=Number(full[1]);}}
+  else inicio=botMonth(start[1].trim());
+ }
+ let base=raw.replace(installments[0],"");if(start)base=base.replace(start[0],"");
+ base=base.replace(/[,;]+/g," ").replace(/\s+/g," ").trim();
+ const parsed=parseTexto(base);if(!parsed||parsed.semDescricao||!parsed.valor)return null;
+ return {total:parsed.valor,descricao:parsed.loja,categoria:parsed.categoria||"Outros",parcelas:Number(installments[1]),inicio,dia};
+}
 async function wizardPrompt(chatId:number,row:any,d:any,step:string,prompt:string,choices:any[]=[]){
  const revision=Number(d.wizardRevision||0)+1;
  const next={...d,fixedWizard:true,wizardVersion:2,step,wizardRevision:revision,wizardChoices:[...choices,{label:"Cancelar cadastro",value:"/cancelar"}]};
@@ -568,7 +587,7 @@ async function wizardReview(chatId:number,row:any,d:any){
    d.classe==="Fixa"?"Repete mensalmente, sem prazo final":"Conta única no mês escolhido";
  const expense=d.fromExpenseId?"Gasto já registrado em "+d.dataGasto.split("-").reverse().join("/")+"; não será criado outro.":
    d.registrar?"Registrar o gasto total em "+d.dataGasto.split("-").reverse().join("/")+"; parcelas não repetem o gasto.":"Somente contas a pagar. Nenhum gasto será lançado agora.";
- await wizardPrompt(chatId,row,d,"confirmar",`Confira antes de salvar:\n<b>${escHtml(d.descricao)}</b>\nTotal: <b>${botMoney(d.total)}</b>\n${schedule}\nPrimeiro pagamento: ${d.inicio.slice(5)+"/"+d.inicio.slice(0,4)} · dia ${d.dia}\nEspaço: ${d.espaco==="casal"?"Casal":"Pessoal"}\nClasse: ${d.classe} · Categoria: ${escHtml(d.categoria||"Outros")}\nOnde paga: ${escHtml(d.conta_pagamento||"Outro")} · Banco/forma: ${escHtml(d.banco||"Não informado")}`+
+ await wizardPrompt(chatId,row,d,"confirmar",`Confira antes de salvar:\n<b>${escHtml(d.descricao)}</b>\nTotal: <b>${botMoney(d.total)}</b>\n${schedule}\nPrimeiro pagamento: ${d.inicio.slice(5)+"/"+d.inicio.slice(0,4)} · dia ${d.dia}\nEspaço: ${d.espaco==="casal"?"Casal":"Pessoal"}\nClasse: ${d.classe} · Categoria: ${escHtml(d.categoria||"Outros")}\nOnde paga: ${escHtml(d.conta_pagamento||"Outro")} · Banco: ${escHtml(d.banco||"A definir")}\nForma: ${escHtml(d.forma_pagamento||"A definir")}`+
   (d.espaco==="casal"?`\nSua parte: ${d.split_pct??50}%`:"")+"\n\n"+expense,
   [{label:"Confirmar cadastro",value:"confirmar"},{label:"Ajustar dados",value:"ajustar"}]);
 }
@@ -589,9 +608,10 @@ async function wizardNext(chatId:number,row:any,d:any){
    [{label:"Registrar compra também",value:"sim"},{label:"Só contas a pagar",value:"não"}]);return;
  }
  if(!d.conta_pagamento){
-  const choices=[...new Set([...(await carregarCartoes(row.user_id)),"Pix","Boleto","Débito automático","Dinheiro","Outro"])];
+  const choices=[...new Set([...(await carregarCartoes(row.user_id)),"Outro"])];
   await wizardPrompt(chatId,row,d,"pagamento","Onde será pago? Escolha uma conta já cadastrada ou digite o nome.",choices.slice(0,24).map(n=>({label:n,value:n})));return;
  }
+ if(!d.forma_pagamento){await wizardPrompt(chatId,row,d,"forma","Como será o pagamento?",BOT_PAYMENT_FORMS.map(n=>({label:n,value:n})));return;}
  await wizardReview(chatId,row,d);
 }
 async function wizardBank(userId:string,label:string){
@@ -604,12 +624,12 @@ async function wizardBank(userId:string,label:string){
    if(found?.banco)return String(found.banco);
   }
  }
- const inferred=bancoDoGasto({cartao:label,pagamento:label});return inferred&&inferred!=="Outro"?inferred:label;
+ const inferred=bancoDoGasto({cartao:label,pagamento:label});return inferred&&inferred!=="Outro"?inferred:"";
 }
 function wizardAccount(row:any,d:any){
  const n=d.parcelada?Number(d.parcelas):1,cents=Math.round(Number(d.total)*100);
  return {id:row.id,workspace_id:d.workspace,user_id:row.user_id,descricao:d.descricao,classe:d.classe||(d.parcelada?"Extra":"Fixa"),
-  categoria:d.parcelada?"Parcelado":"Única",categoria_gasto:d.categoria||"Outros",conta_pagamento:d.conta_pagamento||"Outro",banco:d.banco||"",dia_vencimento:Number(d.dia),
+  categoria:d.parcelada?"Parcelado":"Única",categoria_gasto:d.categoria||"Outros",conta_pagamento:d.conta_pagamento||"Outro",banco:d.banco||"",forma_pagamento:d.forma_pagamento||"",dia_vencimento:Number(d.dia),
   valor_total:cents/100,parcelas:n,parcelas_total:n,valor_parcela:(d.parcelada?Math.floor(cents/n):cents)/100,
   inicio_mes:d.inicio,ativa:true,split_user_id:d.espaco==="casal"?row.user_id:null,split_pct:d.split_pct??50,
   data_gasto:d.parcelada&&(d.registrar||d.fromExpenseId)?d.dataGasto:null,
@@ -670,17 +690,19 @@ async function startAccountFromExpense(chatId:number,row:any,parcelada:boolean){
  if(!ws){await send(chatId,"Abra um novo cadastro pelo menu usando /fixa ou /parcelada.");return;}
  const d={fixedWizard:true,wizardVersion:2,descricao:old.loja,total:Number(old.valor),categoria:old.categoria||"Outros",parcelada,classe:parcelada?"Extra":"Fixa",
   workspace:ws,espaco:ws===row.user_id?"pessoal":"casal",fromExpenseId:old.lancamentoId||row.id,dataGasto:old.data,
-  conta_pagamento:old.cartao&&!/Não se aplica|Não identificado|Pix\/Dinheiro/i.test(old.cartao)?old.cartao:old.pagamento||"Outro",banco:bancoDoGasto(old),split_pct:50};
+  conta_pagamento:old.cartao&&!/Não se aplica|Não identificado|Pix\/Dinheiro/i.test(old.cartao)?old.cartao:"",banco:BOT_PAYMENT_FORMS.includes(bancoDoGasto(old))?"":bancoDoGasto(old),forma_pagamento:BOT_PAYMENT_FORMS.includes(old.pagamento)?old.pagamento:"",split_pct:50};
  await wizardNext(chatId,row,d);
 }
 async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:string):Promise<boolean>{
+ const quick=parseQuickAccount(text);
  const starting=text.match(/^\/(fixa|parcelada)(?:@\w+)?(?:\s+([\s\S]+))?$/i);
  const found=await sb(`telegram_pendentes?chat_id=eq.${chatId}&user_id=eq.${userId}&order=created_at.desc&limit=1&select=*`);
  if(!found.ok)return false;
  let row=found.data?.[0];
- if(starting){
-  const parsed=starting[2]?parseTexto(starting[2]):null,id=crypto.randomUUID();
-  const d={fixedWizard:true,wizardVersion:2,parcelada:starting[1].toLowerCase()==="parcelada",classe:starting[1].toLowerCase()==="parcelada"?"Extra":"Fixa",categoria:parsed?.categoria||"Outros",descricao:parsed&&!parsed.semDescricao?parsed.loja:null,total:parsed?.valor||null,split_pct:50};
+ if(starting||quick){
+  const parsed=starting?.[2]?parseTexto(starting[2]):null,id=crypto.randomUUID();
+  const parcelada=!!quick||starting?.[1].toLowerCase()==="parcelada";
+  const d={fixedWizard:true,wizardVersion:2,parcelada,classe:parcelada?"Extra":"Fixa",categoria:parsed?.categoria||"Outros",descricao:parsed&&!parsed.semDescricao?parsed.loja:null,total:parsed?.valor||null,split_pct:50,forma_pagamento:parcelada?"Crédito":"",...(quick||{})};
   const saved=await sb("telegram_pendentes","POST",[{id,chat_id:chatId,user_id:userId,dados:d}]);
   if(!saved.ok){await send(chatId,"Não consegui iniciar o cadastro. Tente novamente.");return true;}
   row={...saved.data?.[0],id,user_id:userId,chat_id:chatId,dados:d};await wizardNext(chatId,row,d);return true;
@@ -696,7 +718,7 @@ async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:s
  const step=d.step;
  const invalid=async(message:string)=>{await send(chatId,message+"\nUse os botões da última pergunta ou envie /cancelar.");return true;};
  if(text==="ajustar"){
-  const choices=[{label:"Categoria",value:"edit:categoria"},{label:"Classe",value:"edit:classe"},{label:"Primeiro pagamento",value:"edit:inicio"},{label:"Vencimento",value:"edit:dia"},{label:"Conta / banco",value:"edit:pagamento"}];
+  const choices=[{label:"Categoria",value:"edit:categoria"},{label:"Classe",value:"edit:classe"},{label:"Primeiro pagamento",value:"edit:inicio"},{label:"Vencimento",value:"edit:dia"},{label:"Conta / banco",value:"edit:pagamento"},{label:"Forma de pagamento",value:"edit:forma"}];
   if(d.parcelada)choices.push({label:"Parcelas",value:"edit:parcelas"});
   if(!d.fromExpenseId)choices.push({label:"Descrição",value:"edit:descricao"},{label:"Valor",value:"edit:valor"});
   if(d.parcelada&&!d.fromExpenseId)choices.push({label:"Registrar gasto?",value:"edit:registrar"});
@@ -706,9 +728,9 @@ async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:s
  }
  if(step==="ajustar"&&text.startsWith("edit:")){
   const field=text.slice(5);d.returnToReview=true;d.duplicateConfirmed=false;delete d.linkExisting;
-  const prompts:any={descricao:"Qual é a descrição correta?",valor:"Qual é o valor TOTAL correto?",parcelas:"Quantas parcelas no total?",inicio:"Em qual mês começa o pagamento? Ex.: janeiro ou 01/2027.",dia:"Qual é o dia do vencimento (1 a 31)?",categoria:"Escolha a categoria.",classe:"Escolha a classe.",pagamento:"Onde será pago? Escolha ou digite a conta/banco.",registrar:"Registrar também o valor total em Despesas?",data:"Qual a data do gasto? Use DD/MM/AAAA ou hoje.",split:"Qual sua parte no Casal, de 0 a 100%? A outra pessoa fica com o restante."};
+  const prompts:any={descricao:"Qual é a descrição correta?",valor:"Qual é o valor TOTAL correto?",parcelas:"Quantas parcelas no total?",inicio:"Em qual mês começa o pagamento? Ex.: janeiro ou 01/2027.",dia:"Qual é o dia do vencimento (1 a 31)?",categoria:"Escolha a categoria.",classe:"Escolha a classe.",pagamento:"Onde será pago? Escolha ou digite a conta/banco.",forma:"Qual é a forma de pagamento?",registrar:"Registrar também o valor total em Despesas?",data:"Qual a data do gasto? Use DD/MM/AAAA ou hoje.",split:"Qual sua parte no Casal, de 0 a 100%? A outra pessoa fica com o restante."};
   if(!prompts[field])return invalid("Escolha uma opção da lista.");
-  const choices=field==="categoria"?CATEGORIAS.map(c=>({label:c,value:c})):field==="classe"?["Fixa","Variável","Extra"].map(c=>({label:c,value:c})):field==="registrar"?[{label:"Registrar compra",value:"sim"},{label:"Só contas",value:"não"}]:field==="pagamento"?(await carregarCartoes(userId)).slice(0,24).map(c=>({label:c,value:c})):[];
+  const choices=field==="forma"?BOT_PAYMENT_FORMS.map(n=>({label:n,value:n})):field==="categoria"?CATEGORIAS.map(c=>({label:c,value:c})):field==="classe"?["Fixa","Variável","Extra"].map(c=>({label:c,value:c})):field==="registrar"?[{label:"Registrar compra",value:"sim"},{label:"Só contas",value:"não"}]:field==="pagamento"?(await carregarCartoes(userId)).slice(0,24).map(c=>({label:c,value:c})):[];
   await wizardPrompt(chatId,row,d,field,prompts[field],choices);return true;
  }
  if(step==="descricao"){if(!text.trim()||text.length>200)return invalid("Use uma descrição de até 200 caracteres.");d.descricao=text.trim();}
@@ -727,7 +749,8 @@ async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:s
  else if(step==="registrar"){
   if(!/^(sim|nao|não)$/i.test(text))return invalid("Escolha Registrar compra ou Só contas a pagar.");d.registrar=/^sim$/i.test(text);if(d.registrar)d.dataGasto=d.dataGasto||botToday();else{delete d.dataGasto;delete d.linkExisting;}
  }
- else if(step==="pagamento"){if(!text.trim()||text.length>200)return invalid("Use um nome de até 200 caracteres.");d.conta_pagamento=text.trim();d.banco=await wizardBank(userId,d.conta_pagamento);}
+ else if(step==="pagamento"){if(!text.trim()||text.length>200)return invalid("Use um nome de até 200 caracteres.");const form=BOT_PAYMENT_FORMS.find(n=>normalizar(n)===normalizar(text));d.conta_pagamento=form?"Outro":text.trim();if(form)d.forma_pagamento=form;d.banco=form?"":await wizardBank(userId,d.conta_pagamento);}
+ else if(step==="forma"){const form=BOT_PAYMENT_FORMS.find(n=>normalizar(n)===normalizar(text));if(!form)return invalid("Escolha uma forma da lista.");d.forma_pagamento=form;}
  else if(step==="categoria"){const byNumber=CATEGORIAS[Number(text)-1],choice=CATEGORIAS.find(c=>normalizar(c)===normalizar(text))||byNumber;if(!choice)return invalid("Escolha uma categoria da lista.");d.categoria=choice;}
  else if(step==="classe"){const choice=["Fixa","Variável","Extra"].find(c=>normalizar(c)===normalizar(text));if(!choice)return invalid("Escolha Fixa, Variável ou Extra.");d.classe=choice;}
  else if(step==="data"){const date=botExpenseDate(text);if(!date)return invalid("Informe uma data válida até hoje, como 13/12/2026.");d.dataGasto=date;delete d.linkExisting;}
@@ -783,7 +806,7 @@ async function requestDescriptionCorrection(chatId:number,userId:string,text:str
 }
 
 function botHelpText(){
- return "<b>Sodotarp Finance</b>\n\n<b>Gasto do dia:</b> envie <code>2500 aluguel</code> ou uma foto da nota. Eu mostro o nome e peço as confirmações antes de salvar. Se mandar só 2500, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nUse sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nBancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+ return "<b>Sodotarp Finance</b>\n\n<b>Gasto do dia:</b> envie <code>2500 aluguel</code> ou uma foto da nota. Eu mostro o nome e peço as confirmações antes de salvar. Se mandar só 2500, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
 }
 
 const nativeCommands=[{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];

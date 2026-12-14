@@ -9,7 +9,8 @@
   <meta property="og:description" content="Cadastre aluguel, internet e outras despesas fixas.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/despesas-fixas.html">
-<link rel="stylesheet" href="styles.css?v=135">
+<link rel="stylesheet" href="styles.css?v=140">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
 <meta name="theme-color" content="#202124">
@@ -68,35 +69,13 @@
         <div><label for="f-conta-parcelas">Quantidade total de parcelas</label><input id="f-conta-parcelas" type="number" min="1" max="600" value="1"></div>
       </div>
       <p class="muted" id="conta-parcela-info"></p>
-      <div class="row">
-        <div><label for="f-conta-pagamento">Onde paga</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Ex.: Conta Conjunta" value="Conta Conjunta">
-          <datalist id="conta-pagamento-list">
-            <option value="Conta Conjunta"></option>
-            <option value="Pix Conjunto"></option>
-            
-            
-            
-            
-            <option value="Débito Automático"></option>
-            <option value="Outro"></option>
-          </datalist>
-        </div>
-        <div><label for="f-conta-banco">Banco / forma</label><input id="f-conta-banco" list="conta-banco-list" placeholder="Ex.: Sicoob, Boleto ou Débito automático">
-          <datalist id="conta-banco-list">
-            <option value="Boleto"></option>
-            <option value="Débito automático"></option>
-            <option value="Sicoob"></option>
-            <option value="C6 Bank"></option>
-            <option value="Sicredi"></option>
-            <option value="Nubank"></option>
-            <option value="Mercado Pago"></option>
-            <option value="ML"></option>
-            <option value="Amazon"></option>
-            <option value="Pix"></option>
-            <option value="Outro"></option>
-          </datalist>
-        </div>
+      <div class="row" id="conta-payment-fields">
+        <div><label for="f-conta-pagamento">Cartão / conta</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Ex.: Sicoob Conjunta"><datalist id="conta-pagamento-list"></datalist></div>
+        <div><label for="f-conta-banco">Banco</label><input id="f-conta-banco" list="conta-banco-list" placeholder="Ex.: Sicoob"><datalist id="conta-banco-list"></datalist></div>
+        <div><label for="f-conta-forma">Forma de pagamento</label><select id="f-conta-forma"><option value="">A definir</option><option>Pix</option><option>Boleto</option><option>Crédito</option><option>Débito</option><option>Débito automático</option><option>Dinheiro</option><option>Outro</option></select></div>
       </div>
+      <p class="muted" id="conta-payment-note" role="status"></p>
+      <p class="muted">A conta identifica de onde sai o dinheiro; o banco identifica a instituição; a forma indica como você paga. Selecione uma conta cadastrada para preencher o banco.</p>
       <div class="row">
         <div><label for="f-conta-dia">Dia do vencimento</label><input id="f-conta-dia" type="number" min="1" max="31" placeholder="10" required></div>
         <div><label for="f-conta-inicio">Primeiro mês de pagamento</label><input id="f-conta-inicio" type="month" required></div>
@@ -124,12 +103,12 @@
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=131"></script>
+<script src="store.js?v=140"></script>
 <script src="auth.js?v=77"></script>
 <script src="trust.js?v=92"></script>
 <script src="money.js?v=134"></script>
-<script src="notifications.js?v=135"></script>
-<script src="app.js?v=139"></script>
+<script src="notifications.js?v=140"></script>
+<script src="app.js?v=140"></script>
 <script src="experience.js?v=134"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>

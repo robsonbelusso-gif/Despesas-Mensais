@@ -6,6 +6,7 @@ vm.runInContext(src.slice(src.indexOf('const CONTAS_PAGAMENTO_OPCOES'),src.index
 vm.runInContext('renderPaymentSuggestions=()=>{}',c);
 (async()=>{
  const defaults=c.buildPaymentSuggestions([],[]);assert(!defaults.payments.some(n=>/Robson|Yanca|Pessoa/.test(n)));
+ const separate=c.buildPaymentSuggestions([{banco:'Pix',conta_pagamento:'Conta teste',forma_pagamento:'Pix'}],[]);assert(!separate.banks.includes('Pix'));assert(!separate.payments.includes('Crédito'));assert(separate.payments.includes('Conta teste'));
  const options=c.buildPaymentSuggestions([{banco:'Banco Exemplo',conta_pagamento:'Conta Pessoa A'}],[{nome:'Cartão Pessoa B',banco:'Banco Exemplo'}]);assert(options.payments.includes('Conta Pessoa A'));assert(options.payments.includes('Cartão Pessoa B'));assert.equal(options.banks.filter(b=>b==='Banco Exemplo').length,1);
  await c.refreshPaymentSuggestions();assert.deepEqual([...new Set(calls)].sort(),['a','couple']);assert(!calls.includes('b'));
  const releases=[];client.from=()=>({select:()=>({eq:()=>new Promise(r=>releases.push(r))})});

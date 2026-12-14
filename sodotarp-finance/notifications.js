@@ -74,7 +74,7 @@
       if(record.categoria==="Parcelado")add("Quantidade de parcelas",record.parcelas_total||record.parcelas);
       add("Primeiro mês de pagamento",record.inicio_mes?record.inicio_mes.slice(5)+"/"+record.inicio_mes.slice(0,4):"Não informado");
       add("Vencimento","Dia "+record.dia_vencimento);add("Classe",record.classe);add("Categoria",record.categoria_gasto);
-      add("Onde paga",record.conta_pagamento);add("Banco / forma",record.banco||"Não informado");
+      add("Cartão / conta",record.conta_pagamento||"A definir");add("Banco",record.banco||"A definir");add("Forma de pagamento",record.forma_pagamento||"A definir");
     }
     body.append(list);
   }
@@ -83,7 +83,7 @@
     try{
       client=client||await Auth.client();
       const expense=item.entity_type==="expense";
-      const columns=expense?"id,local,valor,data,categoria,pagamento,cartao":"id,descricao,valor_total,valor_parcela,parcelas,parcelas_total,inicio_mes,dia_vencimento,classe,categoria_gasto,conta_pagamento,banco";
+      const columns=expense?"id,local,valor,data,categoria,pagamento,cartao":"id,descricao,valor_total,valor_parcela,parcelas,parcelas_total,inicio_mes,dia_vencimento,classe,categoria_gasto,conta_pagamento,banco,forma_pagamento";
       const result=await client.from(expense?"lancamentos":"contas").select(columns).eq("id",item.entity_id).eq("workspace_id",item.workspace_id).maybeSingle();
       if(result.error)throw result.error;
       if(token!==state.request||currentUser()!==state.uid)return;
