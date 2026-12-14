@@ -63,6 +63,14 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  throw Error('Wizard loop');
 }
 (async()=>{
+ let quickExpense=fixture();
+ const hint=quickExpense.c.expenseHints('45,90 mercado no Pix, Casal');assert.equal(hint.text,'45,90 mercado');assert.equal(hint.payment,'Pix');assert.equal(hint.space,'casal');
+ await quickExpense.webhook({message:{chat:{id:7},text:'45,90 mercado no Pix, Casal'}});let fastRow=quickExpense.latest();assert(fastRow.dados.fastReady);assert.equal(fastRow.dados.fastSpace,'casal');assert.equal(quickExpense.db.lancamentos.length,0);
+ const fastToken='fst:'+fastRow.id+':'+fastRow.dados.fastRevision;
+ await quickExpense.webhook({callback_query:{id:'fast-confirm',data:fastToken,message:{chat:{id:7},message_id:1}}});assert.equal(quickExpense.db.lancamentos.length,1);assert.equal(quickExpense.db.lancamentos[0].workspace_id,'couple');assert.equal(quickExpense.db.lancamentos[0].valor,45.9);assert.equal(quickExpense.db.lancamentos[0].local,'mercado');
+ await quickExpense.webhook({callback_query:{id:'fast-replay',data:fastToken,message:{chat:{id:7},message_id:1}}});assert.equal(quickExpense.db.lancamentos.length,1,'Fast replay is idempotent');
+ quickExpense=fixture();await quickExpense.webhook({message:{chat:{id:7},text:'45 mercado no Pix, Pessoal'}});fastRow=quickExpense.latest();const staleFast='fst:'+fastRow.id+':'+fastRow.dados.fastRevision;await quickExpense.webhook({message:{chat:{id:7},text:'60'}});assert(quickExpense.latest().dados.fastReady);await quickExpense.webhook({callback_query:{id:'stale-fast',data:staleFast,message:{chat:{id:7},message_id:1}}});assert.equal(quickExpense.db.lancamentos.length,0,'Old summary cannot save corrected value');
+ quickExpense=fixture();await quickExpense.webhook({message:{chat:{id:7},text:'45 no Pix, Casal'}});assert(quickExpense.latest().dados.aguardandoDescricao);await quickExpense.webhook({message:{chat:{id:7},text:'mercado'}});assert.equal(quickExpense.latest().dados.fastSpace,'casal');assert.equal(quickExpense.latest().dados.pagamento,'Pix');assert(quickExpense.latest().dados.fastReady);
  const voiceOnly=fixture();await voiceOnly.webhook({message:{chat:{id:7},voice:{file_id:'audio-test'}}});assert.equal(voiceOnly.db.lancamentos.length,0);assert.equal(voiceOnly.db.contas.length,0);assert(voiceOnly.messages.some(m=>m.text?.includes('não transcreve áudios')));assert(!voiceOnly.messages.some(m=>m.method==='getFile'),'No audio download or paid transcription');
  let fast=fixture();
  const quick=fast.c.parseQuickAccount('180 C&A Jeans, 3x, começa em janeiro');

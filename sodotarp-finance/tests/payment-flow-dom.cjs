@@ -16,8 +16,10 @@ window.Store={uid:"actor",space:{tipo:"pessoal",workspaceId:"actor"},spaces:[{ti
 const setup=`
 window.pageErrors=[];window.addEventListener('error',e=>pageErrors.push(e.message));
 carregarMembrosCasal=async()=>{};nomesDoEspaco=["Pessoa teste"];spaceTipo="pessoal";appPronto=true;
+Store.newId=()=>crypto.randomUUID();Store.add=async(tx,list)=>{testLog.push({action:"expense-add",record:tx});return [...list,tx];};
 Store.cartoes=[{id:"card",nome:"Conta teste",banco:"Banco teste",pessoa:"Pessoa teste"}];cartoes=Store.cartoes;paymentSuggestionCards=Store.cartoes;
 render=()=>{renderMonthlyAccounts();renderCartoes();};
+if(document.getElementById("gasto-form")){novos=[{id:"repeat-source",local:"Mercado exemplo",valor:85.9,data:"2000-01-01",categoria:"Mercado",pagamento:"Pix",cartao:"Não se aplica",kind:"expense",historico:true}];initForm();}
 if(document.getElementById("conta-form")){initContas();renderMonthlyAccounts();}
 if(document.getElementById("cartao-form")){initCartoes();renderCartoes();}
 initNav();window.mobileReady=true;
@@ -30,14 +32,18 @@ async function until(fn,description){for(let n=0;n<40;n++){if(await fn())return;
 async function visit(page){
  if(w)await w.happyDOM.close();
  w=new Window({url:'https://finance.test/'+page,width:390,height:844,settings:{disableJavaScriptFileLoading:true,disableCSSFileLoading:true}});
- const html=fs.readFileSync(path.join(root,page),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'');
+ const html=fs.readFileSync(path.join(root,page.split('?')[0]),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'');
  w.Option=function(text,value){const option=w.document.createElement('option');option.text=text;option.value=value;return option;};
- w.document.write(html);w.eval(stub+'\n'+app+'\n'+setup);
+ w.document.write(html);w.eval(stub+'\n'+app+'\n'+fs.readFileSync(path.join(root,'registration-review.js'),'utf8')+'\n'+setup);
 }
 let Window;
 (async()=>{
  ({Window}=await import(process.env.FINANCE_DOM_MODULE||'happy-dom'));
  await visit('despesas-fixas.html');
+ assert.equal(await evaluate('FinanceRegistrationReview.reasons({forma_pagamento:"Dinheiro",categoria_gasto:"Mercado"},"account").length'),0);
+ assert.ok((await evaluate('FinanceRegistrationReview.reasons({nome:"Teste",banco:"",pessoa:"Pessoa"},"card")')).includes('Banco'));
+ await evaluate('FinanceRegistrationReview.render()');assert.equal(await evaluate('testLog.length'),0);
+
  assert.equal(await evaluate('document.querySelector("#f-conta-forma").options.length'),8);
  await evaluate(`for(const [id,value] of Object.entries({"f-conta-desc":"Compra teste","f-conta-total":"180,00","f-conta-dia":"10","f-conta-inicio":"2027-01","f-conta-pagamento":"Conta teste","f-conta-forma":"Pix"}))document.getElementById(id).value=value;document.getElementById('f-conta-pagamento').dispatchEvent(new Event('change'));document.getElementById('conta-form').requestSubmit();`);
  await until(()=>evaluate('testLog.length===1'),'new monthly account');
@@ -59,6 +65,7 @@ let Window;
  await visit('cartoes.html');await evaluate('document.querySelector("[data-edit-cartao]").click()');assert.equal(await evaluate('document.getElementById("f-cartao-nome").value'),'Conta teste');
  await evaluate('document.getElementById("f-cartao-nome").value="Conta padronizada";document.getElementById("f-cartao-propagate").checked=true;document.getElementById("cartao-form").requestSubmit()');await until(()=>evaluate('document.getElementById("cartoes-list").textContent.includes("Conta padronizada")'),'card edit');
  assert.equal(await evaluate('testLog[0].propagate'),true);assert.equal(await evaluate('document.getElementById("cartao-cancel").hidden'),true);assert.match(await evaluate('document.getElementById("cartoes-list").textContent'),/Conta padronizada/);
+ await visit('lancar.html?repetir=repeat-source');assert.equal(await evaluate('document.getElementById("f-local").value'),'Mercado exemplo');assert.notEqual(await evaluate('document.getElementById("f-data").value'),'2000-01-01');assert.equal(await evaluate('testLog.length'),0);await evaluate('document.getElementById("gasto-form").requestSubmit()');await until(()=>evaluate('testLog.length===1'),'repeat save');assert.equal(await evaluate('testLog[0].action'),'expense-add');assert.notEqual(await evaluate('testLog[0].record.id'),'repeat-source');assert.equal(await evaluate('testLog[0].record.valor'),85.9);assert.equal(await evaluate('testLog[0].record.origem'),'App');
  await visit('ajuda.html');assert.ok(!(await evaluate('document.querySelector("main").textContent')).includes('Crie seu acesso'));
  const guide=await evaluate('[...document.querySelectorAll("summary")].find(x=>x.textContent.includes("Adicionar à tela")).parentElement.tagName');assert.equal(guide,'DETAILS');
  console.log('PASS: formulários, cadastro/edição/exclusão/duplicidade, campos separados, dezembro/janeiro, Pessoal/Casal, renomeação e Ajuda; teste DOM sem avaliação visual.');
