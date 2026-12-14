@@ -1,0 +1,27 @@
+#cartoes-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 26px;}
+.payment-account-card {border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0;display:flex;flex-direction:column;background:var(--card);}
+.payment-account-bank {display:flex;gap:10px;align-items:center;color:var(--muted);font-size:.82rem;margin-bottom:16px;}
+.payment-bank-mark {display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--accent);color:var(--green);font-size:.85rem;font-weight:650;flex-shrink:0;}
+.payment-account-card h3 {font-size:1.1rem;margin:0;line-height:1.5;overflow-wrap:anywhere;}
+.payment-account-card dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0;}
+.payment-account-card dl > div:first-child {grid-column:1/-1;}
+.payment-account-card dt {color:var(--muted);font-size:.75rem;margin-bottom:4px;}
+.payment-account-card dd {font-size:.95rem;margin:0;overflow-wrap:anywhere;}
+.payment-account-cycle {color:var(--muted);font-size:.78rem;line-height:1.6;padding-top:12px;border-top:1px solid var(--line);margin:0 0 12px;}
+.payment-account-actions {display:flex;gap:18px;justify-content:flex-end;margin-top:auto;}
+.payment-account-actions button {min-height:44px;}
+.payment-account-empty {grid-column:1/-1;text-align:center;padding:28px 16px;border:1px dashed var(--line);border-radius:12px;}
+.payment-account-empty p {color:var(--muted);line-height:1.6;}
+.payment-account-empty a {display:inline-block;text-decoration:none;margin-top:8px;}
+#cartao-form {scroll-margin-top:20px;}
+.payment-form-group {min-width:0;padding:18px;border:1px solid var(--line);border-radius:12px;margin:20px 0;}
+.payment-form-group legend {padding:0 8px;font-weight:600;font-size:.92rem;}
+.payment-form-group .muted {font-size:.82rem;line-height:1.6;}
+body[data-page="cartoes"] .invoice-card {border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0;}
+.invoice-month-row {display:flex;justify-content:space-between;align-items:center;gap:14px;border-top:1px solid var(--line);padding:14px 0;}
+.invoice-month-row div {display:grid;gap:5px;min-width:0;}
+.invoice-month-row div strong {font-size:.9rem;font-weight:500;}
+.invoice-month-row small {font-size:.78rem;color:var(--muted);}
+.invoice-month-row > strong {white-space:nowrap;font-variant-numeric:tabular-nums;}
+@media(max-width:700px){#cartoes-list {grid-template-columns:1fr;}}
+@media(max-width:520px){.payment-account-card {padding:14px;}.payment-form-group {padding:14px 12px;}.payment-form-group .row {grid-template-columns:1fr;}.invoice-month-row {align-items:flex-start;flex-wrap:wrap;}}

@@ -10,6 +10,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/cartoes.html">
 <link rel="stylesheet" href="styles.css?v=140">
+<link rel="stylesheet" href="cards.css?v=146">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
@@ -49,6 +50,7 @@
     <p class="muted" id="cartoes-resumo"></p>
     <div id="cartoes-list"></div>
     <form id="cartao-form">
+      <fieldset class="payment-form-group"><legend>Identificação</legend>
       <div class="row">
         <div><label for="f-cartao-nome">Nome do cartão / conta</label><input id="f-cartao-nome" placeholder="Ex.: Sicoob Crédito" required></div>
         <div><label for="f-cartao-banco">Banco</label><input id="f-cartao-banco" list="bancos-list" placeholder="Ex.: Sicoob" required>
@@ -74,14 +76,17 @@
           
         </select></div>
       </div>
+      </fieldset>
+      <fieldset class="payment-form-group"><legend>Ciclo da fatura · opcional</legend><p class="muted">Para contas ou cartões sem fatura, deixe as duas datas em branco.</p>
       <div class="row"><div><label for="f-cartao-fechamento">Dia do fechamento (opcional)</label><input id="f-cartao-fechamento" type="number" min="1" max="31"></div><div><label for="f-cartao-vencimento">Dia do vencimento (opcional)</label><input id="f-cartao-vencimento" type="number" min="1" max="31"></div></div>
+      </fieldset>
       <label id="cartao-propagate-row" hidden><input id="f-cartao-propagate" type="checkbox"> Atualizar também as contas e meus gastos editáveis com este mesmo nome no Pessoal e Casal. Históricos, gastos de outras pessoas e baixas anteriores permanecem como registrados.</label>
       <div class="actions"><button class="btn" id="cartao-submit" type="submit">Adicionar cartão / conta</button><button class="btn-ghost" id="cartao-cancel" type="button" hidden>Cancelar edição</button></div>
     </form>
     <p id="cartoes-msg" role="status"></p>
     <p class="muted">Só o nome, o banco e de quem é o cartão — sem número, sem senha, sem dados sensíveis.</p>
   </section>
-<section class="card"><h2>Faturas por cartão</h2>
+<section class="card"><h2>Faturas estimadas</h2>
 <p class="muted">Estimativa com as compras registradas como Crédito ou Cartão. Compras após o fechamento entram no ciclo seguinte. Confira a fatura oficial do banco. Ajustar o ciclo recalcula os agrupamentos exibidos.</p>
 <details><summary>Configurar um cartão existente</summary><form id="invoice-settings"><label for="invoice-card-select">Cartão</label><select id="invoice-card-select"></select><div class="row"><div><label for="invoice-closing">Fecha dia</label><input id="invoice-closing" type="number" min="1" max="31" required></div><div><label for="invoice-due">Vence dia</label><input id="invoice-due" type="number" min="1" max="31" required></div></div><button class="btn-ghost" type="submit">Salvar ciclo</button></form></details>
 <div id="invoice-list"></div></section>
@@ -94,8 +99,8 @@
 <script src="trust.js?v=92"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=140"></script>
-<script src="app.js?v=145"></script>
-<script src="experience.js?v=134"></script>
+<script src="app.js?v=146"></script>
+<script src="experience.js?v=146"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
