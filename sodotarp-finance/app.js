@@ -1089,9 +1089,10 @@ function initMetas(){
    if((metas[category]??null)!==value)changes.push([category,value]);
   }
   btn.disabled=true;
+  const wasReady=appPronto,controls=[...document.querySelectorAll('.meta-input,#budget-filter,[data-espaco]')],states=controls.map(n=>n.disabled);appPronto=false;controls.forEach(n=>n.disabled=true);
   try{for(const [category,value]of changes)await persistMeta(category,value);setText("metas-msg","Limites salvos. Eles se repetem a cada mês neste espaço.");render();}
   catch(error){setText("metas-msg","Não foi possível concluir. Alguns limites podem ter sido salvos; o preenchimento foi mantido. Confira a conexão antes de tentar novamente.");}
-  finally{btn.disabled=false;}
+  finally{appPronto=wasReady;controls.forEach((n,i)=>n.disabled=states[i]);btn.disabled=false;}
  });
 }
 
