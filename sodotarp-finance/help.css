@@ -1,0 +1,29 @@
+/* Escopo exclusivo da Ajuda. Os assuntos usam expansão nativa por teclado/toque. */
+.help-page { max-width: 860px; }
+.help-intro { padding: 8px 0 20px; }
+.help-intro h1 { font-size: 1.55rem; margin: 0 0 8px; letter-spacing: -.025em; }
+.help-intro p { color: var(--muted); line-height: 1.6; margin: 0 0 16px; }
+.help-index { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.help-index a { padding: 8px 12px; border: 1px solid var(--line); border-radius: 20px; text-decoration: none; color: var(--ink); font-size: .9rem; background: var(--card); }
+.help-index a:hover { border-color: var(--green); color: var(--green); }
+.help-group { padding: 20px; scroll-margin-top: 20px; }
+.help-group h2 { margin-bottom: 12px; font-size: 1.05rem; }
+.help-topic { border-top: 1px solid var(--line); }
+.help-topic summary { cursor: pointer; padding: 16px 4px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.help-topic[open] > summary { color: var(--green); }
+.help-answer { padding: 0 4px 16px; line-height: 1.7; overflow-wrap: anywhere; }
+.help-answer p { margin: 0 0 12px; }
+.help-answer p:last-child { margin-bottom: 0; }
+.help-answer ol, .help-answer ul { padding-left: 22px; margin: 0 0 16px; }
+.help-answer li + li { margin-top: 8px; }
+.help-answer h3 { margin: 20px 0 8px; }
+.help-answer code { background: var(--surface-muted); padding: 2px 5px; border-radius: 4px; font-size: .9em; white-space: normal; }
+.help-bot-actions { margin: 4px 0 16px; }
+.help-page :focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
+.help-page [hidden] { display: none !important; }
+@media (max-width: 520px) {
+ .help-group { padding: 16px; }
+ .help-index { gap: 6px; }
+ .help-index a { padding: 8px 10px; }
+ .help-bot-actions { flex-direction: column; align-items: stretch; }
+}
