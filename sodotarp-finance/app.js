@@ -2772,8 +2772,8 @@ const TOUR_STEPS = [
   {
     "pagina": "despesas-fixas.html",
     "titulo": "Despesas mensais",
-    "texto": "Cadastre e edite despesas fixas, variáveis e extras. Elas aparecem em Contas a pagar para acompanhar vencimentos e pagamentos.",
-    "seletor": "#conta-form"
+    "texto": "Os cartões estão separados em Fixas, Variáveis e Extras. Confira o valor, o vencimento e a conta de pagamento. Nas parceladas, a barra mostra quantos pagamentos já foram confirmados. Abra Ver detalhes para ver os dados completos. Editar e Excluir ficam no rodapé do cartão.",
+    "seletor": "#mensais-list"
   },
   {
     "pagina": "despesas-fixas.html",
@@ -2796,7 +2796,7 @@ const TOUR_STEPS = [
   {
     "pagina": "despesas-fixas.html",
     "titulo": "Cadastrar conta",
-    "texto": "Cadastre o compromisso em Despesas mensais. Uma compra de 1x pode ser parcelada sem virar recorrente. Depois acompanhe cada pagamento em Contas a pagar.",
+    "texto": "O formulário está organizado em Descrição e valor, Conta e pagamento, e Datas e divisão. Uma compra de 1x pode ser parcelada sem virar recorrente. Depois acompanhe os pagamentos em Contas a pagar.",
     "seletor": "#cadastro-conta"
   },
   {
@@ -3107,11 +3107,25 @@ function renderMonthlyAccounts(){
  const split=el("f-conta-split-row");if(split)split.hidden=spaceTipo!=="casal";
  const cat=el("f-conta-gasto-categoria");
  if(cat&&!cat.options.length){cat.replaceChildren(...CATEGORIAS.map(c=>new Option(c,c)));cat.value="Outros";}
- for(const c of [...contas].sort((a,b)=>a.descricao.localeCompare(b.descricao,"pt-BR"))){
-  const row=document.createElement("div");row.className="conta-row";
-  const desc=document.createElement("span");desc.className="conta-desc";
-  const legacy=fixas.find(f=>f.conta_id===c.id&&!f.arquivada);
-  desc.textContent=c.descricao+" · "+c.classe+" · "+c.categoria+" · dia "+c.dia+" · "+brl(c.valor_parcela)+" · Pagamentos a partir de "+monthName(c.inicio_mes||currentMonth())+(c.compra_lancamento_id?" · Gasto lançado em "+monthName(c.data_gasto.slice(0,7)):"")+(c.ativa===false?" · Inativa/quitada":"")+(legacy?.tipo==="recorrente"?" · Recorrência anterior preservada":"")+(legacy?.unificacao_revisar?" · Revisar: cadastro anterior "+brl(legacy.valor)+" / dia "+legacy.dia:"");
+ const groupLabels={Fixa:"Fixas",Variável:"Variáveis",Extra:"Extras"};
+ const summary=el("mensais-summary");
+ if(summary){summary.replaceChildren();for(const kind of Object.keys(groupLabels)){const count=contas.filter(c=>c.classe===kind).length;const chip=document.createElement("span");chip.className="monthly-summary-chip";chip.textContent=groupLabels[kind]+" · "+count;summary.append(chip);}}
+ if(!contas.length){host.innerHTML='<div class="monthly-empty"><h3>Organize seus próximos pagamentos</h3><p>Cadastre uma conta recorrente, uma compra parcelada ou um compromisso único.</p><a class="btn-ghost" href="#cadastro-conta">Ir para o cadastro</a></div>';}
+ for(const kind of ["Fixa","Variável","Extra"]){
+ const items=contas.filter(c=>c.classe===kind).sort((a,b)=>a.descricao.localeCompare(b.descricao,"pt-BR"));if(!items.length)continue;
+ const group=document.createElement("section");group.className="monthly-group";
+ const heading=document.createElement("h3");heading.className="monthly-group-heading";heading.textContent=groupLabels[kind]+" ("+items.length+")";group.append(heading);
+ const grid=document.createElement("div");grid.className="monthly-grid";group.append(grid);host.append(group);
+ for(const c of items){
+  const row=document.createElement("article");row.className="monthly-account-card";
+  const legacy=fixas.find(f=>f.conta_id===c.id&&!f.arquivada),parcelada=c.categoria==="Parcelado",n=totalParcelasConta(c);
+  const paid=Math.min(n,contasPag.filter(p=>p.conta_id===c.id).length);
+  const identity=paymentFields(c);
+  row.innerHTML='<div class="monthly-account-heading"><div><h4>'+fixaEscape(c.descricao)+'</h4><div class="monthly-account-tags"><span>'+(parcelada?n+" parcelas":c.classe==="Fixa"?"Mensal recorrente":"Pagamento único")+'</span>'+(c.ativa===false?'<span class="monthly-inactive">Inativa / quitada</span>':"")+'</div></div><div class="monthly-account-value"><small>'+(parcelada?"Parcela base":"Valor cadastrado")+'</small><strong>'+brl(c.valor_parcela)+'</strong></div></div>'+
+   '<dl class="monthly-account-essential"><div><dt>Vencimento</dt><dd>Dia '+Number(c.dia)+'</dd></div><div><dt>Cartão / conta</dt><dd>'+fixaEscape(identity.conta_pagamento||"A definir")+'</dd></div></dl>'+
+   (parcelada?'<div class="monthly-progress"><div><span>Pagamentos confirmados</span><strong>'+paid+' de '+n+'</strong></div><progress value="'+paid+'" max="'+n+'" aria-label="Pagamentos confirmados de '+fixaEscape(c.descricao)+'"></progress></div>':"")+
+   '<details class="monthly-account-detail"><summary>Ver detalhes<span class="monthly-sr-only"> de '+fixaEscape(c.descricao)+'</span></summary><dl><div><dt>Categoria</dt><dd>'+fixaEscape(c.categoria_gasto||"Outros")+'</dd></div><div><dt>Banco</dt><dd>'+fixaEscape(identity.banco||"A definir")+'</dd></div><div><dt>Forma de pagamento</dt><dd>'+fixaEscape(identity.forma_pagamento||"A definir")+'</dd></div><div><dt>Primeiro pagamento</dt><dd>'+fixaEscape(monthName(c.inicio_mes||currentMonth()))+'</dd></div>'+(parcelada?'<div><dt>Valor total da compra</dt><dd>'+brl(c.valor_total)+'</dd></div>':"")+'</dl>'+purchaseTimeline(c)+
+   (legacy?.tipo==="recorrente"?'<p class="muted">Recorrência anterior preservada.</p>':"")+(legacy?.unificacao_revisar?'<p class="monthly-review-note">Confira o cadastro anterior: '+brl(legacy.valor)+' · dia '+Number(legacy.dia)+'.</p>':"")+'</details>';
   const edit=document.createElement("button");edit.type="button";edit.className="btn-ghost btn-mini";edit.textContent="Editar";
   edit.addEventListener("click",()=>{mensalEditingWorkspace=Store.space.workspaceId;preencherFormConta(c.id);});
   const remove=document.createElement("button");remove.type="button";remove.className="btn-link";remove.textContent="Excluir";
@@ -3131,8 +3145,8 @@ function renderMonthlyAccounts(){
    }catch(err){setText("conta-msg","Não foi possível confirmar a exclusão: "+(err.message||"Confira a conexão."));remove.disabled=false;edit.disabled=false;}
    finally{appPronto=ready;buttons.forEach((b,i)=>b.disabled=previous[i]);}
   });
-  const actions=document.createElement("div");actions.className="actions";actions.style.margin="0";actions.append(edit,remove);
-  const detail=document.createElement("div");detail.innerHTML=purchaseTimeline(c);row.append(desc,actions);host.append(row);if(detail.firstElementChild)host.append(detail.firstElementChild);
+  const actions=document.createElement("div");actions.className="monthly-account-actions";actions.append(edit,remove);row.append(actions);grid.append(row);
+ }
  }
  const requested=new URLSearchParams(location.search).get("editConta");
  if(requested && !form.dataset.requested && contas.some(c=>c.id===requested)){
