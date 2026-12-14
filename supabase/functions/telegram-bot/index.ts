@@ -1,4 +1,4 @@
-// Sodotarp Finance — Bot do Telegram (v73)
+// Sodotarp Finance — Bot do Telegram (v74)
 // Gasto por texto/foto com confirmação; contas mensais e parcelas usam contas.
 // Valor TOTAL, primeiro pagamento e data do gasto são escolhas separadas.
 // Rascunho revisável, idempotência por UUID e espaço autorizado no salvamento.
@@ -429,7 +429,7 @@ async function carregarCartoes(userId: string): Promise<string[]> {
       if (!r.ok) continue;
       for (const row of ((r.data || []) as { nome: string }[])) {
         const n = String((row as any).nome || (row as any).conta_pagamento || "").trim();
-        if (n && !/^(outro|pix|dinheiro|boleto|débito automático)$/i.test(n) && !nomes.includes(n)) nomes.push(n);
+        if (n && !/^(outro|pix|dinheiro|boleto|débito automático|não identificado|não se aplica)$/i.test(n) && !nomes.includes(n)) nomes.push(n);
       }
     }
     if (nomes.length) return nomes.sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -474,7 +474,7 @@ async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: 
     const botoes = lista.map((c, i) => ({ text: c, callback_data: `car:${opts.pendId}:${i}` }));
     const linhas: unknown[][] = [];
     for (let i = 0; i < botoes.length; i += 2) linhas.push(botoes.slice(i, i + 2));
-    linhas.push([{ text: "Não sei", callback_data: `car:${opts.pendId}:nao` }, { text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }]);
+    linhas.push([{ text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }]);
     const texto = `Qual cartão/conta?\n<b>${d.loja}</b> — ${valorFmt} (${opts.categoria}, ${d.pagamento})`;
     // Guarda a lista no pendente para o botão resolver o índice certo.
     await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "PATCH", { dados: { ...d, cartoes: lista } });
