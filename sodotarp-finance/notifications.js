@@ -1,0 +1,127 @@
+/* Private inbox for new activity in shared Casal spaces. No push permission. */
+(function(root){
+  const state={uid:null,rows:[],unread:0,view:"list",request:0};
+  let bell,badge,dialog,body,status,readAll,client,pending,timer;
+  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
+  const currentUser=()=>typeof Auth!=="undefined"?Auth.getUserId():null;
+  function updateBadge(){
+    badge.hidden=!state.unread;badge.textContent=state.unread>99?"99+":String(state.unread);
+    bell.setAttribute("aria-label","Notificações do Casal"+(state.unread?", "+state.unread+" não lida(s)":""));
+    readAll.disabled=!state.unread;
+  }
+  function renderList(){
+    body.replaceChildren();
+    if(!state.rows.length){body.append(node("p","Nenhum aviso ainda. Novas contas e despesas da outra pessoa no Casal aparecerão aqui.","muted"));return;}
+    for(const item of state.rows){
+      const row=node("article","","finance-notification-item"+(!item.read_at?" unread":""));
+      row.append(node("h3",item.actor_name+(item.entity_type==="expense"?" lançou uma despesa":" cadastrou uma conta")));
+      row.append(node("p",item.record_label));
+      const date=new Date(item.created_at);
+      row.append(node("p",Number.isNaN(date.getTime())?"":date.toLocaleString("pt-BR"),"muted"));
+      const open=node("button",item.entity_type==="expense"?"Ver despesa":"Ver conta","btn-ghost");open.type="button";
+      open.addEventListener("click",()=>openRecord(item));row.append(open);body.append(row);
+    }
+    if(state.rows.length===50)body.append(node("p","Mostrando os 50 avisos mais recentes.","muted"));
+  }
+  async function load(){
+    if(currentUser()!==state.uid){state.rows=[];state.unread=0;updateBadge();body.replaceChildren();bell.disabled=true;return;}
+    try{
+      client=client||await Auth.client();
+      const [rows,count]=await Promise.all([
+        client.from("finance_notifications").select("id,workspace_id,actor_name,entity_type,entity_id,record_label,created_at,read_at")
+          .eq("recipient_id",state.uid).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50),
+        client.from("finance_notifications").select("id",{count:"exact",head:true}).eq("recipient_id",state.uid).is("read_at",null)
+      ]);
+      if(rows.error||count.error)throw rows.error||count.error;
+      if(currentUser()!==state.uid)return;
+      state.rows=rows.data||[];state.unread=count.count||0;updateBadge();
+      if(state.view==="list")renderList();
+      status.textContent="";
+    }catch{
+      status.textContent="Não foi possível atualizar os avisos. Tente novamente.";
+    }
+  }
+  function refresh(){
+    if(pending)return pending;
+    pending=load().finally(()=>{pending=null;});return pending;
+  }
+  async function markRead(ids){
+    if(currentUser()!==state.uid)throw new Error("Entre novamente para atualizar os avisos.");
+    client=client||await Auth.client();
+    let query=client.from("finance_notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",state.uid).is("read_at",null);
+    if(ids)query=query.in("id",ids);
+    const result=await query.select("id");if(result.error)throw result.error;
+    if(pending)await pending;
+    await refresh();
+  }
+  const money=value=>Number(value||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+  const dateText=value=>value?new Date(String(value).slice(0,10)+"T12:00:00").toLocaleDateString("pt-BR"):"Não informado";
+  function details(item,record){
+    body.replaceChildren();
+    const back=node("button","Voltar aos avisos","btn-ghost");back.type="button";
+    back.onclick=()=>{state.view="list";state.request++;readAll.hidden=false;renderList();};body.append(back);
+    if(!record){body.append(node("p","Este registro foi removido ou não está mais disponível para você."));return;}
+    body.append(node("h3",item.entity_type==="expense"?"Detalhes da despesa":"Detalhes da conta"));
+    body.append(node("p",record.local||record.descricao));
+    const list=node("dl","","finance-notification-details");
+    const add=(label,value)=>{list.append(node("dt",label),node("dd",String(value??"Não informado")));};
+    add("Espaço","Casal");add("Cadastrado por",item.actor_name);
+    if(item.entity_type==="expense"){
+      add("Valor",money(record.valor));add("Data do gasto",dateText(record.data));
+      add("Categoria",record.categoria);add("Forma de pagamento",record.pagamento);add("Cartão / conta",record.cartao);
+    }else{
+      add("Valor total",money(record.valor_total));add("Valor da parcela / mensal",money(record.valor_parcela));
+      if(record.categoria==="Parcelado")add("Quantidade de parcelas",record.parcelas_total||record.parcelas);
+      add("Primeiro mês de pagamento",record.inicio_mes?record.inicio_mes.slice(5)+"/"+record.inicio_mes.slice(0,4):"Não informado");
+      add("Vencimento","Dia "+record.dia_vencimento);add("Classe",record.classe);add("Categoria",record.categoria_gasto);
+      add("Onde paga",record.conta_pagamento);add("Banco / forma",record.banco||"Não informado");
+    }
+    body.append(list);
+  }
+  async function openRecord(item){
+    const token=++state.request;state.view="detail";readAll.hidden=true;body.replaceChildren(node("p","Carregando registro…","muted"));
+    try{
+      client=client||await Auth.client();
+      const expense=item.entity_type==="expense";
+      const columns=expense?"id,local,valor,data,categoria,pagamento,cartao":"id,descricao,valor_total,valor_parcela,parcelas,parcelas_total,inicio_mes,dia_vencimento,classe,categoria_gasto,conta_pagamento,banco";
+      const result=await client.from(expense?"lancamentos":"contas").select(columns).eq("id",item.entity_id).eq("workspace_id",item.workspace_id).maybeSingle();
+      if(result.error)throw result.error;
+      if(token!==state.request||currentUser()!==state.uid)return;
+      details(item,result.data);
+      try{await markRead([item.id]);}
+      catch{status.textContent="Registro aberto. Não foi possível marcar o aviso como lido; tente novamente.";}
+    }catch{
+      if(token!==state.request)return;
+      details(item,null);status.textContent="Não foi possível abrir ou marcar este aviso. Tente novamente.";
+    }
+  }
+  function startPolling(){
+    if(timer)clearInterval(timer);
+    timer=setInterval(()=>{if(!document.hidden)void refresh();},30000);
+  }
+  function init(){
+    if(bell||typeof Auth==="undefined"||!Auth.isEnabled()||!currentUser())return;
+    const header=document.querySelector("header");if(!header)return;
+    state.uid=currentUser();header.classList.add("finance-has-notifications");
+    bell=node("button","","finance-notification-bell");bell.type="button";
+    bell.setAttribute("aria-haspopup","dialog");bell.setAttribute("aria-controls","finance-notifications");
+    bell.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M9 20a3 3 0 0 0 6 0"/></svg>';
+    badge=node("span","","finance-notification-count");badge.setAttribute("aria-hidden","true");badge.hidden=true;bell.append(badge);header.append(bell);
+    dialog=node("dialog","","finance-notifications-dialog");dialog.id="finance-notifications";dialog.setAttribute("aria-labelledby","finance-notifications-title");
+    const heading=node("div","","finance-notifications-heading"),title=node("h2","Notificações do Casal");title.id="finance-notifications-title";
+    const close=node("button","Fechar","btn-ghost");close.type="button";close.onclick=()=>dialog.close();heading.append(title,close);dialog.append(heading);
+    const actions=node("div","","finance-notifications-actions");
+    readAll=node("button","Marcar todas como lidas","btn-ghost");readAll.type="button";
+    readAll.onclick=async()=>{readAll.disabled=true;try{await markRead();}catch{status.textContent="Não foi possível marcar os avisos como lidos.";}finally{updateBadge();}};
+    const reload=node("button","Atualizar","btn-ghost");reload.type="button";reload.onclick=()=>refresh();actions.append(readAll,reload);dialog.append(actions);
+    status=node("p","","muted");status.setAttribute("role","status");body=node("div","","finance-notifications-body");dialog.append(status,body);document.body.append(dialog);
+    dialog.addEventListener("close",()=>{state.view="list";state.request++;bell.focus({preventScroll:true});});
+    bell.onclick=()=>{state.view="list";readAll.hidden=false;renderList();dialog.showModal();close.focus({preventScroll:true});void refresh();};
+    updateBadge();void refresh();startPolling();
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)void refresh();});
+    root.addEventListener("focus",()=>{if(!document.hidden)void refresh();});
+    root.addEventListener("pagehide",()=>{clearInterval(timer);timer=null;});
+    root.addEventListener("pageshow",()=>{startPolling();void refresh();});
+  }
+  root.FinanceNotifications={init,refresh};
+})(window);

@@ -3614,6 +3614,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   // Navegação e Tour respondem antes das consultas financeiras mais demoradas.
+  if(typeof FinanceNotifications!=="undefined")safe(FinanceNotifications.init);
   safe(initNav);
   safe(initMobileMoreNav);
   safe(initBottomNavViewport);

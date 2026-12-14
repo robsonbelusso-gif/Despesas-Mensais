@@ -1,4 +1,4 @@
-// Sodotarp Finance — Bot do Telegram (v71)
+// Sodotarp Finance — Bot do Telegram (v72)
 // Recebe a foto da notinha, lê com OCR, pede a categoria, o pagamento
 // (só se a nota não disser) e o cartão/conta (se foi no cartão), pergunta
 // o espaço (Pessoal ou Casal) e lança no app. Depois de lançar, pergunta
@@ -667,7 +667,7 @@ async function fixedWizard(chatId: number, userId: string, text: string): Promis
     await send(chatId,"Já existe uma despesa com esta descrição e valor. Confira Despesas mensais no app antes de cadastrar outra.");return true;
    }
    const value=d.parcelada?Math.floor(Math.round(d.total*100)/d.parcelas)/100:d.total;
-   const ins=await sb("despesas_fixas","POST",[{id:row.id,workspace_id:d.workspace,descricao:d.descricao,valor:value,categoria:d.categoria,dia:d.dia,tipo:d.tipo,parcelas:d.parcelada?d.parcelas:null,inicio_mes:d.parcelada?d.inicio:null,valor_total:d.parcelada?d.total:null}]);
+   const ins=await sb("despesas_fixas","POST",[{id:row.id,workspace_id:d.workspace,created_by:userId,descricao:d.descricao,valor:value,categoria:d.categoria,dia:d.dia,tipo:d.tipo,parcelas:d.parcelada?d.parcelas:null,inicio_mes:d.parcelada?d.inicio:null,valor_total:d.parcelada?d.total:null}]);
    if(!ins.ok){await send(chatId,"Não consegui confirmar a gravação. Confira o app antes de tentar novamente.");return true;}
   }
   await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${userId}`,"DELETE");
