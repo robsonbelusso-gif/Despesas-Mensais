@@ -759,3 +759,8 @@ header.finance-has-notifications { position:relative; padding-right:76px; }
   .bottomnav .mobile-more-button.active { background:var(--accent); color:var(--green); }
   .bottomnav .mobile-more-button:focus-visible { outline:2px solid var(--green); outline-offset:-2px; }
 }
+
+.purchase-timeline { display:grid;gap:6px;padding:12px;border-left:3px solid var(--green);background:var(--surface-muted);border-radius:6px;line-height:1.5;margin:12px 0;overflow-wrap:anywhere; }
+.purchase-timeline small { color:var(--muted); }
+#cartao-propagate-row:not([hidden]) {display:flex;gap:10px;align-items:flex-start;line-height:1.5;margin:16px 0;}
+#f-cartao-propagate {width:auto;flex:none;margin-top:5px;}

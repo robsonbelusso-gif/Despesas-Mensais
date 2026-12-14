@@ -293,8 +293,10 @@ const Store = {
       categoria_gasto: c.categoria_gasto || "Outros",
       classe: ["Fixa", "Variável", "Extra"].includes(c.classe) ? c.classe : "Fixa",
       categoria: c.categoria === "Parcelado" ? "Parcelado" : "Única",
-      conta_pagamento: String(c.conta_pagamento || c.conta || "Conta Conjunta").trim(),
+      conta_pagamento: String(c.conta_pagamento || c.conta || "").trim(),
       banco: String(c.banco || "").trim(),
+      forma_pagamento: String(c.forma_pagamento || "").trim(),
+      pagamento_legado: c.pagamento_legado || null,
       dia: Math.min(31, Math.max(1, Number(c.dia ?? c.dia_vencimento) || 1)),
       valor_total: valorTotal,
       parcelas,
@@ -624,7 +626,7 @@ const Store = {
       let remote = (data || []).map((r) => this.normalizeConta({
         id: r.id, espaco: space.tipo, workspace_id: r.workspace_id, user_id: r.user_id,
         descricao: r.descricao, classe: r.classe, categoria: r.categoria, categoria_gasto:r.categoria_gasto,parcelas_total:r.parcelas_total,
-        conta_pagamento: r.conta_pagamento, banco: r.banco, dia: r.dia_vencimento,
+        conta_pagamento: r.conta_pagamento, banco: r.banco, forma_pagamento:r.forma_pagamento,pagamento_legado:r.pagamento_legado, dia: r.dia_vencimento,
         valor_total: Number(r.valor_total), parcelas: Number(r.parcelas),
         valor_parcela: Number(r.valor_parcela),
         split_user_id: r.split_user_id, split_pct: Number(r.split_pct),
@@ -673,6 +675,7 @@ const Store = {
       categoria: c.categoria,
       conta_pagamento: c.conta_pagamento,
       banco: c.banco,
+      forma_pagamento: c.forma_pagamento || "",
       dia_vencimento: c.dia,
       valor_total: c.valor_total,
       parcelas: c.parcelas,
@@ -986,6 +989,15 @@ const Store = {
       }
     }
     return next;
+  },
+
+  async editCartao(id,card,propagate=false){
+    if(!this._isRemote())throw Error("Conecte-se para editar o cadastro com segurança.");
+    const workspace=this.space.workspaceId,client=await this._ensureClient();
+    const {data,error}=await client.rpc("finance_editar_cartao",{p_id:id,p_nome:card.nome,p_banco:card.banco,p_pessoa:card.pessoa,p_fechamento:card.fechamento_dia,p_vencimento:card.vencimento_dia,p_atualizar:propagate,p_original:card.original});
+    if(error)throw error;
+    if(this.space.workspaceId===workspace){this.cartoes=await this._loadCartoesFor(this.space);}
+    this._setStatus("sync");return data;
   },
 
   async removeCartao(id) {

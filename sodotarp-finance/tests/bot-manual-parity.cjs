@@ -57,12 +57,20 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  for(let n=0;n<15;n++){
   const row=f.latest();assert(row);const step=row.dados.step;
   if(step==='confirmar')return row;
-  const answers={descricao:'Compra exemplo',valor:'180',parcelas:'3',inicio:'10/01/2027',dia:'10',espaco:space,registrar:register,pagamento:payment,categoria:'Outros'};
+  const answers={descricao:'Compra exemplo',valor:'180',parcelas:'3',inicio:'10/01/2027',dia:'10',espaco:space,registrar:register,pagamento:payment,forma:'Pix',categoria:'Outros'};
   assert(answers[step],'Unexpected step '+step);await f.say(answers[step]);
  }
  throw Error('Wizard loop');
 }
 (async()=>{
+ let fast=fixture();
+ const quick=fast.c.parseQuickAccount('180 C&A Jeans, 3x, começa em janeiro');
+ assert.equal(quick.total,180);assert.equal(quick.descricao,'C&A Jeans');assert.equal(quick.parcelas,3);assert.equal(quick.inicio,'2027-01');
+ assert.equal(fast.c.parseQuickAccount('3x de 60'),null,'Per-installment text must not become total');
+ await fast.webhook({message:{chat:{id:7},text:'180 C&A Jeans, 3x, começa em janeiro'}});
+ assert.equal(fast.latest().dados.step,'dia','Quick text skips total, description, count and month');
+ await advance(fast);await fast.say('confirmar');assert.equal(fast.db.contas[0].valor_total,180);assert.equal(fast.db.contas[0].forma_pagamento,'Crédito');assert.equal(fast.db.contas[0].inicio_mes,'2027-01');
+ const complete=fast.c.parseQuickAccount('/parcelada 180 C&A Jeans, 3x, começa em 10/01/2027');assert.equal(complete.dia,10);
  let f=fixture();assert.equal(f.c.testToday(),'2026-12-13');assert.equal(f.c.parseTexto('180 Compra').data,'2026-12-13');
  assert.equal(f.c.botMonth('janeiro'),'2027-01');assert.equal(f.c.botMonth('próximo mês'),'2027-01');assert.equal(f.c.botMonth('02/2027'),'2027-02');assert.equal(f.c.botExpenseDate('31/02/2026'),null);
  await f.say('/parcelada 180 C&A Jeans');assert.equal(f.latest().dados.step,'parcelas','Do not ask total/name twice');
