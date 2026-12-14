@@ -2299,6 +2299,20 @@ function initReport() {
   });
 }
 
+function reportCategoryChanges(current,previous){
+ const totals=items=>{const out=new Map();for(const t of items){const key=t.categoria||"Outros";out.set(key,(out.get(key)||0)+Number(t.valor||0));}return out;};
+ const now=totals(current),before=totals(previous);
+ return [...new Set([...now.keys(),...before.keys()])].map(category=>({category,current:now.get(category)||0,previous:before.get(category)||0,change:arredondar((now.get(category)||0)-(before.get(category)||0))})).filter(r=>Math.abs(r.change)>=.01).sort((a,b)=>Math.abs(b.change)-Math.abs(a.change)||a.category.localeCompare(b.category,"pt-BR"));
+}
+function renderReportComparison(current,previous,total,totalAnt){
+ const diff=arredondar(total-totalAnt),direction=diff>0?"up":diff<0?"down":"same",value=el("report-change-value"),note=el("report-change-note");
+ if(value){value.textContent=(diff>0?"+ ":diff<0?"− ":"")+brl(Math.abs(diff));value.dataset.direction=direction;}
+ if(note)note.textContent=totalAnt>0?(diff===0?"Sem variação":Math.abs(diff/totalAnt*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"% de "+(diff>0?"aumento":"redução"))+" em relação ao mês anterior":"Sem base de valor no mês anterior para calcular percentual";
+ const host=el("report-category-changes");if(!host)return;
+ const changes=reportCategoryChanges(current,previous);
+ host.innerHTML=changes.slice(0,6).map(r=>'<li class="report-change-row"><div><h3>'+fixaEscape(r.category)+'</h3><p>'+brl(r.previous)+' → '+brl(r.current)+'</p></div><div class="report-change-amount" data-direction="'+(r.change>0?"up":"down")+'"><strong>'+(r.change>0?"+ ":"− ")+brl(Math.abs(r.change))+'</strong><span>'+(r.change>0?"Aumento":"Redução")+'</span></div></li>').join("")||'<li class="report-change-empty">Nenhuma variação de valor entre as categorias destes dois meses.</li>';
+}
+
 function renderReport() {
   if (!el("rel-total")) return;
   if (!reportMes) reportMes = currentMonth();
@@ -2322,6 +2336,7 @@ function renderReport() {
       ? `${diff >= 0 ? "+" : "−"} ${brl(Math.abs(diff))} (${diffPct}% vs ${monthName(prevMonth(reportMes))})`
       : `sem dados em ${monthName(prevMonth(reportMes))}`,
   );
+  renderReportComparison(mesTx,antTx,total,totalAnt);
   renderBars("rel-pessoa", totaisPorPessoa(mesTx), total);
   renderBars("rel-cat", sumBy(mesTx, (t) => t.categoria), total);
   const fv = fixoVariavel(mesTx);
@@ -2346,14 +2361,8 @@ function renderReport() {
   const top=[...ranked.values()].sort((a,b)=>b.valor-a.valor).slice(0,5);
   const body = el("rel-top-body");
   if (body) {
-    body.innerHTML = top.map((t) => `
-      <tr>
-        <td data-label="Data">${t._paymentVirtual?monthName(monthOfDate(t.data))+" (competência)":formatISODate(t.data)}</td>
-        <td data-label="Local">${fixaEscape(t.local)}${t._paymentVirtual?" · conta paga":""}</td>
-        <td data-label="Quem">${fixaEscape(nomeExibido(t.pessoa))}</td>
-        <td data-label="Categoria">${fixaEscape(t.categoria)}</td>
-        <td class="num" data-label="Valor">${brl(t.valor)}</td>
-      </tr>`).join("") || `<tr><td colspan="5" class="muted">Nenhum lançamento neste mês.</td></tr>`;
+    body.innerHTML = top.map((t,index) => `
+      <li class="report-top-item"><span class="report-rank" aria-label="Posição ${index+1}">${index+1}</span><div><h3>${fixaEscape(t.local)}</h3><p>${fixaEscape(t._paymentVirtual?monthName(monthOfDate(t.data))+" (competência)":formatISODate(t.data))} · ${fixaEscape(nomeExibido(t.pessoa))}</p><span>${fixaEscape(t.categoria)}${t._paymentVirtual?" · conta paga":""}</span></div><strong>${brl(t.valor)}</strong></li>`).join("") || '<li class="muted">Nenhum lançamento neste mês.</li>';
   }
 }
 
@@ -2773,7 +2782,7 @@ const TOUR_STEPS = [
   {
     "pagina": "relatorio.html",
     "titulo": "Relatório",
-    "texto": "Consulte os gastos por mês e categoria. No Casal, o resumo mostra os gastos de cada pessoa, o rateio das contas e uma simulação de compensação dos lançamentos em 50/50.",
+    "texto": "Compare o gasto do mês, o mês anterior e a variação em reais e percentual. Veja as categorias com os maiores aumentos e reduções e o ranking dos cinco maiores gastos. Quando não há base anterior, o percentual não é calculado. No Casal, consulte também o rateio e a simulação de compensação.",
     "seletor": "main .card"
   },
   {
