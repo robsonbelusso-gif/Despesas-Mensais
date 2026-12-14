@@ -39,3 +39,5 @@ body[data-page="lancamentos"] #tx-body {display:block;width:100%;}
  .expense-detail dl {gap:12px;}
 }
 @media(max-width:360px){.expense-detail dl {grid-template-columns:1fr;}.expense-item-heading {grid-template-columns:1fr;}.expense-item-amount {justify-self:end;}}
+
+.expense-item-actions {flex-wrap:wrap;}

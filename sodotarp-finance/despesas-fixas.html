@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="styles.css?v=140">
 <link rel="stylesheet" href="tools.css?v=147">
 <link rel="stylesheet" href="monthly.css?v=142">
+<link rel="stylesheet" href="review.css?v=148">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
@@ -47,6 +48,7 @@
 <main>
 <p class="error-banner" id="error-banner" role="alert" hidden></p>
 <section class="card monthly-registry"><div class="monthly-page-heading"><div><h2>Despesas mensais</h2><p>Seus compromissos recorrentes, parcelados e pagamentos únicos.</p></div><a class="btn-ghost" href="#cadastro-conta">Ir para cadastro</a></div><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted" role="status"></p><div id="mensais-summary" class="monthly-summary" aria-label="Cadastros por classe"></div><div id="mensais-list"></div><p class="monthly-registry-note">Esta lista organiza os cadastros. Para conferir o mês e confirmar pagamentos, abra <a href="contas.html">Contas a pagar</a>.</p></section>
+  <details class="card registration-review" id="registration-review"><summary>Revisar cadastros</summary><div id="registration-review-body"></div></details>
   <section class="card" id="cadastro-conta">
     <h2>Cadastrar / editar despesa mensal <button class="info-btn" type="button" data-info="Cadastre uma despesa fixa, variável ou extra. Informe o valor, vencimento e primeiro mês. Para parcelar, escolha Parcelado. O cadastro aparece em Contas a pagar; gastos já registrados permanecem em Despesas." aria-label="O que é isto?">i</button></h2>
     <form id="conta-form">
@@ -116,7 +118,8 @@
 <script src="trust.js?v=92"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=140"></script>
-<script src="app.js?v=147"></script>
+<script src="app.js?v=148"></script>
+<script src="registration-review.js?v=148"></script>
 <script src="finance-tools.js?v=147"></script>
 <script src="experience.js?v=147"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">

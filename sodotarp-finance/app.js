@@ -897,6 +897,19 @@ function renderMonthlyAccountOverview(mes,cardsId,listId){
   const primary=["income","realized","pending","balance"].map(key=>host.querySelector('[data-overview="'+key+'"]')).filter(Boolean);
   const secondary=[...host.children].filter(node=>!primary.includes(node));
   for(const node of primary){host.append(node);if(node.dataset.overview==="pending")node.querySelector(".label").textContent="Ainda a pagar";}
+  const status=el("dashboard-payment-status");
+  if(status){
+   status.replaceChildren();
+   const title=document.createElement("h3");title.textContent="Situação das contas do mês";
+   const caption=document.createElement("p");caption.className="muted";caption.textContent="Pagamentos dos cadastros de Despesas mensais. Compras e parcelas seguem suas próprias datas.";
+   const totals=document.createElement("div");totals.className="dashboard-payment-values";
+   for(const [label,value] of [["Total previsto",data.total],["Baixas confirmadas",data.paid],["Sem baixa",Math.max(0,data.total-data.paid)]]){
+    const item=document.createElement("div"),name=document.createElement("span"),amount=document.createElement("strong");name.textContent=label;amount.textContent=brl(value);item.append(name,amount);totals.append(item);
+   }
+   const progress=document.createElement("progress");progress.max=100;progress.value=data.total?Math.min(100,Math.max(0,data.paid/data.total*100)):0;progress.setAttribute("aria-label","Percentual do valor previsto com baixa confirmada");
+   const note=document.createElement("p");note.className="muted";note.textContent=data.total?Math.round(progress.value)+"% do valor previsto com baixa confirmada"+(data.recorded?" · Há gastos já registrados que ainda precisam de conferência da baixa.":"."):"Nenhuma conta prevista neste mês.";
+   status.append(title,caption,totals,progress,note);
+  }
   if(secondary.length){const more=document.createElement("details");more.className="dashboard-composition";const summary=document.createElement("summary");summary.textContent="Ver composição e previsões por classe";const grid=document.createElement("div");grid.className="kpis";grid.append(...secondary);more.append(summary,grid);host.append(more);}
  }
  const list=el(listId);if(!list)return;list.replaceChildren();
@@ -957,11 +970,13 @@ function renderList() {
           <p class="expense-payment">${fixaEscape(paymentLabel||"Pagamento a conferir")}</p>
           <details class="expense-detail"><summary>Ver detalhes<span class="sr-only"> de ${fixaEscape(t.local||"lançamento")}</span></summary>
             <dl><div><dt>Data</dt><dd>${fixaEscape(formatISODate(t.data))}${t.hora?" · "+fixaEscape(t.hora):""}</dd></div><div><dt>Forma de pagamento</dt><dd>${fixaEscape(payment||"Não informada")}</dd></div><div><dt>Cartão / conta</dt><dd>${fixaEscape(card||"Não informado")}</dd></div><div><dt>Origem</dt><dd>${t.historico?"Histórico importado":fixaEscape(t.origem||"Lançamento registrado")}</dd></div></dl>
-            ${t.historico?'<p class="muted expense-history-note">Registro histórico disponível para consulta.</p>':`<div class="expense-item-actions"><button class="btn-ghost btn-mini" type="button" data-edit="${fixaEscape(t.id)}" aria-label="Editar ${fixaEscape(t.local)}">Editar</button><button class="btn-link" type="button" data-del="${fixaEscape(t.id)}" aria-label="Excluir ${fixaEscape(t.local)}">Excluir</button></div>`}
+            ${t.historico?'<p class="muted expense-history-note">Registro histórico disponível para consulta.</p>':""}
+            <div class="expense-item-actions">${(t.kind||"expense")==="expense"?`<button class="btn-ghost btn-mini" type="button" data-repeat="${fixaEscape(t.id)}" aria-label="Repetir ${fixaEscape(t.local)}">Repetir gasto</button>`:""}${t.historico?"":`<button class="btn-ghost btn-mini" type="button" data-edit="${fixaEscape(t.id)}" aria-label="Editar ${fixaEscape(t.local)}">Editar</button><button class="btn-link" type="button" data-del="${fixaEscape(t.id)}" aria-label="Excluir ${fixaEscape(t.local)}">Excluir</button>`}</div>
           </details>
         </article></li>`;
       }).join("")}</ul></section>`;
   }).join("")||'<div class="expense-empty"><h3>Nenhum lançamento encontrado</h3><p>Confira o período e os filtros ou registre um novo gasto.</p><a class="btn-ghost" href="lancar.html">Lançar gasto</a></div>';
+  body.querySelectorAll("[data-repeat]").forEach(button=>button.addEventListener("click",()=>{location.href="lancar.html?repetir="+encodeURIComponent(button.dataset.repeat);}));
   document.querySelectorAll("[data-edit]").forEach((btn) => {
     btn.addEventListener("click", () => {
       location.href = `lancar.html?edit=${encodeURIComponent(btn.dataset.edit)}`;
@@ -1280,6 +1295,8 @@ function renderCartoes() {
     });
   }
   if(!el("cartao-form")?.dataset.editId)safe(fillCartaoPessoaOptions);
+  const requested=new URLSearchParams(location.search).get("editCard"),form=el("cartao-form");
+  if(form&&requested&&!form.dataset.requestedCard&&cartoes.some(c=>c.id===requested)){form.dataset.requestedCard="1";editCard(requested);}
 }
 function resetCardForm(){
  const form=el("cartao-form");if(!form)return;form.reset();delete form.dataset.editId;delete form.dataset.original;delete form.dataset.workspace;
@@ -2768,7 +2785,7 @@ const TOUR_STEPS = [
   {
     "pagina": "index.html",
     "titulo": "Realizado, pendências e saldo",
-    "texto": "O resumo do mês fica no topo: Entradas, Gasto realizado, Ainda a pagar e Saldo previsto. O saldo segue pagamentos e pendências; uma compra parcelada pode entrar como gasto antes do pagamento. Abra a composição para consultar as classes. A análise por período abaixo tem seus próprios filtros.",
+    "texto": "O resumo do mês fica no topo: Entradas, Gasto realizado, Ainda a pagar e Saldo previsto. O saldo segue pagamentos e pendências; uma compra parcelada pode entrar como gasto antes do pagamento. Use os atalhos para lançar gastos e entradas. Situação das contas mostra o valor previsto, as baixas confirmadas e o que está sem baixa, com uma barra de progresso. Abra a composição para consultar as classes. A análise por período abaixo tem seus próprios filtros.",
     "seletor": "#dashboard-planned-totals"
   },
   {
@@ -2780,7 +2797,7 @@ const TOUR_STEPS = [
   {
     "pagina": "lancamentos.html",
     "titulo": "Consultar lançamentos",
-    "texto": "Os gastos estão agrupados por dia, com o total diário e o valor de cada lançamento em destaque. Consulte categoria, pessoa e pagamento no cartão. Abra Ver detalhes para conferir os dados completos, editar ou excluir. Os filtros e a exportação continuam disponíveis.",
+    "texto": "Os gastos estão agrupados por dia. Em Ver detalhes, use Repetir gasto para abrir um novo lançamento com a data de hoje, sem alterar o original. Confira a pessoa, valor, pagamento e espaço antes de salvar. Editar e Excluir continuam disponíveis quando permitidos.",
     "seletor": "#expense-list"
   },
   {
@@ -2861,6 +2878,7 @@ const TOUR_STEPS = [
     "texto": "Aqui você também configura fechamento e vencimento de cartões já cadastrados. As faturas são estimadas a partir dos gastos registrados como Crédito ou Cartão.",
     "seletor": "#invoice-settings"
   },
+  {"pagina":"despesas-fixas.html","titulo":"Revisar cadastros incompletos","texto":"A área Revisar cadastros aponta banco, forma de pagamento, conta ou categoria que faltam nos registros deste espaço. Para dinheiro em espécie, conta e banco não são exigidos. Abra Revisar para ajustar o cadastro; nenhuma correção é feita automaticamente.","seletor":"#registration-review"},
   {
     "pagina":"lancamentos.html","titulo":"Busca única","texto":"Use Buscar em tudo para encontrar gastos, cadastros de parcelas e pagamentos pelo nome. A busca considera apenas seu Pessoal e os espaços Casal autorizados. Ver registro abre uma consulta sem alterar os dados.","seletor":"#finance-search-open"
   },
@@ -2876,7 +2894,7 @@ const TOUR_STEPS = [
   {
     "pagina": "ajuda.html",
     "titulo": "Bot do Telegram",
-    "texto": "Gere um código para vincular o Bot. Envie valor e descrição ou uma foto. Para parcelas, experimente: 180 C&A Jeans, 3x, começa em janeiro. O Bot aproveita os dados, pergunta o que falta e mostra a revisão antes de salvar.",
+    "texto": "Gere um código para vincular o Bot. Envie valor e descrição ou uma foto. Para agilizar gastos, envie: 45,90 mercado no Pix, Casal. Para parcelas: 180 C&A Jeans, 3x, começa em janeiro. O Bot aproveita os dados, pergunta o que falta e mostra a revisão antes de salvar.",
     "seletor": "#btn-gerar-codigo-tg"
   },
   {
@@ -3139,6 +3157,7 @@ function mostrarNovidadeTelegram() {
 let mensalEditingWorkspace=null;
 function renderMonthlyAccounts(){
  const host=el("mensais-list");if(!host)return;
+ if(window.FinanceRegistrationReview)FinanceRegistrationReview.render();
  const form=el("conta-form");
  if(mensalEditingWorkspace && mensalEditingWorkspace!==Store.space.workspaceId){
   limparFormConta();mensalEditingWorkspace=null;
@@ -3296,6 +3315,21 @@ function initForm() {
     setText("form-msg", `Editando: ${editTx.local} — ${brl(editTx.valor)} (${formatISODate(editTx.data)}).`);
   }
 
+  const repeatId=new URLSearchParams(location.search).get("repetir")||"";
+  if(repeatId&&!editId){
+    const original=novos.find(t=>t.id===repeatId&&(t.kind||"expense")==="expense");
+    if(original){
+      form.dataset.repeatSource=repeatId;
+      el("f-valor").value=formatMoneyValue(original.valor);el("f-local").value=original.local;el("f-data").value=todayISO();el("f-interna").checked=false;
+      const choose=(id,value,label)=>{const select=el(id);if([...select.options].some(o=>o.value===value)){select.value=value;return;}if(![...select.options].some(o=>o.value===""))select.prepend(new Option(label,""));select.value="";select.required=true;};
+      choose("f-categoria",original.categoria,"Escolha a categoria");choose("f-pagamento",original.pagamento,"Escolha o pagamento");
+      choose("f-cartao",original.cartao,"Escolha o cartão / conta");
+      const cardRequired=()=>{el("f-cartao").required=["Crédito","Débito","Cartão"].includes(el("f-pagamento").value);};cardRequired();el("f-pagamento").addEventListener("change",cardRequired);
+      form.querySelector('button[type="submit"]').textContent="Salvar novo gasto";
+      setText("form-msg","Repetindo: "+original.local+". A data é hoje e a pessoa segue sua seleção atual. Confira valor, categoria, pagamento e espaço antes de salvar. O original será preservado.");
+    }else setText("form-msg","O gasto original não está disponível neste espaço. Preencha um novo lançamento; nenhum registro foi criado.");
+  }
+
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     const submit = form.querySelector('button[type="submit"]');
@@ -3393,9 +3427,9 @@ function atualizarSelectsCartao() {
   const lista = cartoesAtivos();
   const sel = el("f-cartao");
   if (sel) {
-    const atual = sel.value;
+    const atual = sel.value,keepBlank=atual===""&&!!el("gasto-form")?.dataset.repeatSource;
     fillSelect("f-cartao", lista);
-    if (lista.includes(atual)) sel.value = atual;
+    if(keepBlank){sel.prepend(new Option("Escolha o cartão / conta",""));sel.value="";}else if (lista.includes(atual)) sel.value = atual;
   }
   const selF = el("f-cartao-f");
   if (selF) {
