@@ -1,0 +1,10 @@
+# Busca, ditado, resumo e histórico
+
+Não foram adicionados provedores pagos, projetos, API de transcrição contratada, jobs agendados ou dependências. Busca e histórico usam consultas sob demanda ao banco já existente, com limites e RLS. Não há envio automático de mensagens.
+
+- Busca: descrição em lançamentos e contas, mais vínculos de compra/parcelamento e pagamentos relacionados. Só consulta o Pessoal do usuário e os espaços dos quais participa. O detalhe é de leitura e é consultado novamente para verificar acesso e exclusão. Limite de 40 por consulta, sem consultas a cada tecla.
+- Voz: SpeechRecognition/webkitSpeechRecognition do navegador, iniciado apenas por clique. Pode depender de internet/provedor do dispositivo. Sem suporte ou permissão, oferece ditado do teclado. O texto é revisável; aplicar preenche os campos sem salvar. O Finance não armazena áudio. O Telegram recebe orientação para enviar texto ditado; arquivos de áudio não são baixados/transcritos.
+- Resumo do Casal: usa o mesmo realizado e as mesmas contas do relatório, separando gasto, pagamento e rateio. O filtro de mês também atualiza o resumo. A cópia contém apenas totais compartilhados e não envia mensagens. A simulação de compensação não é dívida confirmada nem considera detalhes do Pessoal.
+- Histórico: eventos futuros de despesas, contas, cartões e pagamentos, com antes/depois e ator. Tabela imutável para clientes, leitura com assinatura/acesso e RLS, trigger SECURITY DEFINER em schema privado sem EXECUTE público. O Bot informa o ator validado ao dar baixa. Os eventos pessoais são removidos com seu proprietário; eventos do Casal com o espaço. Acesso revogado quando o membro sai. Exibe 180 dias; eventos mais antigos são limpos na próxima gravação no mesmo espaço, sem agendamento adicional.
+
+Verificações: `tests/free-tools.cjs`, regressões financeiras/formulários/Bot e notificações. Testes transacionais revertidos no banco confirmaram ator, antes/depois, ausência de eventos vazios, histórico imutável, baixa/desfazer, autoria do Bot, isolamento e revogação de membro. Não foi usado áudio real para testar o microfone em aparelhos físicos.

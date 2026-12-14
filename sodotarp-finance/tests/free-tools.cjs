@@ -1,0 +1,30 @@
+const fs=require('fs'),path=require('path'),assert=require('assert/strict');
+(async()=>{
+ const {Window}=await import(process.env.FINANCE_DOM_MODULE||'happy-dom');const root=path.resolve(__dirname,'..');
+ const w=new Window({url:'https://finance.test/lancar.html',settings:{disableJavaScriptFileLoading:true,disableCSSFileLoading:true,disableJavaScriptEvaluation:false}});w.document.write(fs.readFileSync(path.join(root,'lancar.html'),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,''));
+ let user='actor';w.Auth={getUserId:()=>user,client:async()=>client};w.Store={space:{workspaceId:'actor',tipo:'pessoal'},spaces:[{workspaceId:'actor',tipo:'pessoal'},{workspaceId:'couple',tipo:'casal'}]};
+ const db={lancamentos:[{id:'e1',workspace_id:'actor',local:'Compra exemplo',valor:180,data:'2026-12-13'},{id:'e2',workspace_id:'couple',local:'Compra casal',valor:20,data:'2026-12-13'},{id:'private',workspace_id:'partner-personal',local:'Compra secreta',valor:999}],contas:[{id:'c1',workspace_id:'actor',descricao:'Compra exemplo',valor_total:180,valor_parcela:60,inicio_mes:'2027-01',compra_lancamento_id:'e1'},{id:'c2',workspace_id:'partner-personal',descricao:'Compra secreta',valor_total:999}],contas_pagamentos:[{conta_id:'c1',mes:'2027-01',valor_pago:60},{conta_id:'c2',mes:'2027-01',valor_pago:999}],finance_change_history:[{id:'h1',workspace_id:'actor',actor_name:'Pessoa A',record_label:'<img src=x>',entity_type:'account',entity_id:'c1',operation:'update',before_data:{valor_total:100},after_data:{valor_total:180},created_at:new Date().toISOString()}]};
+ const calls=[];class Query{
+  constructor(table){this.table=table;this.filters=[];this.scopes=[];calls.push(this);}select(){return this;}order(){return this;}limit(){return this;}
+  in(key,values){this.scopes.push({key,values});this.filters.push(r=>values.includes(r[key]));return this;}eq(key,v){this.filters.push(r=>r[key]===v);return this;}
+  ilike(key,p){const text=p.slice(1,-1).replace(/\\([\\%_])/g,'$1').toLowerCase();this.filters.push(r=>String(r[key]).toLowerCase().includes(text));return this;}
+  gte(){return this;}range(){return this;}
+  then(ok,bad){return Promise.resolve({data:db[this.table].filter(r=>this.filters.every(fn=>fn(r)))}).then(ok,bad);}
+ }
+ const client={from:t=>new Query(t)};
+ w.eval(fs.readFileSync(path.join(root,'finance-tools.js'),'utf8'));w.eval(fs.readFileSync(path.join(root,'voice.js'),'utf8'));
+ w.FinanceTools.init();w.FinanceTools.init();assert.equal(w.document.querySelectorAll('#finance-search-open').length,1);
+ const result=await w.FinanceTools.searchRows(client,'Compra',['actor','couple']);assert.equal(result.expenses.length,2);assert.equal(result.accounts.length,1);assert.equal(result.payments.length,1);assert(!JSON.stringify(result).includes('999'));
+ for(const call of calls.filter(q=>['contas','lancamentos'].includes(q.table)))assert.deepEqual(call.scopes.find(s=>s.key==='workspace_id').values,['actor','couple']);
+ // Searching a renamed account also finds its original linked purchase.
+ db.contas[0].descricao='Nome renovado';const linked=await w.FinanceTools.searchRows(client,'renovado',['actor','couple']);assert.equal(linked.expenses[0].id,'e1');
+ w.document.getElementById('finance-history-open').click();await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));assert.equal(w.document.querySelectorAll('.finance-history-item').length,1);assert.equal(w.document.querySelectorAll('.finance-history-item img').length,0);assert.match(w.document.querySelector('.finance-history-item').textContent,/100,00.*180,00/);
+ user='other';w.dispatchEvent(new w.Event('focus'));assert.equal(w.document.getElementById('finance-history').open,false);assert.equal(w.document.querySelectorAll('.finance-history-item').length,0);
+ user='actor';w.FinanceVoice.init();assert.equal(w.document.querySelectorAll('#finance-voice').length,1);assert(w.document.querySelector('[data-dictate]').disabled,'Missing browser speech must offer keyboard fallback');
+ const voice=w.FinanceVoice;for(const [text,amount,description]of [['gastei 45 reais no mercado',45,'mercado'],['45,90 mercado',45.9,'mercado'],['45 reais e noventa centavos no mercado',45.9,'mercado'],['gastei quarenta e cinco reais e noventa centavos no mercado',45.9,'mercado'],['dois mil e quinhentos reais no aluguel',2500,'aluguel']]){const r=voice.draft(text);assert.equal(r.amount,amount,text);assert.equal(r.description,description);}
+ assert.equal(voice.draft('vinte e trinta reais no mercado'),null);assert.equal(voice.draft('sem valor no mercado'),null);assert.equal(voice.draft('-50 mercado'),null);assert.equal(voice.draft('0 mercado'),null);assert.equal(voice.draft('45 reais'),null);
+ let submitted=0;w.document.getElementById('gasto-form').addEventListener('submit',e=>{submitted++;e.preventDefault();});w.document.getElementById('finance-voice-text').value='45,90 mercado';w.document.querySelector('[data-apply]').click();assert.equal(w.document.getElementById('f-local').value,'mercado');assert.equal(submitted,0,'Dictation cannot save a transaction');
+ const speechWindow=new Window({url:'https://finance.test/lancar.html'});speechWindow.document.body.innerHTML='<form id="gasto-form"></form>';let recognizer,started=0;
+ speechWindow.SpeechRecognition=class{constructor(){recognizer=this;}start(){started++;}stop(){}abort(){}};speechWindow.eval(fs.readFileSync(path.join(root,'voice.js'),'utf8'));speechWindow.FinanceVoice.init();assert.equal(started,0,'Microphone cannot start on load');speechWindow.document.querySelector('[data-dictate]').click();assert.equal(started,1);recognizer.onresult({results:[[{transcript:'45,90 mercado'}]]});assert.equal(speechWindow.document.querySelector('textarea').value,'45,90 mercado');recognizer.onerror({error:'not-allowed'});assert.match(speechWindow.document.querySelector('[role=status]').textContent,/não autorizado/);await speechWindow.happyDOM.close();
+ await w.happyDOM.close();console.log('PASS: busca por espaço e vínculo, histórico seguro e limpo na troca de usuário, voz com fallback, valores falados e preenchimento sem salvar.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

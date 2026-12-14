@@ -2294,9 +2294,11 @@ function initReport() {
   sel.innerHTML = months.map((m) => `<option value="${m}">${monthName(m)}</option>`).join("");
   sel.value=cur;
   reportMes = sel.value;
+  void carregarMembrosCasal().then(()=>{if(typeof renderCoupleSummary==="function")renderCoupleSummary();});
   sel.addEventListener("change", () => {
     reportMes = sel.value;
     renderReport();
+    if(typeof renderCoupleSummary==="function")renderCoupleSummary();
   });
 }
 
@@ -2476,6 +2478,7 @@ async function updateHeaderNames() {
 
 function syncStoreData(data) {
   if (!data) return;
+  if(window.FinanceTools)window.FinanceTools.invalidate();
   novos = data.novos || [];
   metas = data.metas || {};
   fixas = data.fixas || [];
@@ -2857,6 +2860,18 @@ const TOUR_STEPS = [
     "titulo": "Ciclo de fatura",
     "texto": "Aqui você também configura fechamento e vencimento de cartões já cadastrados. As faturas são estimadas a partir dos gastos registrados como Crédito ou Cartão.",
     "seletor": "#invoice-settings"
+  },
+  {
+    "pagina":"lancamentos.html","titulo":"Busca única","texto":"Use Buscar em tudo para encontrar gastos, cadastros de parcelas e pagamentos pelo nome. A busca considera apenas seu Pessoal e os espaços Casal autorizados. Ver registro abre uma consulta sem alterar os dados.","seletor":"#finance-search-open"
+  },
+  {
+    "pagina":"despesas-fixas.html","titulo":"Histórico de alterações","texto":"Histórico mostra quem cadastrou, alterou ou excluiu registros e o que mudou. Começa na ativação da função, mantém até 180 dias e respeita as permissões do espaço. Use Ver alterações para comparar os valores.","seletor":"#finance-history-open"
+  },
+  {
+    "pagina":"lancar.html","titulo":"Lançar por voz","texto":"Abra Lançar por voz e use Ditar gasto quando o navegador permitir. Confira o texto e toque em Preencher lançamento. O ditado não salva a despesa. Se indisponível, use o microfone do teclado; no Telegram, envie o texto ditado, não um áudio gravado.","seletor":"#finance-voice"
+  },
+  {
+    "pagina":"relatorio.html","titulo":"Resumo mensal do Casal","texto":"No espaço Casal, o resumo reúne gasto realizado, pagamentos pendentes, divisão das contas e uma simulação explicada. Não compartilha detalhes do Pessoal. Copiar resumo coloca o texto na área de transferência, sem enviar mensagens.","seletor":"#rel-mes-titulo"
   },
   {
     "pagina": "ajuda.html",
@@ -3736,6 +3751,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initNav);
   safe(initMobileMoreNav);
   safe(initBottomNavViewport);
+  if(window.FinanceTools)safe(FinanceTools.init);
+  if(window.FinanceVoice)safe(FinanceVoice.init);
   safe(initTour);
 
   // Suporte não carrega dados financeiros nem depende de assinatura ativa.
