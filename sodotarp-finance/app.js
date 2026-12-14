@@ -801,7 +801,7 @@ const overviewBudgetPending=new Map();
 function renderOverviewBudget(host,mes){
  const token=String(++overviewBudgetSequence);host.dataset.budgetRequest=token;
  const add=(label,value,note)=>{
-  const card=document.createElement("div");card.className="kpi";
+  const card=document.createElement("div");card.className="kpi";card.dataset.overview=label.startsWith("Entradas")?"income":label.startsWith("Saldo previsto")?"balance":"composition";
   const title=document.createElement("div");title.className="label";title.textContent=label;
   const amount=document.createElement("div");amount.className="value";amount.textContent=value;
   const sub=document.createElement("div");sub.className="sub";sub.textContent=note;
@@ -881,7 +881,7 @@ function renderMonthlyAccountOverview(mes,cardsId,listId){
  if(data.purchaseOpen)cards.push(["Parcelas a pagar de compras lançadas",data.purchaseOpen,"Incluídas em Contas pendentes e no saldo previsto; não são outro gasto."]);
  if(data.purchasePaid)cards.push(["Parcelas pagas de compras lançadas",data.purchasePaid,"Pagamento confirmado neste mês; gasto reconhecido na data da compra."]);
  if(data.recorded)cards.push(["Contas com gasto já lançado",data.recorded,"O gasto já entra no realizado; falta confirmar a baixa da conta."]);
- host.innerHTML=cards.map(([label,value,sub])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+sub+'</div></div>').join("");
+ host.innerHTML=cards.map(([label,value,sub],index)=>'<div class="kpi" data-overview="'+(index===0?"realized":index===1?"pending":"composition")+'"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+sub+'</div></div>').join("");
  if(data.recorded){
   const card=host.children[cards.length-1],details=document.createElement("details"),summary=document.createElement("summary");
   details.style.marginTop="10px";summary.textContent="Ver quais contas";details.append(summary);
@@ -893,6 +893,12 @@ function renderMonthlyAccountOverview(mes,cardsId,listId){
   details.append(button);card.append(details);
  }
  renderOverviewBudget(host,mes);
+ if(cardsId==="dashboard-planned-totals"){
+  const primary=["income","realized","pending","balance"].map(key=>host.querySelector('[data-overview="'+key+'"]')).filter(Boolean);
+  const secondary=[...host.children].filter(node=>!primary.includes(node));
+  for(const node of primary){host.append(node);if(node.dataset.overview==="pending")node.querySelector(".label").textContent="Ainda a pagar";}
+  if(secondary.length){const more=document.createElement("details");more.className="dashboard-composition";const summary=document.createElement("summary");summary.textContent="Ver composição e previsões por classe";const grid=document.createElement("div");grid.className="kpis";grid.append(...secondary);more.append(summary,grid);host.append(more);}
+ }
  const list=el(listId);if(!list)return;list.replaceChildren();
  const pending=data.items.filter(x=>!x.st.paga).sort((a,b)=>Number(a.conta.dia)-Number(b.conta.dia));
  if(!pending.length){const p=document.createElement("p");p.className="muted";p.textContent=data.items.length?"Todas as contas deste mês estão pagas.":"Nenhuma conta cadastrada para este mês.";list.append(p);}
@@ -2736,7 +2742,7 @@ const TOUR_STEPS = [
   {
     "pagina": "index.html",
     "titulo": "Realizado, pendências e saldo",
-    "texto": "Gasto realizado soma lançamentos e contas pagas sem repetir correspondências. Contas pendentes sem gasto registrado entram na previsão. Veja o saldo após as entradas e confira correspondências caso sejam gastos diferentes. Os botões mudam o mês deste resumo.",
+    "texto": "O resumo do mês fica no topo: Entradas, Gasto realizado, Ainda a pagar e Saldo previsto. O saldo segue pagamentos e pendências; uma compra parcelada pode entrar como gasto antes do pagamento. Abra a composição para consultar as classes. A análise por período abaixo tem seus próprios filtros.",
     "seletor": "#dashboard-planned-totals"
   },
   {

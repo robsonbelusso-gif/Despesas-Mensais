@@ -10,6 +10,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/">
 <link rel="stylesheet" href="styles.css?v=140">
+<link rel="stylesheet" href="dashboard.css?v=143">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
@@ -61,6 +62,8 @@
     <p id="casal-setup-msg" role="status"></p>
   </section>
 
+  <section class="card dashboard-monthly" id="dashboard-monthly"><h2>Seu mês em resumo</h2><p class="muted">Escolha o mês para conferir os gastos e os pagamentos previstos do espaço atual.</p><label for="dashboard-planned-month">Mês do resumo</label><input id="dashboard-planned-month" type="month"><div class="actions" role="group" aria-label="Mês das contas previstas" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px"><button type="button" class="btn-ghost" id="dashboard-month-prev">‹ Mês anterior</button><button type="button" class="btn-ghost" id="dashboard-month-current">Mês atual</button><button type="button" class="btn-ghost" id="dashboard-month-next">Próximo mês ›</button></div><div class="kpis" id="dashboard-planned-totals"></div><div id="dashboard-planned-list"></div><details class="dashboard-explainer"><summary>Entenda gasto, pagamento e saldo</summary><p class="muted">Realizado é o que foi lançado ou recebeu baixa. Previsão de gasto soma realizado e contas pendentes sem lançamento correspondente, exceto parcelas de compras cujo valor total já foi lançado. Essas parcelas seguem em Contas a pagar e no saldo previsto. No Pessoal, o saldo desconta também sua parte das contas do Casal. No Casal, contas pessoais só entram no saldo quando autorizadas. Não é saldo bancário. Confira as correspondências se dois gastos iguais forem pagamentos diferentes.</p></details></section>
+<div class="dashboard-analysis-title"><h2>Análise dos gastos</h2><p>Os filtros abaixo valem para os indicadores e gráficos desta análise.</p></div>
   <section class="card" id="periodo-card">
     <div class="period-heading"><h2>Período</h2></div>
     <div class="periodo-btns" role="group" aria-label="Período">
@@ -91,7 +94,7 @@
   </section>
 
   <section class="card"><h2>Gasto realizado por classe</h2><div class="kpis" id="dashboard-expense-totals"></div><p class="muted">Segue os filtros do Dashboard. Soma lançamentos e contas pagas, sem repetir correspondências. Fixas e Extras usam a classe do cadastro; os demais lançamentos ficam em Variáveis. Os valores originais dos lançamentos são preservados.</p></section>
-  <section class="card"><h2>Resumo mensal: realizado e previsto</h2><label for="dashboard-planned-month">Mês do resumo</label><input id="dashboard-planned-month" type="month"><div class="actions" role="group" aria-label="Mês das contas previstas" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px"><button type="button" class="btn-ghost" id="dashboard-month-prev">‹ Mês anterior</button><button type="button" class="btn-ghost" id="dashboard-month-current">Mês atual</button><button type="button" class="btn-ghost" id="dashboard-month-next">Próximo mês ›</button></div><div class="kpis" id="dashboard-planned-totals"></div><div id="dashboard-planned-list"></div><p class="muted">Realizado é o que foi lançado ou recebeu baixa. Previsão de gasto soma realizado e contas pendentes sem lançamento correspondente, exceto parcelas de compras cujo valor total já foi lançado. Essas parcelas seguem em Contas a pagar e no saldo previsto. No Pessoal, o saldo desconta também sua parte das contas do Casal. No Casal, contas pessoais só entram no saldo quando autorizadas. Não é saldo bancário. Confira as correspondências se dois gastos iguais forem pagamentos diferentes.</p></section>
+
   
 
   <section class="card" id="fx-card">
@@ -131,7 +134,7 @@
 <script src="couple-budget.js?v=122"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=140"></script>
-<script src="app.js?v=142"></script>
+<script src="app.js?v=143"></script>
 <script src="experience.js?v=134"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
