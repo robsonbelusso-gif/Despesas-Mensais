@@ -1258,16 +1258,17 @@ function renderCartoes() {
   if (!host) return;
   setText("cartoes-title", "Cartões e contas");
   if (!cartoes.length) {
-    host.innerHTML = '<p class="muted">Nenhum cartão cadastrado neste espaço. Adicione um abaixo.</p>';
+    host.innerHTML = '<div class="payment-account-empty"><h3>Seus cartões e contas em um só lugar</h3><p>Cadastre nome, banco e titular. Não é necessário informar números ou senhas.</p><a class="btn-ghost" href="#cartao-form">Ir para cadastro</a></div>';
     setText("cartoes-resumo", "");
   } else {
-    setText("cartoes-resumo", `${cartoes.length} cartão(ões) cadastrado(s) neste espaço`);
-    host.innerHTML = cartoes.map((c) => `
-      <div class="cartao-row">
-        <span class="cartao-desc">${fixaEscape(c.nome)} <span class="muted">· ${fixaEscape(c.banco)} · ${fixaEscape(nomeExibido(c.pessoa))}</span></span>
-        <button class="btn-ghost btn-mini" data-edit-cartao="${c.id}" type="button">Editar</button>
-        <button class="btn-link" data-del-cartao="${c.id}" type="button">excluir</button>
-      </div>`).join("");
+    setText("cartoes-resumo", `${cartoes.length} cartão(ões) / conta(s) neste espaço`);
+    host.innerHTML = [...cartoes].sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR")).map((c) => `
+      <article class="payment-account-card">
+        <div class="payment-account-bank"><span class="payment-bank-mark" aria-hidden="true">${fixaEscape((c.banco||"C").slice(0,2).toLocaleUpperCase("pt-BR"))}</span><span>${fixaEscape(c.banco||"Banco não informado")}</span></div>
+        <h3>${fixaEscape(c.nome)}</h3><dl><div><dt>Titular</dt><dd>${fixaEscape(nomeExibido(c.pessoa))}</dd></div><div><dt>Fechamento</dt><dd>${c.fechamento_dia?"Dia "+Number(c.fechamento_dia):"Não definido"}</dd></div><div><dt>Vencimento</dt><dd>${c.vencimento_dia?"Dia "+Number(c.vencimento_dia):"Não definido"}</dd></div></dl>
+        <p class="payment-account-cycle">${c.fechamento_dia&&c.vencimento_dia?"Ciclo de fatura configurado":c.fechamento_dia||c.vencimento_dia?"Confira os dados do ciclo da fatura":"Sem ciclo de fatura · opcional para contas sem fatura"}</p>
+        <div class="payment-account-actions"><button class="btn-ghost btn-mini" data-edit-cartao="${fixaEscape(c.id)}" type="button" aria-label="Editar ${fixaEscape(c.nome)}">Editar</button><button class="btn-link" data-del-cartao="${fixaEscape(c.id)}" type="button" aria-label="Excluir ${fixaEscape(c.nome)}">Excluir</button></div>
+      </article>`).join("");
     host.querySelectorAll("[data-edit-cartao]").forEach(button=>button.addEventListener("click",()=>editCard(button.dataset.editCartao)));
     host.querySelectorAll("[data-del-cartao]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -2842,7 +2843,7 @@ const TOUR_STEPS = [
   {
     "pagina": "cartoes.html",
     "titulo": "Cartões e faturas",
-    "texto": "Cadastre nome, banco e titular. Informe o fechamento e o vencimento para agrupar as compras registradas a crédito em faturas estimadas. Confira sempre a fatura do banco.",
+    "texto": "Os cartões visuais destacam banco, titular, fechamento e vencimento. Use Editar para corrigir o cadastro. O ciclo é opcional para contas sem fatura; quando informado, organiza as compras a crédito em faturas estimadas. Os valores não substituem a fatura oficial do banco.",
     "seletor": "#cartao-form"
   },
   {

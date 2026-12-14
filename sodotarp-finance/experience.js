@@ -178,7 +178,9 @@ function renderInvoices() {
       const [year, number] = month.split('-').map(Number);
       const due = new Date(year, number-1 + (Number(card.vencimento_dia) <= Number(card.fechamento_dia) ? 1 : 0), 1);
       const dueMonth = `${due.getFullYear()}-${String(due.getMonth()+1).padStart(2,'0')}`;
-      section.append(textElement('p', `${monthName(month)} · ${brl(totals[month])} · vence ${formatISODate(dueDateForMonth(dueMonth,Number(card.vencimento_dia)))}`));
+      const row=textElement('div','','invoice-month-row');
+      const description=textElement('div','');description.append(textElement('strong',monthName(month)),textElement('small','Vencimento '+formatISODate(dueDateForMonth(dueMonth,Number(card.vencimento_dia)))));
+      row.append(description,textElement('strong',brl(totals[month])));section.append(row);
     }
     if (!Object.keys(totals).length) section.append(textElement('p','Nenhuma compra a crédito registrada neste cartão.','muted'));
     host.append(section);
