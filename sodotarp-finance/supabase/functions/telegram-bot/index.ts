@@ -1,9 +1,7 @@
-// Sodotarp Finance — Bot do Telegram (v72)
-// Recebe a foto da notinha, lê com OCR, pede a categoria, o pagamento
-// (só se a nota não disser) e o cartão/conta (se foi no cartão), pergunta
-// o espaço (Pessoal ou Casal) e lança no app. Depois de lançar, pergunta
-// "É um gasto do dia ou uma conta do mês?" — se for conta do mês, entra
-// no fluxo de Contas (espaço → fixa/parcelada → parcelas → vencimento).
+// Sodotarp Finance — Bot do Telegram (v73)
+// Gasto por texto/foto com confirmação; contas mensais e parcelas usam contas.
+// Valor TOTAL, primeiro pagamento e data do gasto são escolhas separadas.
+// Rascunho revisável, idempotência por UUID e espaço autorizado no salvamento.
 // Regras de digitação: o gasto precisa de valor + descrição. Só o número
 // não lança nada — o bot pergunta a descrição. Frases de correção
 // ("o valor correto é", "pago") são ignoradas na descrição.
@@ -262,7 +260,7 @@ function parseTexto(texto: string) {
   // semDescricao: sobrou só o número (ex.: "1.300" sozinho) — o bot não
   // sabe o que foi e precisa perguntar a descrição, nunca salvar lixo.
   const semDescricao = !resto;
-  return { valor, loja: loja.slice(0, 60), categoria, data: new Date().toISOString().slice(0, 10), semDescricao };
+  return { valor, loja: loja.slice(0, 60), categoria, data: new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }), semDescricao };
 }
 
 // Número sozinho na mensagem ("1.300", "1300", "45,90", "R$ 1300")?
@@ -353,7 +351,7 @@ async function perguntarVinculoConta(userId:string,workspaceId:string,d,pendId:s
  if(!q.ok||!Array.isArray(q.data))return false;
  const paid=await sb("contas_pagamentos?mes=eq."+mes+"&select=conta_id");
  if(!paid.ok)return false;
- const candidates=q.data.filter(c=>(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(botAmount(c,mes)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
+ const candidates=q.data.filter(c=>c.compra_lancamento_id!==pendId&&(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(botAmount(c,mes)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
  if(!candidates.length)return false;
  const dados={...d,lancamentoId:pendId,vinculoConta:true,vinculoWorkspace:workspaceId,vinculoCandidates:candidates.map(c=>c.id)};
  const saved=await sb("telegram_pendentes?id=eq."+pendId,"PATCH",{dados});
@@ -400,55 +398,11 @@ async function perguntarDiaConta(chatId: number, messageId: number | undefined, 
   else await send(chatId, texto, teclado);
 }
 
-async function criarContaDoBot(chatId: number, pendId: string, d) {
-  const userId = d.user_id;
-  const espaco = d.contaEspaco; // "pessoal" ou "casal"
-  const casalId = espaco === "casal" ? await casalWorkspaceId(userId) : null;
-  const ehCasal = espaco === "casal" && !!casalId;
-  const ws = ehCasal ? casalId : userId;
-  const dia = d.contaDia || Number(String(d.data || "").slice(8, 10)) || 1;
-  const valorParcela = Math.round(Number(d.valor) * 100) / 100;
-  const fixa = d.contaTipo === "fixa";
-  const parcelas = fixa ? 1 : Math.max(1, Number(d.contaParcelas) || 1);
-  // Guarda: não duplicar uma conta que já existe no mesmo espaço
-  // (mesma descrição normalizada e mesma classe). Se existe, não insere
-  // nada — avisa e oferece marcar a existente como paga neste mês.
-  const existentes = await sb(`contas?workspace_id=eq.${ws}&select=*`);
-  const dup = Array.isArray(existentes.data)
-    ? existentes.data.find((c) => c.ativa !== false && normalizar(c.descricao) === normalizar(d.loja) && c.classe === (fixa ? "Fixa" : "Extra"))
-    : null;
-  if (dup) {
-    const mesAtual = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
-    const valorDup = Number(dup.valor_parcela).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-    await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: { ...d, contaExistente: dup, contaExistenteMes: mesAtual } });
-    const texto = `Essa conta já existe em <b>${ehCasal ? "Contas do Casal" : "Contas do seu Pessoal"}</b>: <b>${escHtml(dup.descricao)}</b> — ${valorDup}/mês. Não criei outra.\n\nQuer marcar como paga neste mês?`;
-    const teclado = { inline_keyboard: [
-      [{ text: "✅ Marcar como paga", callback_data: `ctm:${pendId}:sim` }],
-      [{ text: "Não, obrigado", callback_data: `ctm:${pendId}:nao` }],
-    ]};
-    await send(chatId, texto, teclado);
-    console.log("[tg] levar-contas: duplicada, conta existente =", dup.descricao);
-    return;
-  }
-  const conta = {
-    id: crypto.randomUUID(), workspace_id: ws, user_id: userId,
-    descricao: d.loja, classe: fixa ? "Fixa" : "Extra",
-    categoria: fixa ? "Única" : "Parcelado",
-    conta_pagamento: contaPagamentoDoGasto(d), banco: bancoDoGasto(d),
-    dia_vencimento: dia, valor_total: Math.round(valorParcela * parcelas * 100) / 100,
-    parcelas, valor_parcela: valorParcela,
-    split_user_id: ehCasal ? userId : null, split_pct: 50,
-    inicio_mes: String(d.data || "").slice(0, 7), ativa: true,
-  };
-  const ins = await sb("contas", "POST", [conta]);
-  await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-  console.log("[tg] levar-contas: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
-  const valorFmt = valorParcela.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const onde = ehCasal ? "Contas do Casal" : "Contas do seu Pessoal";
-  const texto = ins.ok
-    ? `✅ Conta criada em <b>${onde}</b>: <b>${escHtml(d.loja)}</b> — ${valorFmt}/mês, ${fixa ? "Fixa" : `Parcelada (faltam ${parcelas} parcelas)`}, vence dia ${dia}. Dá para editar na aba Contas do app.`
-    : "Não consegui criar a conta. Tente de novo ou cadastre na aba Contas do app.";
-  await send(chatId, texto);
+// Legacy buttons from messages created before the unified account wizard.
+async function criarContaDoBot(chatId:number,pendId:string,d:any){
+  const result=await sb(`telegram_pendentes?id=eq.${pendId}&chat_id=eq.${chatId}&select=*`);
+  const row=result.data?.[0];if(!row)return;
+  await startAccountFromExpense(chatId,{...row,dados:{...d,lancadoEm:d.lancadoEm||d.vinculoWorkspace}},d.contaTipo==="parcelada");
 }
 
 // Cartões/contas que o bot oferece quando o pagamento foi no cartão
@@ -540,8 +494,7 @@ async function concluirLancamento(opts: { chatId: number; messageId?: number; pe
     console.log("[tg] lancamento: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
     const valorFmt = Number(opts.dados.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     if (!ins.ok) {
-      await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "DELETE");
-      const texto = "Não consegui salvar. Tente de novo ou lance pelo app.";
+      const texto = "Não consegui confirmar a gravação. O rascunho foi mantido; confira o app antes de tentar novamente.";
       if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML" });
       else await send(opts.chatId, texto);
       return;
@@ -551,11 +504,11 @@ async function concluirLancamento(opts: { chatId: number; messageId?: number; pe
     if(await perguntarVinculoConta(opts.userId,opts.userId,{...opts.dados,categoria:opts.categoria},opts.pendId,opts.chatId,opts.messageId))return;
     // Sem baixa: pergunta se é gasto do dia ou conta do mês.
     // Sem espaço Casal, só oferece o Pessoal.
-    const d = { ...opts.dados, categoria: opts.categoria, user_id: opts.userId, lancadoEm: opts.userId, levarContas: true };
+    const d = { ...opts.dados, categoria: opts.categoria, user_id: opts.userId, lancadoEm: opts.userId, lancamentoId:opts.pendId, savedExpense:true, levarContas: true };
     await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "PATCH", { dados: d });
-    const texto = `✅ Lançado no seu Pessoal: <b>${escHtml(opts.dados.loja)}</b> — ${valorFmt} (${opts.categoria}).\n\nÉ um gasto do dia ou uma conta do mês?`;
+    const texto = `✅ Lançado no seu Pessoal: <b>${escHtml(opts.dados.loja)}</b> — ${valorFmt} (${opts.categoria}).\n\nPronto! Pode enviar o próximo gasto. Se precisar, use os botões abaixo para criar uma conta a partir deste valor total.`;
     const teclado = { inline_keyboard: [
-      [{ text: "🛒 Gasto do dia", callback_data: `gdc:${opts.pendId}:dia` }, { text: "🧾 Conta do mês", callback_data: `gdc:${opts.pendId}:conta` }],
+      [{ text: "Criar conta mensal", callback_data: `gdc:${opts.pendId}:fixa` }, { text: "Criar parcelas desta compra", callback_data: `gdc:${opts.pendId}:parcelada` }],
     ]};
     if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
     else await send(opts.chatId, texto, teclado);
@@ -572,109 +525,220 @@ async function concluirLancamento(opts: { chatId: number; messageId?: number; pe
 }
 
 
-async function fixedWizard(chatId: number, userId: string, text: string): Promise<boolean> {
- const starting=/^\/(fixa|parcelada)(?:@\w+)?$/i.test(text);
- const pending=await sb(`telegram_pendentes?chat_id=eq.${chatId}&user_id=eq.${userId}&order=created_at.desc&limit=1&select=*`);
- let row=pending.data?.[0];
- if(starting){
-  const id=crypto.randomUUID();
-  const saved=await sb("telegram_pendentes","POST",[{id,chat_id:chatId,user_id:userId,dados:{fixedWizard:true,step:"descricao",parcelada:/parcelada/i.test(text)}}]);
-  if(!saved.ok){await send(chatId,"Não consegui iniciar. Tente novamente.");return true;}
-  await send(chatId,"Cadastro de despesa fixa/parcelada. Qual é a descrição? Ex.: Academia ou Notebook.\nEnvie /cancelar para desistir. Nenhum gasto é lançado durante este cadastro.");
-  return true;
+const botToday=()=>new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
+const botMoney=(v:number)=>Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+function botMonth(text:string,base=botToday().slice(0,7)){
+ const t=normalizar(text),year=Number(base.slice(0,4)),current=Number(base.slice(5));
+ if(t==="este mes"||t==="mes atual")return base;
+ if(t==="proximo mes"){const d=new Date(year,current,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
+ let m=text.trim().match(/^(\d{4})-(\d{2})$/);
+ if(m)return Number(m[2])>=1&&Number(m[2])<=12?m[1]+"-"+m[2]:null;
+ m=text.trim().match(/^(\d{1,2})\/(\d{4})$/);
+ if(m)return Number(m[1])>=1&&Number(m[1])<=12?m[2]+"-"+m[1].padStart(2,"0"):null;
+ const months=["janeiro","fevereiro","marco","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+ const match=t.match(/^([a-z]+|\d{1,2})(?: de)?(?: (\d{4}))?$/);if(!match)return null;
+ const number=/^\d+$/.test(match[1])?Number(match[1]):months.findIndex(n=>n===match[1]||n.slice(0,3)===match[1])+1;
+ if(number<1||number>12)return null;
+ return String(match[2]||year+(number<current?1:0))+"-"+String(number).padStart(2,"0");
+}
+function botExpenseDate(text:string){
+ if(normalizar(text)==="hoje")return botToday();
+ let iso=text.trim();const m=iso.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(m)iso=m[3]+"-"+m[2]+"-"+m[1];
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(iso))return null;
+ const d=new Date(iso+"T12:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===iso&&iso<=botToday()?iso:null;
+}
+function wizardChoice(d:any,token:string){
+ const [revision,index]=token.split(".");
+ if(revision!==String(d.wizardRevision)||!/^\d+$/.test(index||""))return null;
+ return d.wizardChoices?.[Number(index)]?.value??null;
+}
+async function wizardPrompt(chatId:number,row:any,d:any,step:string,prompt:string,choices:any[]=[]){
+ const revision=Number(d.wizardRevision||0)+1;
+ const next={...d,fixedWizard:true,wizardVersion:2,step,wizardRevision:revision,wizardChoices:[...choices,{label:"Cancelar cadastro",value:"/cancelar"}]};
+ const saved=await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${row.user_id}&chat_id=eq.${chatId}`,"PATCH",{dados:next,expira:new Date(Date.now()+30*60000).toISOString()});
+ if(!saved.ok){await send(chatId,"Não consegui preparar esta etapa. Tente novamente; nada novo foi salvo.");return;}
+ const buttons=choices.map((c,i)=>({text:String(c.label).slice(0,60),callback_data:`wiz:${row.id}:${revision}.${i}`}));
+ const lines=[];for(let i=0;i<buttons.length;i+=2)lines.push(buttons.slice(i,i+2));
+ lines.push([{text:"Cancelar cadastro",callback_data:`wiz:${row.id}:${revision}.${choices.length}`}]);
+ await send(chatId,prompt+"\n\nVocê pode tocar nos botões ou digitar.",{inline_keyboard:lines});
+}
+async function wizardReview(chatId:number,row:any,d:any){
+ const n=d.parcelada?Number(d.parcelas):1,cents=Math.round(Number(d.total)*100),first=Math.floor(cents/n),last=cents-first*(n-1);
+ const schedule=d.parcelada?`${n} parcela(s) de ${botMoney(first/100)}`+(last!==first?`; última ${botMoney(last/100)}`:""):
+   d.classe==="Fixa"?"Repete mensalmente, sem prazo final":"Conta única no mês escolhido";
+ const expense=d.fromExpenseId?"Gasto já registrado em "+d.dataGasto.split("-").reverse().join("/")+"; não será criado outro.":
+   d.registrar?"Registrar o gasto total em "+d.dataGasto.split("-").reverse().join("/")+"; parcelas não repetem o gasto.":"Somente contas a pagar. Nenhum gasto será lançado agora.";
+ await wizardPrompt(chatId,row,d,"confirmar",`Confira antes de salvar:\n<b>${escHtml(d.descricao)}</b>\nTotal: <b>${botMoney(d.total)}</b>\n${schedule}\nPrimeiro pagamento: ${d.inicio.slice(5)+"/"+d.inicio.slice(0,4)} · dia ${d.dia}\nEspaço: ${d.espaco==="casal"?"Casal":"Pessoal"}\nClasse: ${d.classe} · Categoria: ${escHtml(d.categoria||"Outros")}\nOnde paga: ${escHtml(d.conta_pagamento||"Outro")} · Banco/forma: ${escHtml(d.banco||"Não informado")}`+
+  (d.espaco==="casal"?`\nSua parte: ${d.split_pct??50}%`:"")+"\n\n"+expense,
+  [{label:"Confirmar cadastro",value:"confirmar"},{label:"Ajustar dados",value:"ajustar"}]);
+}
+async function wizardNext(chatId:number,row:any,d:any){
+ if(d.returnToReview){delete d.returnToReview;await wizardReview(chatId,row,d);return;}
+ if(!d.descricao){await wizardPrompt(chatId,row,d,"descricao","Qual é a descrição? Ex.: Academia ou C&A Jeans.");return;}
+ if(!d.total){await wizardPrompt(chatId,row,d,"valor",d.parcelada?"Qual o valor TOTAL da compra? Ex.: 180 ou 180,00. Eu divido nas parcelas.":"Qual é o valor mensal? Ex.: 150 ou 150,00.");return;}
+ if(d.parcelada&&!d.parcelas){await wizardPrompt(chatId,row,d,"parcelas",`Total: ${botMoney(d.total)}. Em quantas parcelas será dividido?`,[1,2,3,6,10,12].map(n=>({label:n+"x",value:String(n)})));return;}
+ if(!d.inicio){await wizardPrompt(chatId,row,d,"inicio","Quando começa o pagamento? Pode digitar 01/2027, janeiro ou a data completa 10/01/2027.",[{label:"Este mês",value:"este mês"},{label:"Próximo mês",value:"próximo mês"}]);return;}
+ if(!d.dia){await wizardPrompt(chatId,row,d,"dia","Qual é o dia do vencimento? Informe de 1 a 31.",[5,10,15,20,25].map(n=>({label:"Dia "+n,value:String(n)})));return;}
+ if(!d.workspace){
+  const casal=await casalWorkspaceId(row.user_id);
+  if(!casal){d.workspace=row.user_id;d.espaco="pessoal";}
+  else{await wizardPrompt(chatId,row,d,"espaco","Onde cadastrar?",[{label:"Pessoal",value:"pessoal"},{label:"Casal",value:"casal"}]);return;}
  }
+ if(d.parcelada&&!d.fromExpenseId&&d.registrar===undefined){
+  await wizardPrompt(chatId,row,d,"registrar",`O valor total de ${botMoney(d.total)} também deve entrar em Despesas no mês da compra?\nOs pagamentos começam em ${d.inicio.slice(5)+"/"+d.inicio.slice(0,4)}.`,
+   [{label:"Registrar compra também",value:"sim"},{label:"Só contas a pagar",value:"não"}]);return;
+ }
+ if(!d.conta_pagamento){
+  const choices=[...new Set([...(await carregarCartoes(row.user_id)),"Pix","Boleto","Débito automático","Dinheiro","Outro"])];
+  await wizardPrompt(chatId,row,d,"pagamento","Onde será pago? Escolha uma conta já cadastrada ou digite o nome.",choices.slice(0,24).map(n=>({label:n,value:n})));return;
+ }
+ await wizardReview(chatId,row,d);
+}
+async function wizardBank(userId:string,label:string){
+ const casal=await casalWorkspaceId(userId),spaces=[userId,...(casal?[casal]:[])];
+ for(const ws of spaces){
+  for(const table of ["cartoes","contas"]){
+   const r=await sb(`${table}?workspace_id=eq.${ws}&select=${table==="cartoes"?"nome,banco":"conta_pagamento,banco"}`);
+   if(!r.ok||!Array.isArray(r.data))continue;
+   const found=r.data.find(c=>accountMatchName(c.nome||c.conta_pagamento)===accountMatchName(label));
+   if(found?.banco)return String(found.banco);
+  }
+ }
+ const inferred=bancoDoGasto({cartao:label,pagamento:label});return inferred&&inferred!=="Outro"?inferred:label;
+}
+function wizardAccount(row:any,d:any){
+ const n=d.parcelada?Number(d.parcelas):1,cents=Math.round(Number(d.total)*100);
+ return {id:row.id,workspace_id:d.workspace,user_id:row.user_id,descricao:d.descricao,classe:d.classe||(d.parcelada?"Extra":"Fixa"),
+  categoria:d.parcelada?"Parcelado":"Única",categoria_gasto:d.categoria||"Outros",conta_pagamento:d.conta_pagamento||"Outro",banco:d.banco||"",dia_vencimento:Number(d.dia),
+  valor_total:cents/100,parcelas:n,parcelas_total:n,valor_parcela:(d.parcelada?Math.floor(cents/n):cents)/100,
+  inicio_mes:d.inicio,ativa:true,split_user_id:d.espaco==="casal"?row.user_id:null,split_pct:d.split_pct??50,
+  data_gasto:d.parcelada&&(d.registrar||d.fromExpenseId)?d.dataGasto:null,
+  compra_lancamento_id:d.parcelada?(d.fromExpenseId||d.linkExisting||null):null};
+}
+async function wizardSave(chatId:number,row:any,d:any){
+ const access=await sb("rpc/finance_service_access","POST",{p_user:row.user_id});
+ if(access.data!==true){await send(chatId,"Confira seu acesso e os Termos no app. O rascunho foi mantido.");return;}
+ const casal=await casalWorkspaceId(row.user_id);
+ if(d.workspace!==row.user_id&&d.workspace!==casal){await send(chatId,"Seu vínculo com o Casal mudou. O cadastro não foi salvo.");return;}
+ if(!Number.isFinite(d.total)||d.total<=0||d.total>999999999||!Number.isInteger(Number(d.dia))||d.dia<1||d.dia>31||!botMonth(d.inicio)||
+   (d.parcelada&&(!Number.isInteger(d.parcelas)||d.parcelas<1||d.parcelas>600||Math.round(d.total*100)<d.parcelas))){await send(chatId,"Confira total, parcelas e vencimento. Use Ajustar dados.");return;}
+ if((d.registrar||d.fromExpenseId)&&(!botExpenseDate(d.dataGasto)||d.dataGasto.slice(0,7)>d.inicio)){
+  delete d.inicio;await send(chatId,"O pagamento deve começar no mês do gasto ou depois.");await wizardNext(chatId,row,d);return;
+ }
+ const already=await sb(`contas?id=eq.${row.id}&workspace_id=eq.${d.workspace}&select=id`);
+ if(!already.ok){await send(chatId,"Não consegui verificar o cadastro. O rascunho foi mantido.");return;}
+ if(already.data?.length){await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${row.user_id}`,"DELETE");await send(chatId,"Esse cadastro já foi salvo. Não criei outra conta nem outro gasto.");return;}
+ const records=await sb(`contas?workspace_id=eq.${d.workspace}&select=*`);
+ if(!records.ok){await send(chatId,"Não consegui conferir possíveis duplicidades. Tente novamente.");return;}
+ const candidate=wizardAccount(row,d);
+ const duplicates=(records.data||[]).filter(c=>c.id!==row.id&&(accountMatchName(c.descricao)===accountMatchName(d.descricao)||
+  (Math.round(Number(c.valor_parcela)*100)===Math.round(candidate.valor_parcela*100)&&Number(c.dia_vencimento)===d.dia)));
+ if(duplicates.length&&!d.duplicateConfirmed){
+  await wizardPrompt(chatId,row,d,"duplicate",`Há ${duplicates.length} cadastro(s) parecido(s) neste espaço.\n`+duplicates.slice(0,3).map(c=>escHtml(c.descricao)+" · "+botMoney(c.valor_parcela)+" · dia "+c.dia_vencimento).join("\n")+"\n\nQuer cadastrar outra conta mesmo assim? Isso acrescenta outro compromisso.",[{label:"Cadastrar outra mesmo assim",value:"confirmar duplicação"},{label:"Revisar dados",value:"ajustar"}]);return;
+ }
+ if(candidate.compra_lancamento_id){
+  const exp=await sb(`lancamentos?id=eq.${candidate.compra_lancamento_id}&workspace_id=eq.${d.workspace}&select=id,data,local,valor,kind`);
+  const tx=exp.data?.[0];
+  if(!exp.ok||!tx||(tx.kind&&tx.kind!=="expense")||tx.data!==d.dataGasto||tx.local.trim().toLowerCase()!==d.descricao.trim().toLowerCase()||Math.round(Number(tx.valor)*100)!==Math.round(d.total*100)){
+   await send(chatId,"O gasto original mudou ou não está disponível. Confira no app; não criei outro gasto.");return;
+  }
+  if((records.data||[]).some(c=>c.compra_lancamento_id===candidate.compra_lancamento_id)){
+   await send(chatId,"Este gasto já tem um cadastro de parcelas. Confira Despesas mensais no app; não vou duplicar o pagamento.");return;
+  }
+ }else if(candidate.data_gasto){
+  const exp=await sb(`lancamentos?workspace_id=eq.${d.workspace}&data=eq.${d.dataGasto}&valor=eq.${d.total}&kind=eq.expense&select=id,local`);
+  if(!exp.ok){await send(chatId,"Não consegui conferir os gastos existentes. Tente novamente.");return;}
+  const matches=(exp.data||[]).filter(t=>String(t.local).trim().toLowerCase()===d.descricao.trim().toLowerCase());
+  if(matches.length>1){await send(chatId,"Há vários gastos iguais nesta data. Confira os registros no app antes de vincular parcelas.");return;}
+  if(matches.length===1){
+   d.pendingExpenseId=matches[0].id;await wizardPrompt(chatId,row,d,"link",`Já existe um gasto de ${botMoney(d.total)} com esse nome e data. Vincular as parcelas a ele, sem criar outro gasto?`,[{label:"Vincular gasto existente",value:"vincular"},{label:"Revisar dados",value:"ajustar"}]);return;
+  }
+ }
+ const saved=await sb("contas","POST",[candidate]);
+ if(!saved.ok){
+  const check=await sb(`contas?id=eq.${row.id}&workspace_id=eq.${d.workspace}&select=id`);
+  if(!check.ok||!check.data?.length){await send(chatId,"Não consegui confirmar a gravação. O rascunho foi mantido. Confira o app antes de tentar novamente.");return;}
+ }
+ await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${row.user_id}&chat_id=eq.${chatId}`,"DELETE");
+ await send(chatId,`✅ Cadastro salvo no ${d.espaco==="casal"?"Casal":"Pessoal"}: <b>${escHtml(d.descricao)}</b>.\nTotal: ${botMoney(d.total)}`+
+  (d.parcelada?` · ${d.parcelas}x de ${botMoney(candidate.valor_parcela)} (eventual ajuste de centavos na última)`:" por mês, se Fixa")+
+  `\nPagamentos a partir de ${d.inicio.slice(5)+"/"+d.inicio.slice(0,4)}, dia ${d.dia}.\n`+
+  (candidate.data_gasto?"O gasto fica na data da compra; as baixas não contam o valor novamente.":d.fromExpenseId?"O gasto anterior foi preservado. Confirme o pagamento em Contas a pagar.":"Só a previsão foi cadastrada; nenhuma despesa foi lançada automaticamente.")+"\nVocê pode continuar enviando novos gastos.");
+}
+async function startAccountFromExpense(chatId:number,row:any,parcelada:boolean){
+ const old=row.dados,ws=old.lancadoEm||old.vinculoWorkspace;
+ if(!ws){await send(chatId,"Abra um novo cadastro pelo menu usando /fixa ou /parcelada.");return;}
+ const d={fixedWizard:true,wizardVersion:2,descricao:old.loja,total:Number(old.valor),categoria:old.categoria||"Outros",parcelada,classe:parcelada?"Extra":"Fixa",
+  workspace:ws,espaco:ws===row.user_id?"pessoal":"casal",fromExpenseId:old.lancamentoId||row.id,dataGasto:old.data,
+  conta_pagamento:old.cartao&&!/Não se aplica|Não identificado|Pix\/Dinheiro/i.test(old.cartao)?old.cartao:old.pagamento||"Outro",banco:bancoDoGasto(old),split_pct:50};
+ await wizardNext(chatId,row,d);
+}
+async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:string):Promise<boolean>{
+ const starting=text.match(/^\/(fixa|parcelada)(?:@\w+)?(?:\s+([\s\S]+))?$/i);
+ const found=await sb(`telegram_pendentes?chat_id=eq.${chatId}&user_id=eq.${userId}&order=created_at.desc&limit=1&select=*`);
+ if(!found.ok)return false;
+ let row=found.data?.[0];
+ if(starting){
+  const parsed=starting[2]?parseTexto(starting[2]):null,id=crypto.randomUUID();
+  const d={fixedWizard:true,wizardVersion:2,parcelada:starting[1].toLowerCase()==="parcelada",classe:starting[1].toLowerCase()==="parcelada"?"Extra":"Fixa",categoria:parsed?.categoria||"Outros",descricao:parsed&&!parsed.semDescricao?parsed.loja:null,total:parsed?.valor||null,split_pct:50};
+  const saved=await sb("telegram_pendentes","POST",[{id,chat_id:chatId,user_id:userId,dados:d}]);
+  if(!saved.ok){await send(chatId,"Não consegui iniciar o cadastro. Tente novamente.");return true;}
+  row={...saved.data?.[0],id,user_id:userId,chat_id:chatId,dados:d};await wizardNext(chatId,row,d);return true;
+ }
+ if(expectedId&&row?.id!==expectedId){await send(chatId,"Use a última conversa do cadastro; esse botão é de um rascunho anterior.");return true;}
  if(!row?.dados?.fixedWizard)return false;
  if(new Date(row.expira)<=new Date()){
-  // An expired draft must not consume a new expense message.
-  await sb("telegram_pendentes?id=eq."+row.id+"&user_id=eq."+userId+"&chat_id=eq."+chatId,"DELETE");
-  if(/^\/?cancelar$/i.test(text)){await send(chatId,"Conversa antiga encerrada. Envie o valor e a descrição do novo gasto.");return true;}
-  return false;
- }
- if(/^\/?cancelar$/i.test(text)){await sb(`telegram_pendentes?id=eq.${row.id}`,"DELETE");await send(chatId,"Cadastro cancelado. Nenhum gasto foi lançado.");return true;}
- const d={...row.dados};
- const set=async(step:string,prompt:string)=>{
-  d.step=step;
-  const r=await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${userId}`,"PATCH",{dados:d});
-  await send(chatId,r.ok?prompt:"Não consegui salvar esta etapa. Tente novamente.");
- };
- const invalid=async(msg:string)=>{await send(chatId,msg+"\nOu envie /cancelar.");return true;};
- if(d.step==="descricao"){
-  if(!text.trim()||text.length>200)return invalid("Informe uma descrição de até 200 caracteres.");
-  d.descricao=text.trim();await set("valor",d.parcelada?"Qual o valor TOTAL da compra, somando todas as parcelas? Ex.: 1.200,00.":"Qual o valor mensal? Ex.: 150,00.");return true;
- }
- if(d.step==="valor"){
-  const v=numeroSolto(text);if(v===null||v>999999999)return invalid("Informe um valor positivo, como 1.200,00.");
-  d.total=Math.round(v*100)/100;
-  if(d.parcelada)await set("parcelas","Em quantas parcelas o valor TOTAL será dividido? Informe de 1 a 600.");
-  else if(d.modalidadeDefinida)await set("dia","Qual o dia do vencimento? Informe de 1 a 31.");
-  else await set("modalidade","É parcelada? Responda sim para dividir o total em parcelas ou não para repetir o valor todo mês.");
-  return true;
- }
- if(d.step==="modalidade"){
-  if(!/^(sim|nao|não)$/i.test(text))return invalid("Responda sim ou não.");
-  d.parcelada=/^sim$/i.test(text);
-  if(d.parcelada)await set("parcelas","Quantas parcelas no total? Informe de 1 a 600.");
-  else await set("dia","Qual o dia do vencimento? Informe de 1 a 31.");
-  return true;
- }
- if(d.step==="parcelas"){
-  const n=Number(text);
-  if(!/^\d+$/.test(text)||!Number.isInteger(n)||n<1||n>600||Math.round(d.total*100)<n)return invalid("Informe de 1 a 600 parcelas, com pelo menos R$ 0,01 por parcela.");
-  d.parcelas=n;await set("inicio","Em qual mês começa a primeira parcela? Use MM/AAAA, por exemplo 01/2027. Se já pagou parcelas, use o mês da primeira.");return true;
- }
- if(d.step==="inicio"){
-  let m=text.trim();if(/^\d{2}\/\d{4}$/.test(m))m=m.slice(3)+"-"+m.slice(0,2);
-  if(!/^(20\d{2}|21\d{2})-(0[1-9]|1[0-2])$/.test(m))return invalid("Informe um mês válido, como 01/2027.");
-  d.inicio=m;await set("dia","Qual o dia do vencimento? Informe de 1 a 31.");return true;
- }
- if(d.step==="dia"){
-  const n=Number(text);if(!/^\d+$/.test(text)||n<1||n>31)return invalid("Informe um dia de 1 a 31.");
-  d.dia=n;
-  if(d.categoria){await set("espaco","Onde cadastrar? Responda pessoal ou casal.");return true;}
-  await set("categoria","Qual a categoria? Responda com o número:\n"+CATEGORIAS.map((c,i)=>(i+1)+". "+c).join("\n"));return true;
- }
- if(d.step==="categoria"){
-  const n=Number(text);if(!Number.isInteger(n)||n<1||n>CATEGORIAS.length)return invalid("Escolha um número da lista de categorias.");
-  d.categoria=CATEGORIAS[n-1];await set("espaco","Onde cadastrar? Responda pessoal ou casal.");return true;
- }
- if(d.step==="espaco"){
-  if(!/^(pessoal|casal)$/i.test(text))return invalid("Responda pessoal ou casal.");
-  d.workspace=text.toLowerCase()==="pessoal"?userId:await casalWorkspaceId(userId);
-  if(!d.workspace)return invalid("Você não está vinculado a um Casal. Responda pessoal ou vincule o casal pelo app.");
-  d.espaco=text.toLowerCase();
-  await set("modo","Como lançar cada mês? Responda manual para tocar em Lançar agora no app ou automatico para lançar ao abrir o app após o vencimento.");return true;
- }
- if(d.step==="modo"){
-  if(!/^(manual|automatico|automático)$/i.test(text))return invalid("Responda manual ou automatico.");
-  d.tipo=/^manual$/i.test(text)?"fixa":"recorrente";
-  const cents=Math.round(d.total*100),count=d.parcelada?d.parcelas:1;
-  const first=Math.floor(cents/count)/100,last=(cents-Math.floor(cents/count)*(count-1))/100;
-  const fmt=(v:number)=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-  await set("confirmar","Confira antes de salvar:\n<b>"+escHtml(d.descricao)+"</b>\nEspaço: "+d.espaco+"\nCategoria: "+escHtml(d.categoria)+"\n"+(d.parcelada?"Total: "+fmt(d.total)+" em "+count+" parcelas de "+fmt(first)+(last!==first?" (última "+fmt(last)+")":""):"Valor mensal: "+fmt(d.total))+(d.parcelada?"\nPrimeiro mês: "+d.inicio:"")+" · dia "+d.dia+"\nModo: "+(d.tipo==="fixa"?"Manual":"Recorrente")+"\n\nNão preenche gastos de meses passados. Aparece em Despesas mensais e em Contas a pagar.\nResponda confirmar ou /cancelar.");
-  return true;
- }
- if(d.step==="confirmar"){
-  if(!/^confirmar$/i.test(text))return invalid("Responda confirmar para salvar ou /cancelar.");
-  const access=await sb("rpc/finance_service_access","POST",{p_user:userId});if(access.data!==true)return invalid("Confira sua assinatura e aceite dos termos no app.");
-  if(d.workspace!==userId && d.workspace!==await casalWorkspaceId(userId))return invalid("Seu vínculo com o Casal mudou. Cancele e comece novamente.");
-  // O id da pendência também identifica o cadastro: retries não criam outra despesa.
-  const existing=await sb(`despesas_fixas?id=eq.${row.id}&select=id`);
-  if(!existing.ok)return invalid("Não consegui verificar o cadastro. Tente novamente.");
-  if(!existing.data?.length){
-   const duplicates=await sb(`despesas_fixas?workspace_id=eq.${d.workspace}&select=id,descricao,valor,valor_total,parcelas,inicio_mes`);
-   if(!duplicates.ok)return invalid("Não consegui verificar despesas existentes.");
-   if(duplicates.data?.some((f:any)=>normalizar(f.descricao)===normalizar(d.descricao) && Number(f.valor_total||f.valor)===d.total)){
-    await send(chatId,"Já existe uma despesa com esta descrição e valor. Confira Despesas mensais no app antes de cadastrar outra.");return true;
-   }
-   const value=d.parcelada?Math.floor(Math.round(d.total*100)/d.parcelas)/100:d.total;
-   const ins=await sb("despesas_fixas","POST",[{id:row.id,workspace_id:d.workspace,created_by:userId,descricao:d.descricao,valor:value,categoria:d.categoria,dia:d.dia,tipo:d.tipo,parcelas:d.parcelada?d.parcelas:null,inicio_mes:d.parcelada?d.inicio:null,valor_total:d.parcelada?d.total:null}]);
-   if(!ins.ok){await send(chatId,"Não consegui confirmar a gravação. Confira o app antes de tentar novamente.");return true;}
-  }
   await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${userId}`,"DELETE");
-  await send(chatId,"✅ Cadastro salvo em Despesas mensais ("+d.espaco+"). Nenhum gasto foi lançado agora. O cadastro também aparece em Contas a pagar. As recorrências configuradas anteriormente continuam sendo processadas ao abrir o app.");
-  return true;
+  if(/^\/?cancelar$/i.test(text)){await send(chatId,"Rascunho expirado encerrado. Nada já salvo foi alterado.");return true;}return false;
  }
- return true;
+ if(/^\/?cancelar$/i.test(text)){await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${userId}`,"DELETE");await send(chatId,"Cadastro cancelado. Registros já salvos foram preservados.");return true;}
+ const d={...row.dados};d.classe=d.classe||(d.parcelada?"Extra":"Fixa");d.categoria=d.categoria||"Outros";d.inicio=d.inicio||(!d.parcelada&&d.step==="confirmar"?botToday().slice(0,7):null);
+ const step=d.step;
+ const invalid=async(message:string)=>{await send(chatId,message+"\nUse os botões da última pergunta ou envie /cancelar.");return true;};
+ if(text==="ajustar"){
+  const choices=[{label:"Categoria",value:"edit:categoria"},{label:"Classe",value:"edit:classe"},{label:"Primeiro pagamento",value:"edit:inicio"},{label:"Vencimento",value:"edit:dia"},{label:"Conta / banco",value:"edit:pagamento"}];
+  if(d.parcelada)choices.push({label:"Parcelas",value:"edit:parcelas"});
+  if(!d.fromExpenseId)choices.push({label:"Descrição",value:"edit:descricao"},{label:"Valor",value:"edit:valor"});
+  if(d.parcelada&&!d.fromExpenseId)choices.push({label:"Registrar gasto?",value:"edit:registrar"});
+  if(d.registrar&&!d.fromExpenseId)choices.push({label:"Data do gasto",value:"edit:data"});
+  if(d.espaco==="casal")choices.push({label:"Divisão do Casal",value:"edit:split"});
+  await wizardPrompt(chatId,row,d,"ajustar","O que deseja ajustar?",choices);return true;
+ }
+ if(step==="ajustar"&&text.startsWith("edit:")){
+  const field=text.slice(5);d.returnToReview=true;d.duplicateConfirmed=false;delete d.linkExisting;
+  const prompts:any={descricao:"Qual é a descrição correta?",valor:"Qual é o valor TOTAL correto?",parcelas:"Quantas parcelas no total?",inicio:"Em qual mês começa o pagamento? Ex.: janeiro ou 01/2027.",dia:"Qual é o dia do vencimento (1 a 31)?",categoria:"Escolha a categoria.",classe:"Escolha a classe.",pagamento:"Onde será pago? Escolha ou digite a conta/banco.",registrar:"Registrar também o valor total em Despesas?",data:"Qual a data do gasto? Use DD/MM/AAAA ou hoje.",split:"Qual sua parte no Casal, de 0 a 100%? A outra pessoa fica com o restante."};
+  if(!prompts[field])return invalid("Escolha uma opção da lista.");
+  const choices=field==="categoria"?CATEGORIAS.map(c=>({label:c,value:c})):field==="classe"?["Fixa","Variável","Extra"].map(c=>({label:c,value:c})):field==="registrar"?[{label:"Registrar compra",value:"sim"},{label:"Só contas",value:"não"}]:field==="pagamento"?(await carregarCartoes(userId)).slice(0,24).map(c=>({label:c,value:c})):[];
+  await wizardPrompt(chatId,row,d,field,prompts[field],choices);return true;
+ }
+ if(step==="descricao"){if(!text.trim()||text.length>200)return invalid("Use uma descrição de até 200 caracteres.");d.descricao=text.trim();}
+ else if(step==="valor"){const n=numeroSolto(text);if(n===null||n>999999999)return invalid("Informe um valor positivo em reais, como 180 ou 180,00.");d.total=n;d.duplicateConfirmed=false;delete d.linkExisting;}
+ else if(step==="parcelas"){const n=Number(text.replace(/x$/i,""));if(!Number.isInteger(n)||n<1||n>600||Math.round(d.total*100)<n)return invalid("Use de 1 a 600 parcelas, com ao menos R$ 0,01 por parcela.");d.parcelas=n;d.duplicateConfirmed=false;}
+ else if(step==="inicio"){
+  const full=text.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(full){const iso=full[3]+"-"+full[2].padStart(2,"0")+"-"+full[1].padStart(2,"0"),date=new Date(iso+"T12:00:00Z");if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==iso)return invalid("Informe uma data válida de pagamento.");d.inicio=iso.slice(0,7);d.dia=Number(full[1]);}
+  else{const month=botMonth(text);if(!month)return invalid("Informe o mês, como janeiro ou 01/2027.");d.inicio=month;}
+ }
+ else if(step==="dia"){const n=Number(text.replace(/^dia\s*/i,""));if(!Number.isInteger(n)||n<1||n>31)return invalid("O vencimento deve ser de 1 a 31.");d.dia=n;}
+ else if(step==="espaco"){
+  if(!/^(pessoal|casal)$/i.test(text))return invalid("Escolha Pessoal ou Casal.");d.espaco=text.toLowerCase();d.workspace=d.espaco==="pessoal"?userId:await casalWorkspaceId(userId);
+  if(!d.workspace)return invalid("Você ainda não tem Casal vinculado. Escolha Pessoal.");
+ }
+ else if(step==="registrar"){
+  if(!/^(sim|nao|não)$/i.test(text))return invalid("Escolha Registrar compra ou Só contas a pagar.");d.registrar=/^sim$/i.test(text);if(d.registrar)d.dataGasto=d.dataGasto||botToday();else{delete d.dataGasto;delete d.linkExisting;}
+ }
+ else if(step==="pagamento"){if(!text.trim()||text.length>200)return invalid("Use um nome de até 200 caracteres.");d.conta_pagamento=text.trim();d.banco=await wizardBank(userId,d.conta_pagamento);}
+ else if(step==="categoria"){const byNumber=CATEGORIAS[Number(text)-1],choice=CATEGORIAS.find(c=>normalizar(c)===normalizar(text))||byNumber;if(!choice)return invalid("Escolha uma categoria da lista.");d.categoria=choice;}
+ else if(step==="classe"){const choice=["Fixa","Variável","Extra"].find(c=>normalizar(c)===normalizar(text));if(!choice)return invalid("Escolha Fixa, Variável ou Extra.");d.classe=choice;}
+ else if(step==="data"){const date=botExpenseDate(text);if(!date)return invalid("Informe uma data válida até hoje, como 13/12/2026.");d.dataGasto=date;delete d.linkExisting;}
+ else if(step==="split"){const n=Number(text.replace("%","").trim());if(!Number.isInteger(n)||n<0||n>100)return invalid("Informe uma porcentagem inteira de 0 a 100.");d.split_pct=n;}
+ else if(step==="modalidade"){if(!/^(sim|nao|não)$/i.test(text))return invalid("Responda sim ou não.");d.parcelada=/^sim$/i.test(text);}
+ else if(step==="modo"){d.inicio=d.inicio||botToday().slice(0,7);await wizardReview(chatId,row,d);return true;}
+ else if(step==="duplicate"&&normalizar(text)==="confirmar duplicacao"){d.duplicateConfirmed=true;await wizardSave(chatId,row,d);return true;}
+ else if(step==="link"&&text==="vincular"){d.linkExisting=d.pendingExpenseId;await wizardSave(chatId,row,d);return true;}
+ else if(step==="confirmar"&&/^confirmar$/i.test(text)){await wizardSave(chatId,row,d);return true;}
+ else return invalid("Continue pela última pergunta do cadastro.");
+ await wizardNext(chatId,row,d);return true;
 }
 
 
@@ -682,6 +746,7 @@ function descriptionCorrection(text:string):string|null{
  const m=text.trim().match(/^(?:\/corrigir(?:@\w+)?|corrigir\s+(?:a\s+)?(?:descri[cç][aã]o|nome)|(?:alterar|trocar)\s+(?:a\s+)?(?:descri[cç][aã]o|nome))(?:\s+(?:para|por))?\s*[:\-]?\s*(.*)$/iu);
  return m?m[1].trim().normalize("NFC").replace(/\s+/g," "):null;
 }
+
 async function canEditExpenseWorkspace(userId:string,workspaceId:string){
  if(workspaceId===userId)return true;
  const m=await sb("workspace_members?user_id=eq."+userId+"&workspace_id=eq."+workspaceId+"&select=user_id&limit=1");
@@ -717,7 +782,11 @@ async function requestDescriptionCorrection(chatId:number,userId:string,text:str
  return true;
 }
 
-const nativeCommands=[{command:"novo",description:"Novo lançamento"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
+function botHelpText(){
+ return "<b>Sodotarp Finance</b>\n\n<b>Gasto do dia:</b> envie <code>2500 aluguel</code> ou uma foto da nota. Eu mostro o nome e peço as confirmações antes de salvar. Se mandar só 2500, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nUse sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nBancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+}
+
+const nativeCommands=[{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
 let nativeMenuPromise:Promise<boolean>|undefined;
 async function ensureNativeMenu():Promise<boolean>{
  if(!nativeMenuPromise)nativeMenuPromise=(async()=>{
@@ -754,7 +823,7 @@ serve(async (req) => {
       const chatId = msg.chat.id;
       console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
       if (!codigo) {
-        await send(chatId, "Olá! Eu sou o bot do <b>Sodotarp Finance</b> 🧾\n\n<b>Para começar (só na primeira vez):</b>\n1️⃣ No app, vá em <b>Ajuda → Telegram</b> e toque em <b>Gerar código</b>.\n2️⃣ Toque em <b>Abrir o bot no Telegram</b> — o código já vai junto e sua conta fica vinculada.\n\n<b>Depois, para lançar um gasto:</b>\n📸 Envie a <b>foto da notinha</b> — eu leio valor, loja e data.\n⌨️ Ou <b>digite como você fala</b>, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Valores em reais: <code>2500</code>, <code>2500,00</code>, <code>2.500</code> ou <code>2.500,00</code>.\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Se enviar só o número, eu peço a descrição antes de salvar</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nVocê confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) antes de eu lançar. Se o gasto tiver o mesmo nome e valor de uma conta cadastrada no mês, eu pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).");
+        await send(chatId,"Para vincular: no app, abra Ajuda → Telegram, gere o código e toque em Abrir o bot.\n\n"+botHelpText());
       } else {
         const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
         console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
@@ -763,7 +832,7 @@ serve(async (req) => {
           await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
         } else {
           await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
-          await send(chatId, "✅ Conta vinculada! Agora você já pode lançar:\n\n📸 <b>Foto da notinha:</b> envie a foto que eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> escreva como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b> sempre <b>valor + o que foi</b> — <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>. <b>Se enviar só o número, eu peço a descrição antes de salvar</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você confirma a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço.");
+          await send(chatId,"✅ Conta vinculada!\n\n"+botHelpText());
         }
       }
       return new Response("ok");
@@ -771,7 +840,7 @@ serve(async (req) => {
 
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
       await send(msg.chat.id,"Para cadastrar despesas fixas, use /fixa. Para informar total, parcelas e primeiro mês, use /parcelada. O cadastro vai para Despesas mensais do app, com revisão antes de salvar. Use /cancelar para sair.");
-      await send(msg.chat.id, "Você pode lançar de 2 jeitos:\n🧾 <b>Foto da notinha:</b> envie a foto e eu leio valor, loja, data e hora.\n⌨️ <b>Digitado:</b> mande como você fala, ex.: <code>45,90 Bono Mercado</code> ou <code>gastei 30 reais no futebol</code>\n\n<b>Como escrever para eu entender:</b>\n• Valores em reais: <code>2500</code>, <code>2500,00</code>, <code>2.500</code> ou <code>2.500,00</code>.\n• Sempre <b>valor + o que foi</b>: <code>1300 aluguel</code>, <code>45,90 Bono Mercado</code>\n• Pode falar como você fala: <code>gastei 30 reais no futebol</code>\n• <b>Se enviar só o número, eu peço a descrição antes de salvar</b> (só '1300'): sem a descrição eu não sei o que foi e vou perguntar qual foi o gasto.\n\nDepois você escolhe a categoria, o pagamento (só se eu não ler da nota), o cartão (se foi no cartão) e o espaço (Pessoal ou Casal) e eu lanço no seu Sodotarp Finance.\n\nSe houver uma conta com mesmo nome, valor e mês, pergunto se é o pagamento dela ou outro gasto antes de dar baixa. Depois de lançar, eu pergunto se é um gasto do dia ou uma conta do mês — se for conta do mês, você cadastra a conta na hora (fixa ou parcelada).\n\nSe eu ler o valor ou a hora errado, responda só com o certo (ex.: 85,41 ou 20:25) antes de escolher a categoria. Antes de salvar, mostro o nome entendido com Nome correto e Editar nome. Para corrigir depois, abra o menu do Telegram → Corrigir nome do último gasto e digite apenas o nome. Mostro o registro e peço confirmação antes de alterar.");
+      await send(msg.chat.id,botHelpText());
       return new Response("ok");
     }
     // O bot usa credenciais de serviço: aplica a assinatura antes de qualquer fluxo financeiro.
@@ -797,11 +866,15 @@ serve(async (req) => {
         await send(msg.chat.id,reset.ok?"Novo lançamento. Envie o valor e a descrição, por exemplo: <code>93,00 Mercado</code>.\nA conversa anterior foi encerrada. Gastos e contas já salvos foram preservados.":"Não consegui encerrar a conversa anterior. Tente Novo lançamento novamente.");
         return new Response("ok");
       }
+      if(/^\/cancelar(?:@\w+)?\s*$/i.test(msg.text.trim())){
+        if(uid)await sb(`telegram_pendentes?chat_id=eq.${msg.chat.id}&user_id=eq.${uid}`,"DELETE");
+        await send(msg.chat.id,"Conversa encerrada. Gastos e contas já salvos foram preservados.");return new Response("ok");
+      }
       if(uid && await handleNameConversation(msg.chat.id,uid,msg.text))return new Response("ok");
       if(uid && await requestDescriptionCorrection(msg.chat.id,uid,msg.text))return new Response("ok");
       if(!uid && (descriptionCorrection(msg.text)!==null||msg.text.trim()==="Corrigir nome do último gasto")){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
       if(uid && await fixedWizard(msg.chat.id,uid,msg.text.trim()))return new Response("ok");
-      if(!uid && /^\\/(fixa|parcelada)/i.test(msg.text)){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
+      if(!uid && /^\/(fixa|parcelada)/i.test(msg.text)){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
     if (msg?.text && !msg.text.startsWith("/")) {
@@ -883,7 +956,7 @@ serve(async (req) => {
       if (correctedValue !== null) {
         const pend = await sb(`telegram_pendentes?chat_id=eq.${chatId}&order=created_at.desc&limit=1&select=*`);
         const prow = pend.data?.[0];
-        if (prow && new Date(prow.expira) > new Date()) {
+        if (prow && !prow.dados?.lancadoEm && !prow.dados?.lancamentoId && !prow.dados?.savedExpense && new Date(prow.expira) > new Date()) {
           const d = { ...prow.dados, valor: correctedValue };
           await sb(`telegram_pendentes?id=eq.${prow.id}`, "PATCH", { dados: d });
           await responderCategoria(chatId, d, prow.id);
@@ -981,6 +1054,15 @@ serve(async (req) => {
         await send(cb.message.chat.id, "Confira sua assinatura em https://finance.sodotarp.com.br/ para continuar.");
         return new Response("ok");
       }
+      const linkedCaller=await sb(`telegram_links?chat_id=eq.${cb.message.chat.id}&select=user_id`);
+      if(linkedCaller.data?.[0]?.user_id!==row.user_id)return new Response("ok");
+      if(new Date(row.expira)<=new Date()){await send(cb.message.chat.id,"Esta conversa expirou. Use /novo, /fixa ou /parcelada. Registros já salvos continuam preservados.");return new Response("ok");}
+      if(acao==="wiz"){
+        const choice=row.dados?.fixedWizard?wizardChoice(row.dados,terceiro):null;
+        if(choice===null){await send(cb.message.chat.id,"Use os botões da última pergunta; esta opção já mudou.");return new Response("ok");}
+        await fixedWizard(cb.message.chat.id,row.user_id,choice,pendId);return new Response("ok");
+      }
+      if(row.dados?.fixedWizard&&acao!=="cancel"){await send(cb.message.chat.id,"Continue pelos botões da última pergunta do cadastro.");return new Response("ok");}
       if(acao==="nam"){
         const d=row.dados;
         const linked=await sb("telegram_links?chat_id=eq."+cb.message.chat.id+"&select=user_id");
@@ -996,9 +1078,7 @@ serve(async (req) => {
         const next={...d,nameReview:false,awaitingName:false,nameConfirmed:true};
         const saved=await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id,"PATCH",{dados:next});
         if(!saved.ok){await send(cb.message.chat.id,"Não consegui confirmar o nome. Tente novamente.");return new Response("ok");}
-        await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:"Nome confirmado: "+next.loja});
-        await send(cb.message.chat.id,"Nome confirmado: <b>"+escHtml(next.loja)+"</b>. Para editar depois de salvar, use Corrigir nome do último gasto no menu do Telegram.");
-        if(next.categoria)await proximoPasso({chatId:cb.message.chat.id,pendId,userId:row.user_id,dados:next,categoria:next.categoria});
+        if(next.categoria)await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados:next,categoria:next.categoria});
         else await responderCategoria(cb.message.chat.id,next,pendId);
         return new Response("ok");
       }
@@ -1046,7 +1126,7 @@ serve(async (req) => {
       }
       if (acao === "cancel") {
         await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: row.dados.vinculoConta ? "Revisão cancelada. O gasto continua salvo; confira a conta pelo app." : "Cancelado — nada foi lançado.", parse_mode: "HTML" });
+        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: row.dados.vinculoConta||row.dados.lancadoEm||row.dados.lancamentoId||row.dados.savedExpense ? "Conversa encerrada. O gasto já salvo foi preservado." : "Cancelado — nada foi lançado.", parse_mode: "HTML" });
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
@@ -1059,10 +1139,8 @@ serve(async (req) => {
           if(!saved.ok){await send(cb.message.chat.id,"Não consegui continuar. Tente novamente.");return new Response("ok");}
           await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});
         }else{
-          const d={fixedWizard:true,step:"valor",parcelada:terceiro==="parcelada",modalidadeDefinida:true,descricao:row.dados.loja,categoria:row.dados.categoria};
-          const saved=await sb(`telegram_pendentes?id=eq.${pendId}`,"PATCH",{dados:d});
-          await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:saved.ok?
-            "Vamos cadastrar <b>"+escHtml(d.descricao)+"</b>.\n"+(d.parcelada?"Qual o valor TOTAL, somando todas as parcelas?":"Qual o valor mensal?")+" Ex.: 1.200,00.\nNenhum gasto será lançado agora. Envie /cancelar para desistir.":"Não consegui iniciar o cadastro. Tente novamente.",parse_mode:"HTML"});
+          const d={fixedWizard:true,wizardVersion:2,parcelada:terceiro==="parcelada",descricao:row.dados.loja,total:Number(row.dados.valor),categoria:row.dados.categoria||"Outros",classe:terceiro==="parcelada"?"Extra":"Fixa",dataGasto:row.dados.data,split_pct:50};
+          await wizardNext(cb.message.chat.id,row,d);
         }
         return new Response("ok");
       }
@@ -1099,12 +1177,12 @@ serve(async (req) => {
         const espaco = terceiro; // "pessoal" ou "casal"
         const d = row.dados;
         const casal = await casalWorkspaceId(row.user_id);
-        const ws = espaco === "casal" && casal ? casal : row.user_id;
+        if(!["pessoal","casal"].includes(espaco)||espaco==="casal"&&!casal){await send(cb.message.chat.id,"Não foi possível confirmar o espaço Casal. Confira seu vínculo antes de salvar.");return new Response("ok");}
+        const ws = espaco === "casal" ? casal : row.user_id;
         const ins = await salvarLancamento(row.user_id, ws, {...d,lancamentoId:pendId}, d.categoria);
         console.log("[tg] lancamento espaco:", espaco, "ws =", ws, "data =", d.data, "hora =", d.hora || "", "ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
         if (!ins.ok) {
-          await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui salvar. Tente de novo ou lance pelo app.", parse_mode: "HTML" });
+          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui confirmar a gravação. O rascunho foi mantido; confira o app antes de tentar novamente.", parse_mode: "HTML" });
         } else {
           const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
           const onde = espaco === "casal" ? "no espaço Casal" : "no seu Pessoal";
@@ -1113,12 +1191,12 @@ serve(async (req) => {
           if(await perguntarVinculoConta(row.user_id,ws,d,pendId,cb.message.chat.id,cb.message.message_id))return new Response("ok");
           {
             // Sem baixa: pergunta se é gasto do dia ou conta do mês.
-            const novo = { ...d, user_id: row.user_id, lancadoEm: ws, levarContas: true };
+            const novo = { ...d, user_id: row.user_id, lancadoEm: ws, lancamentoId:pendId, savedExpense:true, levarContas: true };
             await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: novo });
             const teclado = { inline_keyboard: [
-              [{ text: "🛒 Gasto do dia", callback_data: `gdc:${pendId}:dia` }, { text: "🧾 Conta do mês", callback_data: `gdc:${pendId}:conta` }],
+              [{ text: "Criar conta mensal", callback_data: `gdc:${pendId}:fixa` }, { text: "Criar parcelas desta compra", callback_data: `gdc:${pendId}:parcelada` }],
             ]};
-            await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n\nÉ um gasto do dia ou uma conta do mês?`, parse_mode: "HTML", reply_markup: teclado });
+            await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n\nPronto! Pode enviar o próximo gasto. Se precisar, use os botões abaixo para criar uma conta a partir deste valor total.`, parse_mode: "HTML", reply_markup: teclado });
           }
         }
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
@@ -1138,57 +1216,19 @@ serve(async (req) => {
           await tg("answerCallbackQuery", { callback_query_id: cb.id });
           return new Response("ok");
         }
-        // "conta": entra no fluxo de Contas existente — escolhe o espaço.
-        const casal = await casalWorkspaceId(row.user_id);
-        const botoesEspaco = casal
-          ? [[{ text: "👤 Pessoal", callback_data: `ctc:${pendId}:pessoal` }, { text: "👥 Casal", callback_data: `ctc:${pendId}:casal` }]]
-          : [[{ text: "👤 Pessoal", callback_data: `ctc:${pendId}:pessoal` }]];
-        const teclado = { inline_keyboard: [...botoesEspaco, [{ text: "❌ Cancelar", callback_data: `cancel:${pendId}` }]] };
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `Conta do mês:\n${textoContaResumo(d)}\n\nEm qual espaço fica a conta?`, parse_mode: "HTML", reply_markup: teclado });
-        console.log("[tg] gdc: conta do mês, pend =", pendId, "casal =", !!casal);
-        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+        if(escolha==="fixa"||escolha==="parcelada"){
+          await startAccountFromExpense(cb.message.chat.id,row,escolha==="parcelada");return new Response("ok");
+        }
+        if(escolha==="conta"){
+          await send(cb.message.chat.id,"O gasto já está salvo. Qual cadastro deseja criar?",{inline_keyboard:[[{text:"Conta mensal",callback_data:`gdc:${pendId}:fixa`},{text:"Parcelas da compra",callback_data:`gdc:${pendId}:parcelada`}]]});
+        }
         return new Response("ok");
       }
-      if (acao === "ctc") {
-        // "Levar para Contas": escolhe o espaço da conta (ou dispensa).
-        // (O "não" abaixo só chega de mensagens antigas, de antes da
-        // pergunta "gasto do dia ou conta do mês" — mantido por segurança.)
-        const escolha = terceiro; // "pessoal", "casal" ou "nao"
-        const d = row.dados;
-        if (escolha === "nao") {
-          await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-          const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-          const onde = d.lancadoEm === d.user_id ? "no seu Pessoal" : "no espaço Casal";
-          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}). Você pode mudar a categoria ou o pagamento no app.`, parse_mode: "HTML" });
-          await tg("answerCallbackQuery", { callback_query_id: cb.id });
-          return new Response("ok");
-        }
-        const novo = { ...d, contaEspaco: escolha };
-        await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: novo });
-        const teclado = { inline_keyboard: [
-          [{ text: "🔁 Fixa (todo mês)", callback_data: `ctt:${pendId}:fixa` }, { text: "🧾 Parcelada", callback_data: `ctt:${pendId}:parcelada` }],
-          [{ text: "❌ Cancelar", callback_data: `cancel:${pendId}` }],
-        ]};
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `Levar para Contas (${escolha === "casal" ? "Casal" : "Pessoal"}):\n${textoContaResumo(d)}\n\nÉ uma conta <b>fixa</b> (mesmo valor todo mês) ou <b>parcelada</b>?`, parse_mode: "HTML", reply_markup: teclado });
-        await tg("answerCallbackQuery", { callback_query_id: cb.id });
-        return new Response("ok");
+      if(acao==="ctc"){
+        await send(cb.message.chat.id,"O cadastro seguirá o mesmo espaço do gasto já salvo.",{inline_keyboard:[[{text:"Conta mensal",callback_data:`gdc:${pendId}:fixa`},{text:"Parcelas da compra",callback_data:`gdc:${pendId}:parcelada`}]]});return new Response("ok");
       }
-      if (acao === "ctt") {
-        // Tipo da conta: fixa ou parcelada.
-        const tipo = terceiro; // "fixa" ou "parcelada"
-        const d = { ...row.dados, contaTipo: tipo };
-        await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
-        if (tipo === "parcelada") {
-          const dd = { ...d, aguardandoParcelas: true };
-          await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: dd });
-          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `Quantas parcelas faltam?\n${textoContaResumo(d)}\nResponda só com o número (ex.: 10).`, parse_mode: "HTML" });
-        } else {
-          const dd = { ...d, aguardandoDia: true };
-          await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: dd });
-          await perguntarDiaConta(cb.message.chat.id, cb.message.message_id, pendId, dd);
-        }
-        await tg("answerCallbackQuery", { callback_query_id: cb.id });
-        return new Response("ok");
+      if(acao==="ctt"){
+        await startAccountFromExpense(cb.message.chat.id,row,terceiro==="parcelada");return new Response("ok");
       }
       if (acao === "ctd") {
         // Dia do vencimento: "manter" usa o dia do gasto.

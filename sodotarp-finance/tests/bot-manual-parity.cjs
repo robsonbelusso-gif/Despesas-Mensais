@@ -1,0 +1,85 @@
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert');
+const {stripTypeScriptTypes}=require('node:module');
+const source=fs.readFileSync(path.join(__dirname,'..','..','supabase','functions','telegram-bot','index.ts'),'utf8');
+const frozen=Date.parse('2026-12-14T01:00:00Z');
+class Clock extends Date{constructor(...args){super(...(args.length?args:[frozen]));}static now(){return frozen;}}
+function fixture(){
+ let handler,counter=0,failAccount=false,failExpense=false;
+ const db={telegram_pendentes:[],contas:[],lancamentos:[],contas_pagamentos:[],cartoes:[{workspace_id:'actor',nome:'Conta exemplo',banco:'Sicoob'}],telegram_links:[{chat_id:7,user_id:'actor'}],workspace_members:[{user_id:'actor',workspace_id:'couple',nome:'Pessoa A'},{user_id:'partner',workspace_id:'couple',nome:'Pessoa B'}]};
+ const messages=[],calls=[];
+ const response=(data,status=200)=>new Response(JSON.stringify(data),{status});
+ const fetch=async(url,opts={})=>{
+  const u=new URL(url),body=opts.body?JSON.parse(opts.body):null,method=opts.method||'GET';
+  if(u.hostname==='api.telegram.org'){
+   messages.push({method:u.pathname.split('/').pop(),...body});
+   return response({ok:true,result:u.pathname.endsWith('getMyCommands')?[{command:'novo'}]:{message_id:messages.length}});
+  }
+  assert.equal(u.hostname,'db.test');const table=u.pathname.replace('/rest/v1/','');calls.push({table,method,query:u.search,body});
+  if(table==='rpc/finance_service_access')return response(true);
+  if(!db[table])throw Error('Unexpected API '+table);
+  let rows=db[table].filter(r=>[...u.searchParams].every(([key,cond])=>{
+   if(['select','order','limit','on_conflict'].includes(key))return true;
+   if(cond.startsWith('eq.'))return String(r[key])===cond.slice(3);
+   if(cond.startsWith('neq.'))return String(r[key])!==cond.slice(4);
+   return true;
+  }));
+  if(u.searchParams.get('order')?.includes('created_at.desc'))rows=rows.slice().sort((a,b)=>b._sequence-a._sequence);
+  if(u.searchParams.get('limit'))rows=rows.slice(0,+u.searchParams.get('limit'));
+  if(method==='POST'){
+   if(table==='contas'&&failAccount){failAccount=false;return response({error:'temporary'},500);}
+   if(table==='lancamentos'&&failExpense){failExpense=false;return response({error:'temporary'},500);}
+   const saved=[];
+   for(const raw of Array.isArray(body)?body:[body]){
+    if(raw.id&&db[table].some(r=>r.id===raw.id))return response({code:'23505'},409);
+    const r={id:crypto.randomUUID(),expira:new Date(frozen+3600000).toISOString(),created_at:new Date(frozen+(++counter)).toISOString(),_sequence:counter,...raw};
+    if(table==='contas'&&r.data_gasto&&!r.compra_lancamento_id){
+     const tx={id:crypto.randomUUID(),workspace_id:r.workspace_id,user_id:r.user_id,local:r.descricao,data:r.data_gasto,valor:r.valor_total,kind:'expense',origem:'Compra parcelada'};
+     db.lancamentos.push(tx);r.compra_lancamento_id=tx.id;
+    }
+    db[table].push(r);saved.push(r);
+   }
+   return response(saved,201);
+  }
+  if(method==='PATCH'){for(const row of rows)Object.assign(row,body);return response(rows);}
+  if(method==='DELETE'){db[table]=db[table].filter(r=>!rows.includes(r));return response(rows);}
+  return response(rows);
+ };
+ const env={SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'test-key',TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_SECRET:'secret'};
+ const c=vm.createContext({Deno:{env:{get:k=>env[k]}},serve:fn=>handler=fn,fetch,Request,Response,URL,crypto,Date:Clock,console:{log(){},error:console.error}});
+ const code=stripTypeScriptTypes(source.replace(/^import .*?;\s*$/m,''));vm.runInContext(code,c);c.testToday=vm.runInContext("botToday",c);
+ const latest=()=>db.telegram_pendentes.slice().sort((a,b)=>b._sequence-a._sequence)[0];
+ return {db,messages,calls,c,latest,async say(text){await c.fixedWizard(7,'actor',text);return latest();},
+  async webhook(update){return handler(new Request('https://bot.test',{method:'POST',headers:{'content-type':'application/json','x-telegram-bot-api-secret-token':'secret'},body:JSON.stringify(update)}));},
+  seed(data,id=crypto.randomUUID()){const row={id,user_id:'actor',chat_id:7,dados:data,expira:new Date(frozen+3600000).toISOString(),_sequence:++counter};db.telegram_pendentes.push(row);return row;},
+  failAccount(){failAccount=true;},failExpense(){failExpense=true;}};
+}
+async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'}={}){
+ for(let n=0;n<15;n++){
+  const row=f.latest();assert(row);const step=row.dados.step;
+  if(step==='confirmar')return row;
+  const answers={descricao:'Compra exemplo',valor:'180',parcelas:'3',inicio:'10/01/2027',dia:'10',espaco:space,registrar:register,pagamento:payment,categoria:'Outros'};
+  assert(answers[step],'Unexpected step '+step);await f.say(answers[step]);
+ }
+ throw Error('Wizard loop');
+}
+(async()=>{
+ let f=fixture();assert.equal(f.c.testToday(),'2026-12-13');assert.equal(f.c.parseTexto('180 Compra').data,'2026-12-13');
+ assert.equal(f.c.botMonth('janeiro'),'2027-01');assert.equal(f.c.botMonth('próximo mês'),'2027-01');assert.equal(f.c.botMonth('02/2027'),'2027-02');assert.equal(f.c.botExpenseDate('31/02/2026'),null);
+ await f.say('/parcelada 180 C&A Jeans');assert.equal(f.latest().dados.step,'parcelas','Do not ask total/name twice');
+ const first=f.latest(),oldToken=first.dados.wizardRevision+'.0';assert(f.c.wizardChoice(first.dados,oldToken));
+ await advance(f);assert.equal(f.c.wizardChoice(f.latest().dados,oldToken),null,'Old button cannot confirm another step');
+ const id=f.latest().id;await f.say('confirmar');
+ assert.equal(f.db.contas.length,1);const a=f.db.contas[0];assert.equal(a.id,id);assert.equal(a.valor_total,180);assert.equal(a.valor_parcela,60);assert.equal(a.parcelas_total,3);assert.equal(a.inicio_mes,'2027-01');assert.equal(a.dia_vencimento,10);assert.equal(a.data_gasto,'2026-12-13');assert.equal(a.banco,'Sicoob');assert.equal(f.db.lancamentos.length,1);assert.equal(f.db.lancamentos[0].valor,180);assert.equal(f.db.contas_pagamentos.length,0);assert(!f.calls.some(c=>c.table==='despesas_fixas'));
+ const payload=f.c.wizardAccount({id:'x',user_id:'actor'},{...a,total:100,parcelada:true,parcelas:3,workspace:'actor',espaco:'pessoal',descricao:'Centavos',categoria:'Outros',dia:10,inicio:'2027-01'});assert.equal(payload.valor_parcela,33.33);assert.equal(payload.valor_total-2*payload.valor_parcela,33.34);
+ f=fixture();await f.say('/parcelada 180 Compra');await advance(f,{register:'não'});await f.say('confirmar');assert.equal(f.db.lancamentos.length,0);assert.equal(f.db.contas[0].data_gasto,null);
+ f=fixture();await f.say('/fixa 2500 aluguel');await advance(f);await f.say('confirmar');assert.equal(f.db.contas[0].valor_parcela,2500);assert.equal(f.db.contas[0].classe,'Fixa');assert.equal(f.db.contas[0].categoria,'Única');assert.equal(f.db.lancamentos.length,0);
+ f=fixture();await f.say('/parcelada 180 Compra');await advance(f,{register:'não'});f.failAccount();const draft=f.latest();await f.say('confirmar');assert.equal(f.latest().id,draft.id);assert.equal(f.db.contas.length,0);await f.say('confirmar');assert.equal(f.db.contas.length,1);
+ f=fixture();f.db.contas.push({id:'old',workspace_id:'actor',descricao:'Compra',classe:'Extra',categoria:'Parcelado',valor_total:180,valor_parcela:60,dia_vencimento:10});await f.say('/parcelada 180 Compra');await advance(f,{register:'não'});await f.say('confirmar');assert.equal(f.latest().dados.step,'duplicate');assert.equal(f.db.contas.length,1);await f.say('confirmar duplicação');assert.equal(f.db.contas.length,2);
+ f=fixture();f.db.lancamentos.push({id:'existing',workspace_id:'actor',user_id:'actor',local:'Compra',data:'2026-12-13',valor:180,kind:'expense'});await f.say('/parcelada 180 Compra');await advance(f);await f.say('confirmar');assert.equal(f.latest().dados.step,'link');await f.say('vincular');assert.equal(f.db.contas[0].compra_lancamento_id,'existing');assert.equal(f.db.lancamentos.length,1);
+ f=fixture();const expenseId=crypto.randomUUID();f.db.lancamentos.push({id:expenseId,workspace_id:'couple',user_id:'actor',local:'Compra',data:'2026-12-13',valor:180,kind:'expense'});const saved=f.seed({loja:'Compra',valor:180,data:'2026-12-13',categoria:'Outros',pagamento:'Pix',lancadoEm:'couple',lancamentoId:expenseId,savedExpense:true,user_id:'actor'},expenseId);await f.c.startAccountFromExpense(7,saved,true);await advance(f);await f.say('confirmar');assert.equal(f.db.contas[0].workspace_id,'couple');assert.equal(f.db.contas[0].valor_total,180);assert.equal(f.db.contas[0].compra_lancamento_id,expenseId);assert.equal(f.db.lancamentos.length,1);
+ f=fixture();await f.say('/parcelada 180 Compra');await advance(f,{space:'casal'});f.db.workspace_members=[];await f.say('confirmar');assert.equal(f.db.contas.length,0);assert(f.latest(),'Keep draft if membership is revoked');
+ f=fixture();const posted=f.seed({valor:25,loja:'Já salvo',data:'2026-12-13',categoria:'Outros',lancadoEm:'actor',lancamentoId:'saved',savedExpense:true,levarContas:true});await f.webhook({message:{chat:{id:7},text:'2500'}});assert.equal(posted.dados.valor,25);assert.equal(f.latest().dados.valorPendente,2500);
+ f=fixture();const stale=await f.say('/parcelada 180 Antiga');const token=stale.dados.wizardRevision+'.0';await f.say('/parcelada 300 Nova');const active=f.latest();await f.webhook({callback_query:{id:'cb',data:'wiz:'+stale.id+':'+token,message:{chat:{id:7},message_id:1}}});assert.equal(f.latest().id,active.id);assert.equal(f.latest().dados.step,'parcelas');assert.equal(f.db.contas.length,0);
+ f=fixture();const daily=f.seed({valor:25,loja:'Mercado',data:'2026-12-13',categoria:'Outros',nameConfirmed:true,expenseIntent:true,pagamento:'Pix',pagamentoCerto:true});f.failExpense();await f.webhook({callback_query:{id:'save',data:'esp:'+daily.id+':pessoal',message:{chat:{id:7},message_id:1}}});assert(f.db.telegram_pendentes.some(r=>r.id===daily.id));assert.equal(f.db.lancamentos.length,0);
+ console.log('PASS: total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
+})().catch(e=>{console.error(e);process.exitCode=1});
