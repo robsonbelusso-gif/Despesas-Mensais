@@ -141,19 +141,21 @@ function renderReminders() {
   banner.append(list);
 }
 function renderCoupleSummary() {
-  const host = document.getElementById('couple-month-summary'); if (!host) return;
-  host.hidden = spaceTipo !== 'casal'; if (host.hidden) return;
-  const month = reportMes || currentMonth();
-  const list = expenseTx(allTx()).filter((item) => monthOfDate(item.data) === month);
-  const byPerson = totaisPorPessoa(list), totals = resumoContas(month);
-  host.replaceChildren(textElement('h2', 'Resumo do Casal'));
-  for (const [person, total] of byPerson) host.append(textElement('p', `${person}: ${brl(total)} em gastos registrados`));
-  host.append(textElement('p', `Contas compartilhadas: ${brl(totals.totalCasal)} · sua parte: ${brl(totals.parteEu)} · outra parte: ${brl(totals.parteOutro)}`));
-  if (byPerson.length === 2) {
-    const difference = arredondar((byPerson[0][1] - byPerson[1][1]) / 2);
-    host.append(textElement('p', `Se todos os gastos registrados forem divididos igualmente, a compensação estimada é ${brl(Math.abs(difference))}${difference ? ` para ${difference > 0 ? byPerson[0][0] : byPerson[1][0]}` : ''}.`, 'muted'));
-  }
-  host.append(textElement('p', 'A baixa de uma conta confirma o pagamento, mas não identifica quem pagou. O rateio das contas segue os percentuais cadastrados; a compensação acima considera apenas os lançamentos e divisão 50/50.', 'muted'));
+ const host=document.getElementById('couple-month-summary');if(!host)return;
+ host.hidden=spaceTipo!=='casal';if(host.hidden){host.replaceChildren();return;}
+ const month=reportMes||currentMonth(),real=realizedMonth(month),overview=monthlyAccountOverview(month),totals=resumoContas(month);
+ host.replaceChildren(textElement('h2','Resumo mensal do Casal'),textElement('p',monthName(month)+' · somente registros do espaço Casal','muted'));
+ const cards=textElement('div','','kpis');
+ for(const [label,value,explanation]of [['Gasto realizado',real.total,'Compras e gastos do Casal, sem repetir parcelas.'],['Pagamentos pendentes',overview.open,'Contas ainda pendentes neste mês.'],['Contas compartilhadas',overview.total,'Contas pagas e pendentes; não some ao gasto realizado.']]){const card=textElement('div','','kpi');card.append(textElement('div',label,'label'),textElement('div',brl(value),'value'),textElement('div',explanation,'sub'));cards.append(card);}host.append(cards);
+ const byPerson=totaisPorPessoa(real.transactions),distribution=textElement('div','','couple-summary-distribution');distribution.append(textElement('h3','Distribuição do gasto realizado'));
+ for(const [person,value]of byPerson){const row=textElement('p','');row.append(textElement('span',person),textElement('strong',brl(value)));distribution.append(row);}if(!byPerson.length)distribution.append(textElement('p','Nenhum gasto realizado neste mês.','muted'));host.append(distribution);
+ const members=(membrosCasal||[]).length;
+ if(members>=2)host.append(textElement('p','Divisão das contas compartilhadas: sua parte '+brl(totals.parteEu)+' · outra parte '+brl(totals.parteOutro)+'.'));
+ else host.append(textElement('p','Vincule a outra pessoa ao Casal para consultar a divisão entre os dois.','muted'));
+ const registered=expenseTx(allTx()).filter(item=>monthOfDate(item.data)===month),rawPeople=totaisPorPessoa(registered);
+ if(members>=2&&rawPeople.length===2){const difference=arredondar((rawPeople[0][1]-rawPeople[1][1])/2);host.append(textElement('p','Simulação: se os lançamentos avulsos fossem divididos igualmente, a compensação seria '+brl(Math.abs(difference))+(difference?' para '+(difference>0?rawPeople[0][0]:rawPeople[1][0]):'')+'.','muted'));}
+ host.append(textElement('p','As partes das contas seguem o rateio cadastrado. A baixa não identifica quem efetivamente pagou. A simulação não é uma dívida nem uma transferência automática. Nenhum detalhe do Pessoal é incluído.','muted'));
+ const copy=textElement('button','Copiar resumo','btn-ghost'),status=textElement('p','','muted');copy.type='button';status.setAttribute('role','status');copy.onclick=async()=>{try{await navigator.clipboard.writeText('Resumo do Casal — '+monthName(month)+'\nGasto realizado: '+brl(real.total)+'\nPagamentos pendentes: '+brl(overview.open)+'\nContas compartilhadas: '+brl(overview.total)+(members>=2?'\nSua parte das contas: '+brl(totals.parteEu)+' · outra parte: '+brl(totals.parteOutro):'')+'\nGastos e pagamentos são visões diferentes; não some os indicadores.');status.textContent='Resumo copiado. Nenhuma mensagem foi enviada.';}catch{status.textContent='Não foi possível copiar. Você pode selecionar os valores na tela.';}};host.append(copy,status);
 }
 function cardInvoiceMonth(dateISO, closing) {
   const [year, month, day] = dateISO.split('-').map(Number);

@@ -1,4 +1,4 @@
-// Sodotarp Finance — Bot do Telegram (v75)
+// Sodotarp Finance — Bot do Telegram (v76)
 // Gasto por texto/foto com confirmação; contas mensais e parcelas usam contas.
 // Valor TOTAL, primeiro pagamento e data do gasto são escolhas separadas.
 // Rascunho revisável, idempotência por UUID e espaço autorizado no salvamento.
@@ -806,10 +806,10 @@ async function requestDescriptionCorrection(chatId:number,userId:string,text:str
 }
 
 function botHelpText(){
- return "<b>Sodotarp Finance</b>\n\n<b>Gasto do dia:</b> envie <code>2500 aluguel</code> ou uma foto da nota. Eu mostro o nome e peço as confirmações antes de salvar. Se mandar só 2500, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+ return "<b>Sodotarp Finance</b>\n\n<b>Gasto do dia:</b> envie <code>2500 aluguel</code> ou uma foto da nota. Eu mostro o nome e peço as confirmações antes de salvar. Se mandar só 2500, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
 }
 
-const nativeCommands=[{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
+const nativeCommands=[{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
 let nativeMenuPromise:Promise<boolean>|undefined;
 async function ensureNativeMenu():Promise<boolean>{
  if(!nativeMenuPromise)nativeMenuPromise=(async()=>{
@@ -879,6 +879,10 @@ serve(async (req) => {
           return new Response("ok");
         }
       }
+    }
+    if(msg?.voice||msg?.audio||/^\/voz(?:@\w+)?\s*$/i.test(msg?.text||"")){
+      const linked=await sb(`telegram_links?chat_id=eq.${msg.chat.id}&select=user_id`);
+      await send(msg.chat.id,linked.data?.[0]?.user_id?"Para lançar por voz sem serviço pago de transcrição, use o microfone do <b>teclado do celular</b> e envie o texto aqui. Ex.: <code>45,90 mercado</code>.\n\nO Bot não transcreve áudios gravados. Você também pode abrir Lançar gasto → Lançar por voz no app, conferir o texto e preencher o formulário. Nenhuma despesa é salva sem as confirmações.":"Vincule sua conta em Ajuda → Telegram no app. Para ditar gratuitamente, use o microfone do teclado e envie o texto ao Bot.");return new Response("ok");
     }
     if(msg?.text){
       const link=await sb(`telegram_links?chat_id=eq.${msg.chat.id}&select=user_id`);

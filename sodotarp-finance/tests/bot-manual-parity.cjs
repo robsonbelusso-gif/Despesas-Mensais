@@ -63,6 +63,7 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  throw Error('Wizard loop');
 }
 (async()=>{
+ const voiceOnly=fixture();await voiceOnly.webhook({message:{chat:{id:7},voice:{file_id:'audio-test'}}});assert.equal(voiceOnly.db.lancamentos.length,0);assert.equal(voiceOnly.db.contas.length,0);assert(voiceOnly.messages.some(m=>m.text?.includes('não transcreve áudios')));assert(!voiceOnly.messages.some(m=>m.method==='getFile'),'No audio download or paid transcription');
  let fast=fixture();
  const quick=fast.c.parseQuickAccount('180 C&A Jeans, 3x, começa em janeiro');
  assert.equal(quick.total,180);assert.equal(quick.descricao,'C&A Jeans');assert.equal(quick.parcelas,3);assert.equal(quick.inicio,'2027-01');
