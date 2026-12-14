@@ -1,0 +1,25 @@
+#budget-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+#budget-summary>p{grid-column:1/-1;line-height:1.5}
+#metas-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+#metas-list>.budget-card{display:flex;flex-direction:column;align-items:stretch;gap:10px;border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0;background:var(--card)}
+#metas-list>.budget-card[hidden]{display:none}
+.budget-card h3{font-size:1rem;margin:0;overflow-wrap:anywhere}
+.budget-card p{margin:0;line-height:1.5}
+.budget-state{font-size:.78rem;color:#255a41;background:#edf6f0;border-radius:8px;padding:5px 8px;align-self:flex-start}
+.budget-card[data-state=unset] .budget-state{background:var(--surface-muted);color:var(--muted)}
+.budget-card[data-state=warn] .budget-state,.budget-card[data-state=over] .budget-state{background:#fff0df;color:#854a11}
+.budget-card[data-state=over]{border-color:#dfa879!important}
+.budget-remaining{font-weight:600;font-size:.92rem}
+.budget-card progress{width:100%;height:10px;accent-color:#23875d;margin:4px 0}
+.budget-card[data-state=warn] progress,.budget-card[data-state=over] progress{accent-color:#b65b18}
+.budget-card .meta-edit{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.85rem;margin-top:auto}
+.budget-card .meta-input{width:150px;max-width:58%;min-height:44px}
+#dashboard-month-comparison .kpis{margin-top:18px}
+.insight-change{display:flex;justify-content:space-between;gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}
+.insight-change h3{font-size:.95rem;margin:0 0 6px}
+.insight-change p{font-size:.85rem;margin:0;color:var(--muted)}
+.insight-change-value{text-align:right;display:flex;flex-direction:column;gap:6px;font-size:.85rem;font-variant-numeric:tabular-nums}
+.insight-change-value[data-direction=up] strong{color:#a54717}.insight-change-value[data-direction=down] strong{color:#246b4b}
+@media(max-width:650px){#metas-list{grid-template-columns:1fr}#budget-summary{grid-template-columns:1fr}#budget-summary>.kpi{padding:16px}.insight-change{flex-wrap:wrap}.budget-card .meta-input{font-size:16px}.insight-change-value{text-align:left}}
+
+.insight-more summary{cursor:pointer;padding:14px 0;min-height:44px;color:var(--green);font-size:.9rem}

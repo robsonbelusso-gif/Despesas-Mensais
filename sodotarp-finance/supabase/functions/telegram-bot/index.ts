@@ -1,4 +1,4 @@
-// Sodotarp Finance — Bot do Telegram (v77)
+// Sodotarp Finance — Bot do Telegram (v78)
 // Gasto por texto/foto com confirmação; contas mensais e parcelas usam contas.
 // Valor TOTAL, primeiro pagamento e data do gasto são escolhas separadas.
 // Rascunho revisável, idempotência por UUID e espaço autorizado no salvamento.
@@ -831,11 +831,153 @@ async function requestDescriptionCorrection(chatId:number,userId:string,text:str
  return true;
 }
 
-function botHelpText(){
- return "<b>Sodotarp Finance</b>\n\n<b>Gasto do dia:</b> envie <code>2500 aluguel</code> ou uma foto da nota. Para agilizar, envie <code>45,90 mercado no Pix, Casal</code>: aproveito o pagamento e o espaço e mostro o resumo para confirmar. Eu mostro o nome e peço as confirmações antes de salvar. Se mandar só 2500, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+const FORMAS_PAGAMENTO = ["Pix", "Boleto", "Crédito", "Débito", "Débito automático", "Dinheiro", "Outro"];
+function paymentFields(c={}) {
+ const forma=v=>FORMAS_PAGAMENTO.filter(f=>f!=="Outro").find(f=>f.toLocaleLowerCase("pt-BR")===String(v||"").trim().toLocaleLowerCase("pt-BR"))||"";
+ return {conta_pagamento:forma(c.conta_pagamento)?"":c.conta_pagamento||"",banco:forma(c.banco)?"":c.banco||"",forma_pagamento:c.forma_pagamento||forma(c.banco)||forma(c.conta_pagamento)};
 }
 
-const nativeCommands=[{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
+function buildRealizedExpenses(transactions,accounts,payments,options={}){
+ const norm=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+ const cents=value=>Math.round(Number(value)*100);
+ const accountMap=new Map(accounts.map(c=>[c.id,c]));
+ const used=new Set(),matches=[],added=[],decisions=new Map((options.decisions||[]).map(d=>[d.conta_id+":"+d.mes,d]));
+ const isDifferent=(d,t)=>!!d && ((d.gastos_diferentes||[]).includes(t.id)||(d.manter_separado&&!(d.gastos_diferentes||[]).length&&(!d.lancamento_id||d.lancamento_id===t.id)));
+ const originals=transactions.filter(t=>(t.kind||"expense")==="expense").map((t,i)=>({...t,_movement_id:"tx:"+(t.id||i)}));
+ const classFor=t=>{
+  if(t._expenseClass)return t._expenseClass;
+  const c=accounts.find(c=>!isDifferent(decisions.get(c.id+":"+t.data?.slice(0,7)),t) && (t.conta_id===c.id || norm(t.local)===norm(c.descricao)) && cents(t.valor)===cents(options.valueForMonth?options.valueForMonth(c,t.data?.slice(0,7)):c.valor_parcela));
+  return c?.classe || (t.despesa_fixa_id||t.fixo?"Fixa":"Variável");
+ };
+ originals.forEach(t=>{t._expenseClass=classFor(t);});
+ // A purchase is recognized once on its expense date. Installment payments
+ // settle that purchase; they are still present in Contas, never added again.
+ for(const c of accounts){
+  const purchase=originals.find(t=>t.id===c.compra_lancamento_id);
+  if(purchase){purchase._expenseClass=c.classe;purchase._purchaseAccount=c.id;}
+ }
+ for(const p of [...payments].sort((a,b)=>(a.mes+":"+a.conta_id).localeCompare(b.mes+":"+b.conta_id))){
+  const c=accountMap.get(p.conta_id);
+  if(!c||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.mes))continue;
+  if(c.compra_lancamento_id && originals.some(t=>t.id===c.compra_lancamento_id))continue;
+  const value=cents(p.valor_pago??c.valor_parcela);if(!Number.isFinite(value)||value<=0)continue;
+  const key=p.conta_id+":"+p.mes,name=p.descricao_paga||c.descricao;
+  const linkedModel=(options.fixed||[]).find(f=>f.conta_id===c.id);
+  const decision=decisions.get(key);
+  const candidates=originals.filter(t=>!used.has(t._movement_id) && (t.data?.slice(0,7)===p.mes||decision?.lancamento_id===t.id) && cents(t.valor)===value &&
+    (t.conta_id===c.id || (linkedModel&&t.despesa_fixa_id===linkedModel.id)||norm(t.local)===norm(name)||norm(t.local)===norm(c.descricao)||decision?.lancamento_id===t.id));
+  for(const t of candidates.filter(t=>isDifferent(decision,t)))matches.push({key,payment:p,account:c,transaction:t,separate:true});
+  const match=candidates.find(t=>t.id===decision?.lancamento_id&&!isDifferent(decision,t))||candidates.find(t=>!isDifferent(decision,t)),separate=false;
+  if(match){
+   matches.push({key,payment:p,account:c,transaction:match,separate});
+   if(!separate){
+    used.add(match._movement_id);
+    match._expenseClass=p.classe_paga||c.classe;
+    match._reconciledPayment=key;
+    continue;
+   }
+  }
+  const base={id:"paid:"+key,_movement_id:"paid:"+key,_paymentVirtual:true,_paymentConta:c.id,_expenseClass:p.classe_paga||c.classe,
+    data:p.mes+"-01",hora:"",local:name,valor:value/100,pessoa:options.personalName||"Você",origem:"Conta paga",
+    pagamento:p.forma_registrada!=null?(p.forma_registrada||"Não informado"):(paymentFields({banco:p.banco_registrado,conta_pagamento:p.pagamento_registrado}).forma_pagamento||"Não informado"),cartao:p.conta_registrada??p.pagamento_registrado??c.conta_pagamento??"",
+    categoria:p.categoria_gasto_paga||c.categoria_gasto||"Outros",kind:"expense",historico:false};
+  if(options.space==="casal"){
+   const splitUser=p.split_user_id_pago??c.split_user_id,pct=Number(p.split_pct_pago??c.split_pct??50);
+   const minePct=splitUser&&splitUser!==options.uid?100-pct:pct;
+   const anchor=splitUser||(options.memberIds||[]).slice().sort()[0]||options.uid;
+   const anchorPct=splitUser?pct:50,anchorValue=Math.round(value*anchorPct/100);
+   const mine=options.uid===anchor?anchorValue:value-anchorValue,other=value-mine;
+   if(mine)added.push({...base,id:base.id+":me",pessoa:options.personalName||"Você",valor:mine/100});
+   if(other)added.push({...base,id:base.id+":partner",pessoa:options.partnerName||"Outra pessoa",valor:other/100});
+  }else added.push(base);
+ }
+ return {transactions:[...originals,...added],matches,added,matchedTransactionIds:[...used]};
+}
+
+// Consultas somente de leitura, antes de qualquer interpretação de lançamento.
+function consultationRequest(text:string){
+ const command=text.trim().match(/^\/(resumo|gastos|pendentes)(?:@\w+)?(?:\s|$)/i);
+ const consultNorm=(value:string)=>value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
+ const original=consultNorm(text);
+ if(!command&&!/^(quanto (?:eu |nos |a gente )?(?:gastei|gastamos|gastou)|quais (?:as )?contas|o que (?:falta|temos).*pagar|contas .*pendentes)/.test(original))return null;
+ const kind=command?.[1].toLowerCase()==='pendentes'||(!command&&/quais .*contas|pagar|pendentes/.test(original))?'pending':'summary';
+ let rest=consultNorm(command?text.slice(command[0].length):text),space=/\b(casal|gastamos|nosso|nossas|nossos)\b/.test(original)?'casal':'pessoal';
+ const current=botToday().slice(0,7);let month=current;
+ const previous=(value:string)=>{const y=Number(value.slice(0,4)),m=Number(value.slice(5));return m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0');};
+ const explicit=rest.match(/\b(\d{4}-\d{2}|\d{1,2}\/\d{4})\b/);
+ if(explicit){const parsed=botMonth(explicit[0],current);if(!parsed)return {error:'Informe um mês válido, como 01/2027.'};month=parsed;rest=rest.replace(explicit[0],'');}
+ else if(/\b(mes anterior|mes passado)\b/.test(rest)){month=previous(current);rest=rest.replace(/\b(mes anterior|mes passado)\b/,'');}
+ else if(/\bproximo mes\b/.test(rest)){month=botMonth('proximo mes',current)!;rest=rest.replace(/\bproximo mes\b/,'');}
+ else{
+  const names=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  const named=rest.match(new RegExp('\\b('+names.join('|')+')(?: de)?(?: (\\d{4}))?\\b'));
+  if(named){month=(named[2]||current.slice(0,4))+'-'+String(names.indexOf(named[1])+1).padStart(2,'0');rest=rest.replace(named[0],'');}
+ }
+ rest=rest.replace(/\b(este mes|esse mes|neste mes|nesse mes|mes atual)\b/g,'');
+ let category:string|null=null;
+ if(/\bcategoria pessoal\b/.test(rest)){category="Pessoal";rest=rest.replace(/\bcategoria pessoal\b/," ");}
+ rest=rest.replace(/\b(pessoal|casal)\b/g," ");
+ const aliases=[...CATEGORIAS.flatMap(c=>[[consultNorm(c),c],[normalizar(c),c]]),['supermercado','Mercado'],['gasolina','Combustível'],['restaurante','Restaurante/Delivery'],['delivery','Restaurante/Delivery']].sort((a,b)=>b[0].length-a[0].length);
+ for(const [name,value] of aliases){if(category)break;const pattern=new RegExp('(^|\\s)'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=\\s|[?!.,]|$)');if(pattern.test(rest)){category=value;rest=rest.replace(pattern,' ');break;}}
+ rest=rest.replace(/\b(categoria|quanto|eu|nos|a gente|gastei|gastamos|gastou|quais|contas|conta|faltam|falta|temos|pagar|pendentes|pendente|gastos|gasto|pessoal|casal|nosso|nossa|nossas|nossos|no|na|nos|nas|em|com|de|do|da|dos|das|o|a|as|os|ao)\b/g,'').replace(/[\s?!.,]+/g,'').trim();
+ if(rest)return {error:'Não reconheci a categoria ou o período. Ex.: /gastos mercado casal 12/2026 ou /pendentes pessoal.'};
+ return {kind,space,month,category};
+}
+async function consultationRows(path:string){
+ const rows:any[]=[];
+ for(let offset=0;offset<20000;offset+=500){
+  const result=await sb(path+'&limit=500&offset='+offset);
+  if(!result.ok||!Array.isArray(result.data))throw Error('Consulta indisponível');
+  rows.push(...result.data);if(result.data.length<500)return rows;
+ }
+ throw Error('Consulta extensa; consulte o relatório no app');
+}
+async function handleConsultation(chatId:number,userId:string,text:string,chatType?:string){
+ const query=consultationRequest(text);if(!query)return false;
+ if(chatType&&chatType!=='private'){await send(chatId,'Para proteger seus dados, faça consultas na conversa privada com o Bot.');return true;}
+ if('error' in query){await send(chatId,query.error!);return true;}
+ try{
+  const workspace=query.space==='pessoal'?userId:await casalWorkspaceId(userId);
+  if(!workspace){await send(chatId,'Não encontrei um espaço Casal autorizado. Use /resumo pessoal ou confira seu vínculo no app.');return true;}
+  const member=async()=>query.space==='pessoal'||(await sb('workspace_members?workspace_id=eq.'+workspace+'&user_id=eq.'+userId+'&select=user_id&limit=1')).data?.some((m:any)=>m.user_id===userId)===true;
+  if(!await member())throw Error('Espaço indisponível');
+  const [accounts,payments]=await Promise.all([
+   consultationRows('contas?workspace_id=eq.'+workspace+'&select=*&order=id.asc'),
+   consultationRows('contas_pagamentos?select=*,contas!inner(workspace_id)&contas.workspace_id=eq.'+workspace+'&order=conta_id.asc,mes.asc')
+  ]);
+  const normalized=accounts.map(c=>({...c,parcelas_total:Number(c.parcelas_total)||Math.max(1,Number(c.parcelas||1)+payments.filter(p=>p.conta_id===c.id).length-(c.ativa===false?1:0))}));
+  const heading='<b>'+(query.kind==='pending'?'Contas pendentes':'Gasto realizado')+' · '+(query.space==='casal'?'Casal':'Pessoal')+'</b>\n'+query.month.slice(5)+'/'+query.month.slice(0,4)+(query.category?' · '+escHtml(query.category):'');
+  let resultText:string;
+  if(query.kind==='pending'){
+   const pending=normalized.filter(c=>contaValeNoMesAutoBot(c,query.month)&&!payments.some(p=>p.conta_id===c.id&&p.mes===query.month)&&(!query.category||(c.categoria_gasto||'Outros')===query.category)).sort((a,b)=>Number(a.dia_vencimento)-Number(b.dia_vencimento)||String(a.descricao).localeCompare(String(b.descricao),'pt-BR'));
+   const total=pending.reduce((s,c)=>s+Math.round(botAmount(c,query.month)*100),0)/100;
+   const maxDay=new Date(Number(query.month.slice(0,4)),Number(query.month.slice(5)),0).getDate();
+   resultText=heading+'\n\n'+(pending.length?pending.length+' conta(s) sem baixa · <b>'+botMoney(total)+'</b>\n'+pending.slice(0,10).map(c=>'• '+escHtml(String(c.descricao).slice(0,100))+' · '+botMoney(botAmount(c,query.month))+' · vence '+String(Math.min(Number(c.dia_vencimento)||1,maxDay)).padStart(2,'0')+'/'+query.month.slice(5)).join('\n')+(pending.length>10?'\nMais '+(pending.length-10)+' conta(s). Consulte a lista completa no app.':''):'Nenhuma conta sem baixa neste mês.')+'\n\nUm gasto lançado pode ainda precisar da confirmação da baixa. Esta consulta não confirma pagamentos.';
+  }else{
+   const [expenses,decisions,fixed]=await Promise.all([
+    consultationRows('lancamentos?workspace_id=eq.'+workspace+'&select=*&order=id.asc'),
+    consultationRows('finance_account_reconciliation?workspace_id=eq.'+workspace+'&select=*&order=conta_id.asc,mes.asc'),
+    consultationRows('despesas_fixas?workspace_id=eq.'+workspace+'&select=*&order=id.asc')
+   ]);
+   const ledger=buildRealizedExpenses(expenses,normalized,payments,{decisions,fixed,valueForMonth:botAmount});
+   const tx=ledger.transactions.filter(t=>t.data?.slice(0,7)===query.month&&(!query.category||(t.categoria||'Outros')===query.category));
+   const total=tx.reduce((s,t)=>s+Math.round(Number(t.valor)*100),0)/100,byCategory=new Map<string,number>();
+   for(const t of tx)byCategory.set(t.categoria||'Outros',(byCategory.get(t.categoria||'Outros')||0)+Math.round(Number(t.valor)*100));
+   resultText=heading+'\n\nTotal: <b>'+botMoney(total)+'</b>'+(query.category?'':'\n'+[...byCategory].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([category,value])=>'• '+escHtml(category)+': '+botMoney(value/100)).join('\n'))+'\n\nInclui gastos e contas pagas sem correspondência, sem repetir parcelas de compras já lançadas. Não é saldo bancário.';
+  }
+  // Credenciais de serviço: revalida vínculo, acesso e chat antes de divulgar valores.
+  const [access,link]=await Promise.all([sb('rpc/finance_service_access','POST',{p_user:userId}),sb('telegram_links?chat_id=eq.'+chatId+'&select=user_id')]);
+  if(access.data!==true||link.data?.[0]?.user_id!==userId||!await member())throw Error('Acesso alterado');
+  await send(chatId,resultText+'\n\nSem informar espaço, uso Pessoal. Exemplos: /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027.\nSeu rascunho de lançamento foi preservado.');
+ }catch(error){await send(chatId,'Não consegui concluir a consulta com segurança. Confira a conexão, o acesso ao espaço e tente novamente. Nenhum lançamento ou pagamento foi alterado.');}
+ return true;
+}
+
+function botHelpText(){
+ return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: quanto gastamos no mercado este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>2500 aluguel</code> ou uma foto da nota. Para agilizar, envie <code>45,90 mercado no Pix, Casal</code>: aproveito o pagamento e o espaço e mostro o resumo para confirmar. Eu mostro o nome e peço as confirmações antes de salvar. Se mandar só 2500, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+}
+
+const nativeCommands=[{command:"resumo",description:"Resumo de gastos por mês e espaço"},{command:"gastos",description:"Consultar gasto por categoria"},{command:"pendentes",description:"Consultar contas sem baixa"},{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
 let nativeMenuPromise:Promise<boolean>|undefined;
 async function ensureNativeMenu():Promise<boolean>{
  if(!nativeMenuPromise)nativeMenuPromise=(async()=>{
@@ -923,6 +1065,7 @@ serve(async (req) => {
         if(uid)await sb(`telegram_pendentes?chat_id=eq.${msg.chat.id}&user_id=eq.${uid}`,"DELETE");
         await send(msg.chat.id,"Conversa encerrada. Gastos e contas já salvos foram preservados.");return new Response("ok");
       }
+      if(consultationRequest(msg.text)){if(!uid){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app para consultar seus dados.");return new Response("ok");}await handleConsultation(msg.chat.id,uid,msg.text,msg.chat.type);return new Response("ok");}
       if(uid && await handleNameConversation(msg.chat.id,uid,msg.text))return new Response("ok");
       if(uid && await requestDescriptionCorrection(msg.chat.id,uid,msg.text))return new Response("ok");
       if(!uid && (descriptionCorrection(msg.text)!==null||msg.text.trim()==="Corrigir nome do último gasto")){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}

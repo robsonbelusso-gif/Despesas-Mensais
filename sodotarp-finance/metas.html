@@ -18,6 +18,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
+<link rel="stylesheet" href="insights.css?v=151">
 </head>
 <body data-page="metas">
 <header>
@@ -49,10 +50,10 @@
   <section class="card">
     <h2 id="metas-title">Metas do mês <button class="info-btn" type="button" data-info="Defina um teto por categoria. A barra mostra quanto já gastou da meta: alerta a partir de 80% e estourada acima de 100%." aria-label="O que é isto?">i</button></h2>
     <p class="muted" id="metas-resumo"></p>
-    <div id="metas-list"></div>
-    <div class="actions"><button class="btn" id="btn-salvar-metas" type="button">Salvar metas</button></div>
+    <div id="budget-summary"></div><label for="budget-filter">Mostrar categorias</label><select id="budget-filter"><option value="all">Todas</option><option value="defined">Com limite definido</option><option value="alerts">Em alerta ou acima do limite</option></select><div id="metas-list"></div>
+    <div class="actions"><button class="btn" id="btn-salvar-metas" type="button">Salvar limites</button></div>
     <p id="metas-msg" role="status"></p>
-    <p class="muted">Defina um teto por categoria para o mês. O app mostra quanto já gastou vs. a meta e avisa quando estourar. Zero vale como meta de não gastar nada na categoria. Deixe o campo vazio para remover a meta da categoria.</p>
+    <p class="muted">Defina um limite mensal por categoria. O gasto inclui lançamentos e contas pagas, sem repetir correspondências. Os limites são recorrentes e separados por espaço Pessoal ou Casal. Zero vale como meta de não gastar nada na categoria. Deixe o campo vazio para remover a meta da categoria.</p>
   </section>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
@@ -63,7 +64,8 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=140"></script>
-<script src="app.js?v=150"></script>
+<script src="app.js?v=151"></script>
+<script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
 <script src="finance-tools.js?v=147"></script>

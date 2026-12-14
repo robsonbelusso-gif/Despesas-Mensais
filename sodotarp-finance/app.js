@@ -955,6 +955,7 @@ function renderPlannedTotals(){
  const mes=el("dashboard-planned-month").value||currentMonth();
  renderMonthlyAccountOverview(mes,"dashboard-planned-totals","dashboard-planned-list");
  renderPlannedClassChart(mes);
+ if(window.FinanceInsights)FinanceInsights.renderComparison(mes);
 }
 function renderList() {
   const body = el("tx-body");
@@ -1029,6 +1030,7 @@ function renderRecentNovos() {
 
 /* ---------- Metas mensais por categoria ---------- */
 function renderMetas() {
+  if(window.FinanceInsights){FinanceInsights.renderBudget();return;}
   const host = el("metas-list");
   if (!host) return;
   const mes = currentMonth();
@@ -1075,21 +1077,22 @@ function renderMetas() {
   });
 }
 
-function initMetas() {
-  const btn = el("btn-salvar-metas");
-  if (!btn) return;
-  btn.addEventListener("click", async () => {
-    const inputs = document.querySelectorAll(".meta-input");
-    for (const input of inputs) {
-      const cat = input.dataset.cat;
-      if(!input.value.trim()){if(metas[cat]!=null)await persistMeta(cat,null);continue;}
-      const v = parseValor(input.value);
-      if(!Number.isFinite(v)||v<0){setText("metas-msg","Informe um valor válido em reais para a meta.");return;}
-      await persistMeta(cat, v);
-    }
-    setText("metas-msg", "Metas salvas.");
-    render();
-  });
+function initMetas(){
+ const btn=el("btn-salvar-metas");if(!btn)return;
+ el("budget-filter")?.addEventListener("change",()=>window.FinanceInsights?.filterBudget());
+ btn.addEventListener("click",async()=>{
+  if(btn.disabled)return;
+  const changes=[];
+  for(const input of document.querySelectorAll(".meta-input")){
+   const category=input.dataset.cat,value=input.value.trim()?parseValor(input.value):null;
+   if(value!==null&&(!Number.isFinite(value)||value<0)){setText("metas-msg","Informe um limite válido em reais para "+category+".");input.focus();return;}
+   if((metas[category]??null)!==value)changes.push([category,value]);
+  }
+  btn.disabled=true;
+  try{for(const [category,value]of changes)await persistMeta(category,value);setText("metas-msg","Limites salvos. Eles se repetem a cada mês neste espaço.");render();}
+  catch(error){setText("metas-msg","Não foi possível concluir. Alguns limites podem ter sido salvos; o preenchimento foi mantido. Confira a conexão antes de tentar novamente.");}
+  finally{btn.disabled=false;}
+ });
 }
 
 /* ---------- Despesas fixas ---------- */
@@ -2348,7 +2351,7 @@ function renderReportComparison(current,previous,total,totalAnt){
  if(note)note.textContent=totalAnt>0?(diff===0?"Sem variação":Math.abs(diff/totalAnt*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"% de "+(diff>0?"aumento":"redução"))+" em relação ao mês anterior":"Sem base de valor no mês anterior para calcular percentual";
  const host=el("report-category-changes");if(!host)return;
  const changes=reportCategoryChanges(current,previous);
- host.innerHTML=changes.slice(0,6).map(r=>'<li class="report-change-row"><div><h3>'+fixaEscape(r.category)+'</h3><p>'+brl(r.previous)+' → '+brl(r.current)+'</p></div><div class="report-change-amount" data-direction="'+(r.change>0?"up":"down")+'"><strong>'+(r.change>0?"+ ":"− ")+brl(Math.abs(r.change))+'</strong><span>'+(r.change>0?"Aumento":"Redução")+'</span></div></li>').join("")||'<li class="report-change-empty">Nenhuma variação de valor entre as categorias destes dois meses.</li>';
+ host.innerHTML=changes.slice(0,6).map(r=>'<li class="report-change-row"><div><h3>'+fixaEscape(r.category)+'</h3><p>'+brl(r.previous)+' → '+brl(r.current)+'</p></div><div class="report-change-amount" data-direction="'+(r.change>0?"up":"down")+'"><strong>'+(r.change>0?"+ ":"− ")+brl(Math.abs(r.change))+'</strong><span>'+(r.previous>0?Math.abs(r.change/r.previous*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% de '+(r.change>0?'aumento':'redução'):'Sem base anterior')+'</span></div></li>').join("")||'<li class="report-change-empty">Nenhuma variação de valor entre as categorias destes dois meses.</li>';
 }
 
 function renderReport() {
@@ -2826,13 +2829,14 @@ const TOUR_STEPS = [
   {
     "pagina": "relatorio.html",
     "titulo": "Relatório",
-    "texto": "Compare o gasto do mês, o mês anterior e a variação em reais e percentual. Veja as categorias com os maiores aumentos e reduções e o ranking dos cinco maiores gastos. Quando não há base anterior, o percentual não é calculado. No Casal, consulte também o rateio e a simulação de compensação.",
+    "texto": "Compare o gasto do mês, o mês anterior e a variação em reais e percentual. No Dashboard, a comparação acompanha o mês do resumo; no Relatório, acompanha o mês selecionado. Veja as categorias com os maiores aumentos e reduções em reais e percentual e o ranking dos cinco maiores gastos. Quando não há base anterior, o percentual não é calculado. No Casal, consulte também o rateio e a simulação de compensação.",
     "seletor": "main .card"
   },
+  {"pagina":"index.html","titulo":"Comparar meses","texto":"A comparação abaixo do resumo acompanha o mês escolhido no topo. Veja a variação total e as mudanças por categoria em reais e percentual. Sem base anterior, não há percentual. O mês atual pode estar incompleto; categorias extras ficam em Ver outras categorias.","seletor":"#dashboard-month-comparison"},
   {
     "pagina": "metas.html",
     "titulo": "Metas",
-    "texto": "Defina limites mensais por categoria e acompanhe quanto já foi gasto.",
+    "texto": "Em Metas, veja o gasto consolidado, quanto ainda pode gastar e o alerta a partir de 80% do limite. Filtre categorias com limite ou em alerta. Zero significa não gastar; campo vazio remove o limite. Os limites atuais se repetem a cada mês, separados por espaço.",
     "seletor": "#metas-list"
   },
   {
@@ -2917,7 +2921,7 @@ const TOUR_STEPS = [
   {
     "pagina": "ajuda.html",
     "titulo": "Bot do Telegram",
-    "texto": "Gere um código para vincular o Bot. Envie valor e descrição ou uma foto. Para agilizar gastos, envie: 45,90 mercado no Pix, Casal. Para parcelas: 180 C&A Jeans, 3x, começa em janeiro. O Bot aproveita os dados, pergunta o que falta e mostra a revisão antes de salvar.",
+    "texto": "Gere um código para vincular o Bot. Envie valor e descrição ou uma foto. Para agilizar gastos, envie: 45,90 mercado no Pix, Casal. Para parcelas: 180 C&A Jeans, 3x, começa em janeiro. O Bot aproveita os dados, pergunta o que falta e mostra a revisão antes de salvar. Para consultar, envie /resumo casal, /gastos mercado pessoal ou /pendentes casal 01/2027. Consultas preservam o rascunho e não alteram os registros.",
     "seletor": "#btn-gerar-codigo-tg"
   },
   {
