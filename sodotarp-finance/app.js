@@ -383,7 +383,7 @@ function cartoesDoEspaco() {
 // outro usuário (a lista fixa antiga com os cartões do casal foi removida).
 function cartoesAtivos() {
   const nomes = [...new Set([...cartoesDoEspaco(),...paymentSuggestionCards.map(c=>c.nome),...paymentSuggestionAccounts.map(c=>c.conta_pagamento)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
-  return [...nomes, "Pix/Dinheiro", "Não identificado", "Não se aplica"];
+  return [...nomes.filter(n=>!/^não (identificado|se aplica)$/i.test(n.trim())), "Pix/Dinheiro"];
 }
 async function persistCartaoAdd(cartao) {
   if (HAS_STORE) {
@@ -1304,7 +1304,7 @@ let paymentSuggestionAccounts=[],paymentSuggestionCards=[];
 function buildPaymentSuggestions(accounts,cards,names=[]){
  const unique=values=>{
   const map=new Map();
-  for(const raw of values){const value=String(raw||"").trim();if(value&&!map.has(value.toLocaleLowerCase("pt-BR")))map.set(value.toLocaleLowerCase("pt-BR"),value);}
+  for(const raw of values){const value=String(raw||"").trim();if(value&&!/^não (identificado|se aplica)$/i.test(value)&&!map.has(value.toLocaleLowerCase("pt-BR")))map.set(value.toLocaleLowerCase("pt-BR"),value);}
   return [...map.values()].sort((a,b)=>a.localeCompare(b,"pt-BR"));
  };
  return {
