@@ -1,0 +1,31 @@
+.finance-save-status{position:sticky;top:8px;z-index:20;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:.9rem;line-height:1.5;box-shadow:0 3px 12px #0000000a}
+.finance-save-status[data-state=error],.finance-review-warning{background:#fff0e5;color:#80370d;border:1px solid #e9ba98;border-radius:12px;padding:12px}
+.finance-save-status[data-state=sync]{background:#eef8f2;color:#185c3a;border-color:#b4d7c2}
+.finance-review-dialog{width:min(640px,calc(100% - 24px));max-height:85dvh;overflow:auto;border:1px solid var(--line);border-radius:20px;padding:24px;background:var(--card);color:var(--ink)}
+.finance-review-dialog::backdrop{background:#15181c80}
+.finance-review-dialog>h2{font-size:1.3rem;margin:0 0 14px}
+.finance-review-dialog>button{margin-bottom:16px}
+.finance-review-dialog p{line-height:1.6;overflow-wrap:anywhere;font-size:.9rem}
+.finance-review-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:16px 0;border-top:1px solid var(--line)}
+.finance-review-row>div{flex:1 1 200px;min-width:0}
+.finance-review-row h3{font-size:1rem;margin:0;overflow-wrap:anywhere}
+.finance-review-row p{margin:6px 0;color:var(--muted)}
+.finance-review-row>p{flex-basis:100%}
+.finance-review-block{padding:18px 0;border-bottom:1px solid var(--line)}
+.finance-review-block h3{font-size:1rem;margin:0 0 10px}
+.finance-review-block .btn-ghost{display:inline-flex;min-height:44px;align-items:center}
+.finance-review-line{padding:10px 0;margin:0;border-bottom:1px solid var(--line)}
+.installment-schedule{margin-top:14px;background:var(--accent);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink)}
+.installment-schedule summary{cursor:pointer;min-height:32px;font-weight:600}
+.installment-schedule ol{max-height:260px;overflow:auto;padding-left:28px;margin:12px 0 0}
+.installment-schedule li{padding:8px 0;font-variant-numeric:tabular-nums;line-height:1.5}
+@media(max-width:600px){
+ .finance-global-tools{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important}
+ .finance-global-tools>button{min-height:44px;font-size:.85rem;white-space:normal}
+ .finance-review-dialog{padding:18px;max-height:88dvh}
+ body:not([data-page=admin]):not([data-page=admin-suporte]) main input:not([type=checkbox]):not([type=radio]),body:not([data-page=admin]):not([data-page=admin-suporte]) main select,body:not([data-page=admin]):not([data-page=admin-suporte]) main textarea,.finance-review-dialog input{font-size:16px;min-height:44px;max-width:100%;scroll-margin-block:100px}
+ main button:not(.info-btn),.finance-review-dialog button{min-height:44px}
+ .finance-review-row>button{flex:1 1 100%}
+ .finance-save-status{top:4px;font-size:.85rem}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}

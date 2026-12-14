@@ -74,6 +74,8 @@ const Store = {
     this._onStatus.push(fn);
   },
   _setStatus(s) {
+    if(this._pendingWrites>0&&(s==="sync"||s==="offline"))s="saving";
+    else if(this._readFailed&&s==="sync")s="offline";
     this.status = s;
     this._onStatus.forEach((fn) => {
       try {
@@ -486,6 +488,7 @@ const Store = {
       return remote;
     } catch (e) {
       console.warn("Supabase indisponível para lançamentos, usando modo local:", e);
+      this._readFailed=true;this._setStatus("offline");
       this._setStatus("offline");
       return local;
     }
@@ -523,6 +526,7 @@ const Store = {
       return remote;
     } catch (e) {
       console.warn("Supabase indisponível para metas, usando modo local:", e);
+      this._readFailed=true;this._setStatus("offline");
       return local;
     }
   },
@@ -563,6 +567,7 @@ const Store = {
       return remote;
     } catch (e) {
       console.warn("Supabase indisponível para despesas fixas, usando modo local:", e);
+      this._readFailed=true;this._setStatus("offline");
       return local;
     }
   },
@@ -597,6 +602,7 @@ const Store = {
       return remote;
     } catch (e) {
       console.warn("Supabase indisponível para cartões, usando modo local:", e);
+      this._readFailed=true;this._setStatus("offline");
       return local;
     }
   },
@@ -660,6 +666,7 @@ const Store = {
       return { contas: remote, pagamentos, entradas, reconciliacoes:reconciliation.data||[],remoteConfirmed:true };
     } catch (e) {
       console.warn("Supabase indisponível para contas, usando modo local:", e);
+      this._readFailed=true;this._setStatus("offline");
       return vazio;
     }
   },
@@ -728,6 +735,7 @@ const Store = {
   },
 
   async _loadSpaceData(space) {
+    this._readFailed=false;
     await this._respectMonthlyReset(space);
     const [novos, metas, fixas, cartoes, bundle] = await Promise.all([
       this._loadNovosFor(space), this._loadMetasFor(space),
@@ -794,12 +802,14 @@ const Store = {
   // resposta — o cache só é usado se a rede falhar. Não apaga nada: os
   // loaders já sobem o que estava só local (primeira sincronização).
   async refreshAll() {
+    this._readFailed=false;
     const space = this.space;
     const [novos, metas, fixas, cartoes] = await Promise.all([
       this._loadNovosFor(space), this._loadMetasFor(space),
       this._loadFixasFor(space), this._loadCartoesFor(space),
       this.loadContasAll(), // atualização explícita busca os dois espaços
     ]);
+    if(this._readFailed)throw new Error("Alguns dados não puderam ser atualizados. Confira a conexão.");
     Object.assign(this, { novos, metas, fixas, cartoes });
     return { novos: this.novos, metas: this.metas, fixas: this.fixas, cartoes: this.cartoes, contas: this.contas, contasPag: this.contasPag, entradas: this.entradas };
   },
@@ -857,44 +867,16 @@ const Store = {
 
   /* ---------- Metas mensais por categoria ---------- */
 
-  async setMeta(categoria, valor) {
-    // Apagar = null/undefined ou valor inválido/negativo. Zero é meta válida
-    // (não gastar nada na categoria); campo vazio chega como NaN e apaga.
-    const apagar = valor === null || valor === undefined;
-    const v = Number(valor);
-    const tipo = this.space.tipo;
-    const all = this.loadLocalMetas();
-    if (!all[tipo]) all[tipo] = {};
-    if (apagar || !Number.isFinite(v) || v < 0) {
-      delete all[tipo][categoria];
-    } else {
-      all[tipo][categoria] = Math.round(v * 100) / 100;
+  async setMeta(categoria,valor){
+    const v=Number(valor),apagar=valor==null||!Number.isFinite(v)||v<0;
+    const all=this.loadLocalMetas(),tipo=this.space.tipo;
+    const next={...(all[tipo]||{})};if(apagar)delete next[categoria];else next[categoria]=Math.round(v*100)/100;
+    if(this._isRemote()){
+      const client=await this._ensureClient();
+      const result=apagar?await client.from(SUPABASE_METAS).delete().eq("workspace_id",this.space.workspaceId).eq("categoria",categoria):await client.from(SUPABASE_METAS).upsert({workspace_id:this.space.workspaceId,categoria,teto:next[categoria]},{onConflict:"workspace_id,categoria"});
+      if(result.error)throw result.error;this._setStatus("sync");
     }
-    this.metas = all[tipo];
-    this.saveLocalMetas(all);
-    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
-      try {
-        const client = await this._ensureClient();
-        if (apagar || !Number.isFinite(v) || v < 0) {
-          await client
-            .from(SUPABASE_METAS)
-            .delete()
-            .eq("workspace_id", this.space.workspaceId)
-            .eq("categoria", categoria);
-        } else {
-          const { error } = await client.from(SUPABASE_METAS).upsert(
-            { workspace_id: this.space.workspaceId, categoria, teto: this.metas[categoria] },
-            { onConflict: "workspace_id,categoria" },
-          );
-          if (error) throw error;
-        }
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível sincronizar a meta, salva só aqui:", e);
-        this._setStatus("offline");
-      }
-    }
-    return this.metas;
+    all[tipo]=next;this.metas=next;this.saveLocalMetas(all);return next;
   },
 
   /* ---------- Despesas fixas ---------- */
@@ -928,27 +910,13 @@ const Store = {
     return next;
   },
 
-  async removeFixa(id) {
-    const next = this.fixas.filter((f) => f.id !== id);
-    this.fixas = next;
-    const all = this.loadLocalFixas().filter((f) => (f.espaco || "casal") !== this.space.tipo);
-    this.saveLocalFixas([...all, ...next]);
-    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_FIXAS)
-          .delete()
-          .eq("id", id)
-          .eq("workspace_id", this.space.workspaceId);
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível apagar a despesa fixa no Supabase, apagada só aqui:", e);
-        this._setStatus("offline");
-      }
+  async removeFixa(id){
+    if(this._isRemote()){
+      const client=await this._ensureClient(),r=await client.from(SUPABASE_FIXAS).delete().eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      if(r.error)throw r.error;if(!r.data?.length)throw Error("Exclusão não confirmada.");this._setStatus("sync");
     }
-    return next;
+    this.fixas=this.fixas.filter(f=>f.id!==id);
+    const others=this.loadLocalFixas().filter(f=>(f.espaco||"casal")!==this.space.tipo);this.saveLocalFixas([...others,...this.fixas]);return this.fixas;
   },
 
   /* ---------- Cartões e contas ---------- */
@@ -964,31 +932,13 @@ const Store = {
       fechamento_dia: Number(cartao.fechamento_dia) || null,
       vencimento_dia: Number(cartao.vencimento_dia) || null,
     };
-    const next = [...this.cartoes, item];
-    this.cartoes = next;
-    const all = this.loadLocalCartoes().filter((c) => (c.espaco || "casal") !== this.space.tipo);
-    this.saveLocalCartoes([...all, ...next]);
-    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client.from(SUPABASE_CARTOES).insert({
-          id: item.id,
-          workspace_id: this.space.workspaceId,
-          user_id: this.uid,
-          nome: item.nome,
-          banco: item.banco,
-          pessoa: item.pessoa,
-          fechamento_dia: item.fechamento_dia,
-          vencimento_dia: item.vencimento_dia,
-        });
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível sincronizar o cartão, salvo só aqui:", e);
-        this._setStatus("offline");
-      }
+    if(this._isRemote()){
+      const client=await this._ensureClient();const {espaco,...row}=item;
+      const r=await client.from(SUPABASE_CARTOES).insert({...row,user_id:this.uid}).select("id");
+      if(r.error)throw r.error;if(!r.data?.length)throw Error("Cadastro não confirmado.");this._setStatus("sync");
     }
-    return next;
+    this.cartoes=[...this.cartoes,item];
+    const others=this.loadLocalCartoes().filter(c=>(c.espaco||"casal")!==this.space.tipo);this.saveLocalCartoes([...others,...this.cartoes]);return this.cartoes;
   },
 
   async editCartao(id,card,propagate=false){
@@ -1000,27 +950,13 @@ const Store = {
     this._setStatus("sync");return data;
   },
 
-  async removeCartao(id) {
-    const next = this.cartoes.filter((c) => c.id !== id);
-    this.cartoes = next;
-    const all = this.loadLocalCartoes().filter((c) => (c.espaco || "casal") !== this.space.tipo);
-    this.saveLocalCartoes([...all, ...next]);
-    if (this._authOn() && this.space.workspaceId && !String(this.space.workspaceId).startsWith("local-")) {
-      try {
-        const client = await this._ensureClient();
-        const { error } = await client
-          .from(SUPABASE_CARTOES)
-          .delete()
-          .eq("id", id)
-          .eq("workspace_id", this.space.workspaceId);
-        if (error) throw error;
-        this._setStatus("sync");
-      } catch (e) {
-        console.warn("Não foi possível apagar o cartão no Supabase, apagado só aqui:", e);
-        this._setStatus("offline");
-      }
+  async removeCartao(id){
+    if(this._isRemote()){
+      const client=await this._ensureClient(),r=await client.from(SUPABASE_CARTOES).delete().eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      if(r.error)throw r.error;if(!r.data?.length)throw Error("Exclusão não confirmada.");this._setStatus("sync");
     }
-    return next;
+    this.cartoes=this.cartoes.filter(c=>c.id!==id);
+    const others=this.loadLocalCartoes().filter(c=>(c.espaco||"casal")!==this.space.tipo);this.saveLocalCartoes([...others,...this.cartoes]);return this.cartoes;
   },
 
   /* ---------- Contas (aba Contas): escrita ---------- */
@@ -1130,3 +1066,17 @@ const Store = {
     this.entradas=this.entradas.filter(e=>e.id!==id);this._saveEntradasLocal();return this.entradas;
   },
 };
+
+/* Status de gravação acompanha a operação real, inclusive quando o formulário trata o erro. */
+(function(){
+ let active=0,failed=false;
+ for(const name of ["add","update","remove","clear","setMeta","saveFixa","removeFixa","addCartao","editCartao","removeCartao","addConta","updateConta","removeConta","_alterarBaixa","addEntrada","updateEntrada","removeEntrada"]){
+  const original=Store[name];if(typeof original!=="function")continue;
+  Store[name]=async function(...args){
+   if(!active)failed=false;active++;this._pendingWrites=active;this._setStatus("saving");
+   try{return await original.apply(this,args);}
+   catch(error){failed=true;throw error;}
+   finally{active--;this._pendingWrites=active;this._setStatus(active?"saving":failed?"error":this._isRemote()?(this._readFailed?"partial":"sync"):"local");}
+  };
+ }
+})();
