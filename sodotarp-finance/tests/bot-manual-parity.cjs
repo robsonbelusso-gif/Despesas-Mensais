@@ -5,7 +5,7 @@ const frozen=Date.parse('2026-12-14T01:00:00Z');
 class Clock extends Date{constructor(...args){super(...(args.length?args:[frozen]));}static now(){return frozen;}}
 function fixture(){
  let handler,counter=0,failAccount=false,failExpense=false;
- const db={telegram_pendentes:[],contas:[],lancamentos:[],contas_pagamentos:[],cartoes:[{workspace_id:'actor',nome:'Conta exemplo',banco:'Sicoob'}],telegram_links:[{chat_id:7,user_id:'actor'}],workspace_members:[{user_id:'actor',workspace_id:'couple',nome:'Pessoa A'},{user_id:'partner',workspace_id:'couple',nome:'Pessoa B'}]};
+ const db={finance_account_reconciliation:[],despesas_fixas:[],telegram_pendentes:[],contas:[],lancamentos:[],contas_pagamentos:[],cartoes:[{workspace_id:'actor',nome:'Conta exemplo',banco:'Sicoob'}],telegram_links:[{chat_id:7,user_id:'actor'}],workspace_members:[{user_id:'actor',workspace_id:'couple',nome:'Pessoa A'},{user_id:'partner',workspace_id:'couple',nome:'Pessoa B'}]};
  const messages=[],calls=[];
  const response=(data,status=200)=>new Response(JSON.stringify(data),{status});
  const fetch=async(url,opts={})=>{
@@ -18,12 +18,14 @@ function fixture(){
   if(table==='rpc/finance_service_access')return response(true);
   if(!db[table])throw Error('Unexpected API '+table);
   let rows=db[table].filter(r=>[...u.searchParams].every(([key,cond])=>{
-   if(['select','order','limit','on_conflict'].includes(key))return true;
+   if(['select','order','limit','offset','on_conflict'].includes(key))return true;
+   if(key==='contas.workspace_id')return db.contas.some(c=>c.id===r.conta_id&&c.workspace_id===cond.slice(3));
    if(cond.startsWith('eq.'))return String(r[key])===cond.slice(3);
    if(cond.startsWith('neq.'))return String(r[key])!==cond.slice(4);
    return true;
   }));
   if(u.searchParams.get('order')?.includes('created_at.desc'))rows=rows.slice().sort((a,b)=>b._sequence-a._sequence);
+  if(u.searchParams.get('offset'))rows=rows.slice(+u.searchParams.get('offset'));
   if(u.searchParams.get('limit'))rows=rows.slice(0,+u.searchParams.get('limit'));
   if(method==='POST'){
    if(table==='contas'&&failAccount){failAccount=false;return response({error:'temporary'},500);}
@@ -98,5 +100,24 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  f=fixture();const posted=f.seed({valor:25,loja:'Já salvo',data:'2026-12-13',categoria:'Outros',lancadoEm:'actor',lancamentoId:'saved',savedExpense:true,levarContas:true});await f.webhook({message:{chat:{id:7},text:'2500'}});assert.equal(posted.dados.valor,25);assert.equal(f.latest().dados.valorPendente,2500);
  f=fixture();const stale=await f.say('/parcelada 180 Antiga');const token=stale.dados.wizardRevision+'.0';await f.say('/parcelada 300 Nova');const active=f.latest();await f.webhook({callback_query:{id:'cb',data:'wiz:'+stale.id+':'+token,message:{chat:{id:7},message_id:1}}});assert.equal(f.latest().id,active.id);assert.equal(f.latest().dados.step,'parcelas');assert.equal(f.db.contas.length,0);
  f=fixture();const daily=f.seed({valor:25,loja:'Mercado',data:'2026-12-13',categoria:'Outros',nameConfirmed:true,expenseIntent:true,pagamento:'Pix',pagamentoCerto:true});f.failExpense();await f.webhook({callback_query:{id:'save',data:'esp:'+daily.id+':pessoal',message:{chat:{id:7},message_id:1}}});assert(f.db.telegram_pendentes.some(r=>r.id===daily.id));assert.equal(f.db.lancamentos.length,0);
- console.log('PASS: total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
+
+ f=fixture();
+ for(const [text,space,month,category]of [['quanto gastamos no mercado este mês?','casal','2026-12','Mercado'],['/gastos mercado pessoal 01/2027','pessoal','2027-01','Mercado'],['/resumo casal mês passado','casal','2026-11',null],['quanto gastei em Restaurante/Delivery em janeiro de 2026?','pessoal','2026-01','Restaurante/Delivery']]){const q=f.c.consultationRequest(text);assert.equal(q.space,space,text);assert.equal(q.month,month,text);assert.equal(q.category,category,text);}
+ assert(f.c.consultationRequest('/resumo 13/2027').error);assert(f.c.consultationRequest('quanto gastamos no bazar este mês').error);assert.equal(f.c.consultationRequest('45,90 mercado no Pix, Casal'),null);
+ const savedDraft=f.seed({valor:99,loja:'Rascunho',data:'2026-12-13'}),draftJSON=JSON.stringify(savedDraft);
+ f.db.lancamentos.push({id:'couple-expense',workspace_id:'couple',data:'2026-12-13',local:'Mercado',valor:45,categoria:'Mercado',kind:'expense'},{id:'secret',workspace_id:'partner',data:'2026-12-13',local:'Segredo',valor:999,categoria:'Mercado',kind:'expense'});
+ await f.webhook({message:{text:'quanto gastamos no mercado este mês?',chat:{id:7,type:'private'}}});assert.match(f.messages.at(-1).text,/45,00/);assert(!f.messages.at(-1).text.includes('999'));assert.equal(JSON.stringify(f.latest()),draftJSON);assert(!f.calls.some(c=>c.method!=='GET'&&!c.table.startsWith('rpc/')),'Queries cannot mutate finance or drafts');
+ f.db.contas.push({id:'schedule',workspace_id:'couple',descricao:'Mercado',categoria_gasto:'Mercado',categoria:'Parcelado',classe:'Extra',valor_total:45,valor_parcela:15,parcelas_total:3,parcelas:2,inicio_mes:'2027-01',compra_lancamento_id:'couple-expense',ativa:true,dia_vencimento:31});f.db.contas_pagamentos.push({conta_id:'schedule',mes:'2027-01',valor_pago:15});
+ await f.webhook({message:{text:'/gastos mercado casal 01/2027',chat:{id:7,type:'private'}}});assert.match(f.messages.at(-1).text,/Total: <b>R\$\s*0,00/,'Installment cannot repeat December purchase');
+ await f.webhook({message:{text:'/pendentes casal 02/2027',chat:{id:7,type:'private'}}});assert.match(f.messages.at(-1).text,/15,00/);assert.match(f.messages.at(-1).text,/28\/02/);
+ f.db.workspace_members=[];await f.webhook({message:{text:'/resumo casal',chat:{id:7,type:'private'}}});assert(!f.messages.at(-1).text.includes('45,00'));
+ await f.webhook({message:{text:'/resumo pessoal',chat:{id:7,type:'group'}}});assert.match(f.messages.at(-1).text,/conversa privada/);
+
+ f=fixture();f.db.lancamentos.push({id:'one',workspace_id:'couple',data:'2026-12-13',local:'Mercado',valor:45,categoria:'Mercado',kind:'expense'});
+ const readRows=f.c.consultationRows;f.c.consultationRows=async path=>{const rows=await readRows(path);if(path.startsWith('lancamentos?'))f.db.workspace_members=[];return rows;};
+ await f.webhook({message:{text:'/resumo casal',chat:{id:7,type:'private'}}});assert(!f.messages.at(-1).text.includes('45,00'),'Membership must be revalidated after fetching data');
+ f=fixture();for(let n=0;n<501;n++)f.db.lancamentos.push({id:'e'+n,workspace_id:'actor',data:'2026-12-13',local:'Mercado',valor:1,categoria:'Mercado',kind:'expense'});await f.webhook({message:{text:'/resumo pessoal',chat:{id:7,type:'private'}}});assert.match(f.messages.at(-1).text,/501,00/,'Paginate beyond a single result page');
+ assert.equal(f.c.consultationRequest('quais contas faltam pagar?').kind,'pending');assert.equal(f.c.consultationRequest('/resumo 2027-01').month,'2027-01');
+ const appEngine=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');assert.equal(source.slice(source.indexOf('function buildRealizedExpenses('),source.indexOf('// Consultas somente de leitura')).trim(),appEngine.slice(appEngine.indexOf('function buildRealizedExpenses('),appEngine.indexOf('function realizedLedger()')).trim(),'Bot and app must share the same consolidation algorithm');
+ console.log('PASS: consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
 })().catch(e=>{console.error(e);process.exitCode=1});
