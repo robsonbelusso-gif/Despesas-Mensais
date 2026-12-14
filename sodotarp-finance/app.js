@@ -3497,6 +3497,8 @@ function initMobileMoreNav() {
   more.type="button";more.className="mobile-more-button";more.textContent="Menu";
   more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-controls","mobile-more-dialog");
   old.replaceWith(more);
+  const bot=nav.querySelector('[data-nav="telegram"]');
+  if(bot)bot.after(more);
   const dialog=document.createElement("dialog");
   dialog.id="mobile-more-dialog";dialog.className="mobile-more-dialog";
   dialog.setAttribute("aria-labelledby","mobile-more-title");
