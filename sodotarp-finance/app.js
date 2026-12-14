@@ -896,7 +896,11 @@ function renderMonthlyAccountOverview(mes,cardsId,listId){
  if(cardsId==="dashboard-planned-totals"){
   const primary=["income","realized","pending","balance"].map(key=>host.querySelector('[data-overview="'+key+'"]')).filter(Boolean);
   const secondary=[...host.children].filter(node=>!primary.includes(node));
-  for(const node of primary){host.append(node);if(node.dataset.overview==="pending")node.querySelector(".label").textContent="Ainda a pagar";}
+  for(const node of primary){
+   host.append(node);
+   if(node.dataset.overview==="pending")node.querySelector(".label").textContent="Ainda a pagar";
+   const icon=document.createElement("span");icon.className="dashboard-kpi-icon";icon.setAttribute("aria-hidden","true");icon.textContent=({income:"↙",realized:"↗",pending:"◷",balance:"="})[node.dataset.overview];node.prepend(icon);
+  }
   const status=el("dashboard-payment-status");
   if(status){
    status.replaceChildren();
@@ -2785,7 +2789,7 @@ const TOUR_STEPS = [
   {
     "pagina": "index.html",
     "titulo": "Realizado, pendências e saldo",
-    "texto": "O resumo do mês fica no topo: Entradas, Gasto realizado, Ainda a pagar e Saldo previsto. O saldo segue pagamentos e pendências; uma compra parcelada pode entrar como gasto antes do pagamento. Use os atalhos para lançar gastos e entradas. Situação das contas mostra o valor previsto, as baixas confirmadas e o que está sem baixa, com uma barra de progresso. Abra a composição para consultar as classes. A análise por período abaixo tem seus próprios filtros.",
+    "texto": "O resumo do mês fica no topo: Entradas, Gasto realizado, Ainda a pagar e Saldo previsto, em cartões com cores e símbolos próprios. No celular, o saldo ocupa uma linha inteira para facilitar a leitura. O saldo segue pagamentos e pendências; uma compra parcelada pode entrar como gasto antes do pagamento. Use os atalhos para lançar gastos e entradas. Situação das contas mostra o valor previsto, as baixas confirmadas e o que está sem baixa, com uma barra de progresso. Abra a composição para consultar as classes. A análise por período abaixo tem seus próprios filtros.",
     "seletor": "#dashboard-planned-totals"
   },
   {
