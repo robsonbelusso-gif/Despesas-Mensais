@@ -10,6 +10,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/contas.html">
 <link rel="stylesheet" href="styles.css?v=140">
+<link rel="stylesheet" href="bills.css?v=144">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
@@ -57,6 +58,7 @@
     <p class="muted" id="ct-resumo"></p>
   </section>
 
+  <nav id="bills-overview" class="bills-overview" aria-label="Situação das contas no mês"></nav>
   <section class="kpis">
     <div class="kpi" id="kpi-entradas"><div class="label">Entradas (minhas)</div><div class="value" id="ct-entradas">—</div><div class="sub" id="ct-entradas-sub"></div></div>
     <div class="kpi" id="kpi-contas-pessoais" hidden><div class="label">Contas cadastradas — Pessoal</div><div class="value" id="ct-contas-pessoais">—</div><div class="sub" id="ct-contas-pessoais-sub"></div></div>
@@ -66,9 +68,9 @@
   </section>
 
   <section class="card"><h2>Contas do mês por classe</h2><div class="kpis" id="account-class-totals"></div><p class="muted">Contas do mês selecionado, pagas e pendentes. No Pessoal, apenas as pessoais; no Casal, apenas as compartilhadas. Não inclui gastos avulsos da aba Despesas.</p></section>
-  <section class="card"><h2>Vencidas</h2><p class="muted" id="contas-vencidas-total"></p><div id="contas-vencidas-list"></div></section>
-  <section class="card"><h2>Próximas contas</h2><p class="muted" id="contas-proximas-total"></p><div id="contas-proximas-list"></div></section>
-  <section class="card"><h2>Pagas no período</h2><p class="muted" id="contas-pagas-total"></p><div id="contas-pagas-list"></div></section>
+  <section class="card bills-section" id="bills-vencidas"><h2>Vencidas</h2><p class="bills-section-note">Confira primeiro os pagamentos que passaram do vencimento.</p><p class="muted" id="contas-vencidas-total"></p><div id="contas-vencidas-list"></div></section>
+  <section class="card bills-section" id="bills-proximas"><h2>Próximas contas</h2><p class="bills-section-note">Em ordem de vencimento no mês selecionado.</p><p class="muted" id="contas-proximas-total"></p><div id="contas-proximas-list"></div></section>
+  <details class="card bills-section" id="bills-pagas"><summary>Pagas no período</summary><p class="muted" id="contas-pagas-total"></p><div id="contas-pagas-list"></div></details>
 
   <section class="card" id="contas-quitadas-card" hidden>
     <h2>Quitadas ✓</h2>
@@ -95,7 +97,7 @@
 <script src="couple-budget.js?v=122"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=140"></script>
-<script src="app.js?v=143"></script>
+<script src="app.js?v=144"></script>
 <script src="experience.js?v=134"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>

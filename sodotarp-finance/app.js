@@ -1530,6 +1530,16 @@ function purchaseTimeline(c){
  return '<div class="purchase-timeline"><strong>'+fixaEscape(recognition)+'</strong><span>Parcelas de '+fixaEscape(monthName(first))+' a '+fixaEscape(monthName(last))+'</span><small>'+(c.compra_lancamento_id?"A compra entra uma vez nas despesas. Cada baixa confirma um pagamento, sem repetir o gasto.":"O gasto realizado acompanha os pagamentos confirmados, sem antecipar o total da compra.")+'</small></div>';
 }
 
+function billDueDate(c,month){
+ const [year,number]=month.split("-").map(Number),day=Math.min(Number(c.dia)||1,new Date(year,number,0).getDate());
+ return month+"-"+String(day).padStart(2,"0");
+}
+function billDueHint(c,month,paid){
+ if(paid)return "Pagamento confirmado para esta competência";
+ const iso=billDueDate(c,month),days=Math.round((Date.parse(iso+"T12:00:00Z")-Date.parse(todayISO()+"T12:00:00Z"))/86400000);
+ return days===0?"Vence hoje":days<0?"Venceu há "+Math.abs(days)+" dia(s)":"Vence em "+days+" dia(s)";
+}
+
 function renderBillCard(c,st) {
  const escape=fixaEscape,parcelada=categoriaEfetiva(c)==="Parcelado";
  const overdue=!st.paga && (st.vencida || contasMes<currentMonth() || (contasMes===currentMonth() && Number(c.dia)<Number(todayISO().slice(8,10))));
@@ -1540,11 +1550,11 @@ function renderBillCard(c,st) {
   const name=nomeDeMembro(Store.uid),partner=(membrosCasal||[]).map(m=>m.nome).find(n=>n&&n!==name)||"Outra pessoa";
   split='<div class="bill-split"><span><small>Sua parte ('+percent+'%)</small><strong>'+brl(mine)+'</strong></span><span><small>'+escape(partner)+'</small><strong>'+brl(other)+'</strong></span></div>';
  }
- return '<article class="bill-card">'+
+ return '<article class="bill-card" data-bill-state="'+(st.paga?'paid':overdue?'overdue':'upcoming')+'">'+
  '<div class="bill-heading"><div><h3>'+escape(c.descricao)+'</h3><div class="bill-tags"><span>'+escape(c.classe)+'</span><span>'+(parcelada?"Parcelada":c.classe==="Fixa"?"Mensal":"Pagamento único")+'</span><span class="badge '+(st.paga?"badge-paga":"badge-pendente")+'">'+status+'</span></div></div><div class="bill-amount"><small>'+(parcelada?"Parcela do mês":"Valor do mês")+'</small><strong>'+brl(c.valor_parcela)+'</strong></div></div>'+
- '<dl class="bill-details"><div><dt>Vencimento</dt><dd>Dia '+c.dia+'</dd></div><div><dt>Cartão / conta</dt><dd>'+escape(c.conta_pagamento||"Não informado")+'</dd></div>'+(c.banco?'<div><dt>Banco</dt><dd>'+escape(c.banco)+'</dd></div>':"")+(c.forma_pagamento?'<div><dt>Forma de pagamento</dt><dd>'+escape(c.forma_pagamento)+'</dd></div>':"")+'</dl>'+purchaseTimeline(c)+
+ '<p class="bill-due-hint">'+escape(billDueHint(c,contasMes,st.paga))+'</p><dl class="bill-details"><div><dt>Vencimento</dt><dd>'+escape(formatISODate(billDueDate(c,contasMes)))+'</dd></div><div><dt>Cartão / conta</dt><dd>'+escape(c.conta_pagamento||"Não informado")+'</dd></div>'+(c.banco?'<div><dt>Banco</dt><dd>'+escape(c.banco)+'</dd></div>':"")+(c.forma_pagamento?'<div><dt>Forma de pagamento</dt><dd>'+escape(c.forma_pagamento)+'</dd></div>':"")+'</dl>'+purchaseTimeline(c)+
  (parcelada?'<div class="bill-installments"><div><small>Parcelas restantes</small><strong>'+escape(st.faltam??Number(c.parcelas))+'</strong></div><div><small>Valor total cadastrado</small><strong>'+brl(c.valor_total)+'</strong></div></div>':"")+
- split+'<div class="bill-actions">'+(st.paga?'<button class="btn-ghost btn-mini" data-desfazer-baixa="'+escape(c.id)+'" type="button">Desfazer baixa</button>':'<button class="btn-ghost btn-mini" data-dar-baixa="'+escape(c.id)+'" type="button">Dar baixa</button>')+
+ split+'<div class="bill-actions">'+(st.paga?'<button class="btn-ghost btn-mini" data-desfazer-baixa="'+escape(c.id)+'" type="button">Desfazer baixa</button>':'<button class="btn bill-pay-primary" data-dar-baixa="'+escape(c.id)+'" type="button">Dar baixa</button>')+
  '<button class="btn-ghost btn-mini" data-edit-conta="'+escape(c.id)+'" type="button">Editar</button><button class="btn-link" data-del-conta="'+escape(c.id)+'" type="button">Excluir</button></div></article>';
 }
 
@@ -1692,6 +1702,8 @@ function renderContas() {
     ["proximas", visiveis.filter((item) => !item.st.paga && !estaVencida(item)), "Nenhuma conta pendente neste período."],
     ["pagas", visiveis.filter((item) => item.st.paga), "Nenhuma conta paga neste período."],
   ];
+  const overview=el("bills-overview");
+  if(overview)overview.innerHTML=grupos.map(([name,items])=>'<a class="bills-state-summary" data-state="'+name+'" href="#bills-'+name+'"><span>'+({vencidas:"Vencidas",proximas:"Próximas",pagas:"Pagas"}[name])+'</span><strong>'+brl(items.reduce((total,x)=>total+Number(x.conta.valor_parcela),0))+'</strong><small>'+items.length+' conta(s)</small></a>').join("");
   for (const [nome, itens, vazio] of grupos) {
     itens.sort((a, b) => Number(a.conta.dia) - Number(b.conta.dia));
     setText(`contas-${nome}-total`, `${itens.length} conta(s) · ${brl(itens.reduce((total, item) => total + Number(item.conta.valor_parcela), 0))}`);
@@ -1925,6 +1937,7 @@ function confirmMonthlyDuplicates(candidate,records,excludeId=null){
 }
 
 function initContas() {
+  el("bills-overview")?.addEventListener("click",event=>{if(event.target.closest('a[href="#bills-pagas"]')&&el("bills-pagas"))el("bills-pagas").open=true;});
   const requestedMonth=new URLSearchParams(location.search).get("mes");
   if(/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth||""))contasMes=requestedMonth;
   const form = el("conta-form");
@@ -2796,7 +2809,7 @@ const TOUR_STEPS = [
   {
     "pagina": "contas.html",
     "titulo": "Contas a pagar e lembretes",
-    "texto": "As contas estão separadas em vencidas, próximas e pagas. Use Dar baixa ao pagar. Configure os lembretes para ver avisos no app e use Desfazer para reverter uma baixa recente.",
+    "texto": "No resumo, toque em Vencidas, Próximas ou Pagas para ir à seção. Cada conta mostra a data completa e a proximidade do vencimento. Dar baixa confirma o pagamento no mês escolhido. As pagas ficam recolhidas para facilitar a leitura; abra para consultar ou desfazer uma baixa.",
     "seletor": "#ct-resumo"
   },
   {
