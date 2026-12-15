@@ -106,7 +106,23 @@
     bell=node("button","","finance-notification-bell");bell.type="button";
     bell.setAttribute("aria-haspopup","dialog");bell.setAttribute("aria-controls","finance-notifications");
     bell.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M9 20a3 3 0 0 0 6 0"/></svg>';
-    badge=node("span","","finance-notification-count");badge.setAttribute("aria-hidden","true");badge.hidden=true;bell.append(badge);header.append(bell);
+    badge=node("span","","finance-notification-count");badge.setAttribute("aria-hidden","true");badge.hidden=true;bell.append(badge);
+    const toolbar=node("div","","finance-header-actions");
+    toolbar.style.cssText="display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:nowrap;margin-top:8px";
+    header.style.paddingRight="max(16px,env(safe-area-inset-right,0px))";
+    const iconStyle="position:relative;inset:auto;width:44px;height:44px;min-width:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid #ffffff50;border-radius:12px;background:#ffffff12;color:#fff;cursor:pointer";
+    bell.style.cssText=iconStyle;toolbar.append(bell);
+    const settings=node("button","","finance-header-settings");settings.type="button";settings.style.cssText=iconStyle;settings.title="Configurações";settings.setAttribute("aria-label","Configurações");settings.setAttribute("aria-haspopup","dialog");
+    settings.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="7"/></svg>';
+    const preferences=node("dialog","","finance-notifications-dialog");preferences.setAttribute("aria-label","Configurações");
+    const prefHeading=node("div","","finance-notifications-heading"),prefTitle=node("h2","Configurações"),prefClose=node("button","Fechar","btn-ghost");prefClose.type="button";prefClose.onclick=()=>preferences.close();prefHeading.append(prefTitle,prefClose);preferences.append(prefHeading);
+    const links=node("div","","finance-notifications-body");links.style.cssText="display:grid;gap:12px;margin-top:16px";
+    for(const [label,href] of [["Compartilhamento com o Casal","contas.html#couple-budget"],["Minha conta, assinatura e privacidade","ajuda.html#conta-ajuda"],["Ajuda e Tour","ajuda.html"]]){const link=node("a",label,"btn-ghost");link.href=href;links.append(link);}
+    links.append(node("p","Para compartilhar ou revogar seus totais, selecione Casal em Contas a pagar e abra Controlar o compartilhamento dos meus totais.","muted"));preferences.append(links);document.body.append(preferences);
+    settings.onclick=()=>{preferences.showModal();prefClose.focus();};preferences.addEventListener("close",()=>settings.focus());toolbar.append(settings);
+    const logout=document.getElementById("btn-sair");
+    if(logout){logout.style.cssText=iconStyle;logout.title="Sair";logout.setAttribute("aria-label","Sair");logout.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>';toolbar.append(logout);Auth.updateLogoutButton();if(logout.hidden)logout.style.display="none";}
+    header.append(toolbar);
     dialog=node("dialog","","finance-notifications-dialog");dialog.id="finance-notifications";dialog.setAttribute("aria-labelledby","finance-notifications-title");
     const heading=node("div","","finance-notifications-heading"),title=node("h2","Notificações do Casal");title.id="finance-notifications-title";
     const close=node("button","Fechar","btn-ghost");close.type="button";close.onclick=()=>dialog.close();heading.append(title,close);dialog.append(heading);
