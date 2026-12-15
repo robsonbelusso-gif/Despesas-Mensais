@@ -3664,9 +3664,10 @@ function initBottomNavViewport() {
     if(!height)return;
     const visibleHeight=viewport?viewport.height:window.innerHeight;
     const offset=viewport?viewport.offsetTop:0;
-    nav.style.setProperty("--finance-nav-top",Math.max(0,offset+visibleHeight-height)+"px");
+    nav.style.removeProperty("--finance-nav-top");
+    nav.style.setProperty("top","auto");nav.style.setProperty("bottom","0");nav.style.setProperty("transform","none");
     document.body.style.setProperty("--finance-bottomnav-height",height+"px");
-    nav.classList.add("viewport-pinned");
+    nav.classList.remove("viewport-pinned");
     document.body.classList.add("has-pinned-bottomnav");
     const focus=document.activeElement;
     const editing=focus&&(focus.matches("input,textarea,select")||focus.isContentEditable);
