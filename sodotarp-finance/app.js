@@ -1692,7 +1692,7 @@ function renderContas() {
         if (typeof offerUndo === "function") offerUndo("Baixa registrada.", async () => {
           if (Store.space.workspaceId !== paidWorkspace) throw new Error("Volte ao espaço original para desfazer.");
           await persistDesfazerBaixa(paidId, paidMonth);
-        });
+        }, 5000);
         setText("contas-msg", "Baixa registrada — só marca como paga, não cria lançamento.");
         const feedback=el("contas-msg");
         if(feedback){clearTimeout(feedback.financeFeedbackTimer);feedback.financeFeedbackTimer=setTimeout(()=>{if(feedback.textContent==="Baixa registrada — só marca como paga, não cria lançamento.")feedback.textContent="";},5000);}
@@ -2802,7 +2802,7 @@ const TOUR_STEPS = [
   {
     "pagina": "index.html",
     "titulo": "Pessoal e Casal",
-    "texto": "Alterne entre Pessoal e Casal. Crie o Casal ou entre com um convite. No orçamento do Casal, cada pessoa pode autorizar os totais de suas entradas e contas pessoais, mantendo os detalhes privados. O saldo previsto soma as rendas e desconta as contas pessoais e compartilhadas sem duplicar o rateio.",
+    "texto": "Alterne entre Pessoal e Casal. Crie o Casal ou entre com um convite. Na engrenagem Configurações, ao lado do sino, cada pessoa pode marcar ou desmarcar os totais de suas entradas e contas pessoais e salvar a escolha, mantendo os detalhes privados. O saldo previsto soma as rendas e desconta as contas pessoais e compartilhadas sem duplicar o rateio.",
     "seletor": ".space-switch"
   },
   {
