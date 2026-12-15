@@ -163,8 +163,8 @@
       }catch{if(generation===sharingGeneration)sharing.replaceChildren(node("p","Não foi possível consultar suas preferências. Feche e abra as configurações para tentar novamente.","muted"));}
     }preferences.append(links);document.body.append(preferences);
     settings.onclick=()=>{preferences.showModal();prefClose.focus();sharingDetails.open=false;reminders.open=false;security.open=false;resetMsg.textContent="";};preferences.addEventListener("close",()=>{sharingGeneration++;sharingDetails.open=false;reminders.open=false;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
-    const logout=document.getElementById("btn-sair");
-    if(logout){logout.style.cssText=iconStyle;logout.title="Sair";logout.setAttribute("aria-label","Sair");logout.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>';toolbar.append(logout);Auth.updateLogoutButton();logout.style.removeProperty("display");const syncLogout=()=>{logout.style.display=logout.hidden?"none":"inline-flex";};syncLogout();new MutationObserver(syncLogout).observe(logout,{attributes:true,attributeFilter:["hidden"]});}
+    const logout=node("button","","finance-header-signout");logout.type="button";logout.style.cssText=iconStyle+";flex:0 0 44px";logout.title="Sair";logout.setAttribute("aria-label","Sair");logout.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>';logout.onclick=()=>Auth.signOut();toolbar.append(logout);
+    const legacyLogout=document.getElementById("btn-sair");if(legacyLogout)legacyLogout.style.setProperty("display","none","important");
     header.append(toolbar);
     dialog=node("dialog","","finance-notifications-dialog");dialog.id="finance-notifications";dialog.setAttribute("aria-labelledby","finance-notifications-title");
     const heading=node("div","","finance-notifications-heading"),title=node("h2","Notificações do Casal");title.id="finance-notifications-title";
