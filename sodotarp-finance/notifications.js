@@ -108,8 +108,8 @@
     bell.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M9 20a3 3 0 0 0 6 0"/></svg>';
     badge=node("span","","finance-notification-count");badge.setAttribute("aria-hidden","true");badge.hidden=true;bell.append(badge);
     const toolbar=node("div","","finance-header-actions");
-    toolbar.style.cssText="display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:nowrap;margin-top:0;flex-shrink:0";
-    header.style.paddingRight="max(16px,env(safe-area-inset-right,0px))";header.style.display="flex";header.style.alignItems="center";header.style.justifyContent="space-between";header.style.gap="8px";const heading=header.querySelector("h1");if(heading){heading.style.minWidth="0";heading.style.whiteSpace="normal";heading.style.fontSize="clamp(1rem,4vw,1.25rem)";}
+    toolbar.style.cssText="display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:nowrap;margin-top:8px";
+    header.style.paddingRight="max(16px,env(safe-area-inset-right,0px))";
     const iconStyle="position:relative;inset:auto;width:44px;height:44px;min-width:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid #ffffff50;border-radius:12px;background:#ffffff12;color:#fff;cursor:pointer";
     bell.style.cssText=iconStyle;toolbar.append(bell);
     const settings=node("button","","finance-header-settings");settings.type="button";settings.style.cssText=iconStyle;settings.title="Configurações";settings.setAttribute("aria-label","Configurações");settings.setAttribute("aria-haspopup","dialog");
@@ -147,8 +147,8 @@
     }preferences.append(links);document.body.append(preferences);
     settings.onclick=()=>{preferences.showModal();prefClose.focus();void loadSharing();};preferences.addEventListener("close",()=>{sharingGeneration++;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
     const logout=document.getElementById("btn-sair");
-    if(logout){logout.style.cssText=iconStyle;logout.title="Sair";logout.setAttribute("aria-label","Sair");logout.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>';toolbar.append(logout);Auth.updateLogoutButton();logout.style.removeProperty("display");logout.style.setProperty("display","inline-flex");logout.classList.add("finance-header-logout");}
-    header.append(toolbar);const style=node("style");style.textContent=".finance-header-logout[hidden]{display:none!important}.finance-header-actions .finance-header-logout{width:44px!important;flex:none!important}";document.head.append(style);
+    if(logout){logout.style.cssText=iconStyle;logout.title="Sair";logout.setAttribute("aria-label","Sair");logout.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>';toolbar.append(logout);Auth.updateLogoutButton();if(logout.hidden)logout.style.display="none";}
+    header.append(toolbar);
     dialog=node("dialog","","finance-notifications-dialog");dialog.id="finance-notifications";dialog.setAttribute("aria-labelledby","finance-notifications-title");
     const heading=node("div","","finance-notifications-heading"),title=node("h2","Notificações do Casal");title.id="finance-notifications-title";
     const close=node("button","Fechar","btn-ghost");close.type="button";close.onclick=()=>dialog.close();heading.append(title,close);dialog.append(heading);
