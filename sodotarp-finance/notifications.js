@@ -117,8 +117,22 @@
     const preferences=node("dialog","","finance-notifications-dialog");preferences.setAttribute("aria-label","Configurações");
     const prefHeading=node("div","","finance-notifications-heading"),prefTitle=node("h2","Configurações"),prefClose=node("button","Fechar","btn-ghost");prefClose.type="button";prefClose.onclick=()=>preferences.close();prefHeading.append(prefTitle,prefClose);preferences.append(prefHeading);
     const links=node("div","","finance-notifications-body");links.style.cssText="display:grid;gap:12px;margin-top:16px";
-    for(const [label,href] of [["Minha conta, assinatura e privacidade","ajuda.html#conta-ajuda"],["Ajuda e Tour","ajuda.html"]]){const link=node("a",label,"btn-ghost");link.href=href;links.append(link);}
+    for(const [label,href] of [["Minha conta, assinatura e privacidade","ajuda.html#conta-ajuda"],["Integração com Telegram","ajuda.html#bot-ajuda"],["Exportação de dados","ajuda.html#finance-export-panel"],["Termos e privacidade","termos.html"],["Ajuda e Tour","ajuda.html"]]){const link=node("a",label,"btn-ghost");link.href=href;links.append(link);}
     const sharingDetails=node("details");const sharingSummary=node("summary","Compartilhamento Pessoal/Casal","btn-ghost");sharingSummary.style.cssText="cursor:pointer;width:100%;box-sizing:border-box;list-style-position:inside";const sharing=node("section","","card");sharingDetails.style.width="100%";sharingDetails.append(sharingSummary,sharing);links.prepend(sharingDetails);sharingDetails.addEventListener("toggle",()=>{if(sharingDetails.open)void loadSharing();else{sharingGeneration++;sharing.replaceChildren();}});
+    const reminders=node("details"),reminderSummary=node("summary","Preferências e lembretes de vencimento","btn-ghost"),reminderBody=node("section","","card");reminderSummary.style.cssText=sharingSummary.style.cssText;reminders.append(reminderSummary,reminderBody);sharingDetails.after(reminders);
+    let reminderGeneration=0;
+    reminders.addEventListener("toggle",async()=>{const generation=++reminderGeneration;reminderBody.replaceChildren();if(!reminders.open)return;
+      const uid=currentUser(),ws=typeof Store!=="undefined"?Store.space?.workspaceId:null;
+      if(!uid||!ws){reminderBody.append(node("p","Selecione um espaço válido."));return;}
+      reminderBody.append(node("p","Consultando preferências…"));
+      try{const api=await Auth.client();const {data,error}=await api.from("finance_preferencias").select("lembretes_ativos,lembretes_dias").eq("user_id",uid).eq("workspace_id",ws).maybeSingle();if(error)throw error;if(generation!==reminderGeneration)return;
+        const form=node("form"),enabled=node("input"),days=node("input"),label=node("label","Ativar lembretes neste espaço"),dayLabel=node("label","Dias de antecedência (0 a 14)"),save=node("button","Salvar preferências","btn"),msg=node("p");enabled.type="checkbox";enabled.checked=!!data?.lembretes_ativos;label.prepend(enabled);days.type="number";days.min="0";days.max="14";days.step="1";days.required=true;days.value=String(data?.lembretes_dias??3);dayLabel.append(days);save.type="submit";msg.setAttribute("role","status");form.append(label,dayLabel,save,msg);reminderBody.replaceChildren(node("p","Espaço atual: "+(Store.space.tipo==="casal"?"Casal":"Pessoal"),"muted"),form);
+        form.onsubmit=async e=>{e.preventDefault();if(save.disabled||currentUser()!==uid||Store.space?.workspaceId!==ws||generation!==reminderGeneration)return;save.disabled=true;try{const patch={lembretes_ativos:enabled.checked,lembretes_dias:Number(days.value),updated_at:new Date().toISOString()};const query=data?api.from("finance_preferencias").update(patch).eq("user_id",uid).eq("workspace_id",ws):api.from("finance_preferencias").upsert({user_id:uid,workspace_id:ws,...patch},{onConflict:"user_id,workspace_id"});const {error}=await query;if(error)throw error;if(typeof reloadExperiencePreferences==="function")await reloadExperiencePreferences();if(typeof renderExperience==="function")renderExperience();msg.textContent="Preferências salvas.";}catch{msg.textContent="Não foi possível salvar.";}finally{save.disabled=false;}};
+      }catch{if(generation===reminderGeneration)reminderBody.replaceChildren(node("p","Não foi possível consultar as preferências."));}
+    });
+    const coupleLink=node("button","Gerenciar vínculo com o Casal","btn-ghost");coupleLink.type="button";coupleLink.onclick=()=>{preferences.close();document.querySelector('[data-espaco="casal"]')?.click();};reminders.after(coupleLink);
+    const payment=node("button","Assinatura e pagamentos","btn-ghost");payment.type="button";payment.onclick=()=>{location.href="ajuda.html#conta-ajuda";};links.append(payment);
+    const signout=node("button","Sair da conta","btn-ghost");signout.type="button";signout.onclick=()=>Auth.signOut();links.append(signout);
     let sharingGeneration=0;
     async function loadSharing(){
       const generation=++sharingGeneration;sharing.replaceChildren(node("p","Consultando suas preferências…","muted"));
@@ -145,7 +159,7 @@
         };
       }catch{if(generation===sharingGeneration)sharing.replaceChildren(node("p","Não foi possível consultar suas preferências. Feche e abra as configurações para tentar novamente.","muted"));}
     }preferences.append(links);document.body.append(preferences);
-    settings.onclick=()=>{preferences.showModal();prefClose.focus();sharingDetails.open=false;};preferences.addEventListener("close",()=>{sharingGeneration++;sharingDetails.open=false;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
+    settings.onclick=()=>{preferences.showModal();prefClose.focus();sharingDetails.open=false;reminders.open=false;};preferences.addEventListener("close",()=>{sharingGeneration++;sharingDetails.open=false;reminders.open=false;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
     const logout=document.getElementById("btn-sair");
     if(logout){logout.style.cssText=iconStyle;logout.title="Sair";logout.setAttribute("aria-label","Sair");logout.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>';toolbar.append(logout);Auth.updateLogoutButton();if(logout.hidden)logout.style.display="none";}
     header.append(toolbar);
