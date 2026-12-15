@@ -1694,6 +1694,8 @@ function renderContas() {
           await persistDesfazerBaixa(paidId, paidMonth);
         });
         setText("contas-msg", "Baixa registrada — só marca como paga, não cria lançamento.");
+        const feedback=el("contas-msg");
+        if(feedback){clearTimeout(feedback.financeFeedbackTimer);feedback.financeFeedbackTimer=setTimeout(()=>{if(feedback.textContent==="Baixa registrada — só marca como paga, não cria lançamento.")feedback.textContent="";},5000);}
         render();
       }));
     });
