@@ -132,6 +132,9 @@
     });
     const coupleLink=node("button","Gerenciar vínculo com o Casal","btn-ghost");coupleLink.type="button";coupleLink.onclick=()=>{preferences.close();document.querySelector('[data-espaco="casal"]')?.click();};reminders.after(coupleLink);
     const payment=node("button","Assinatura e pagamentos","btn-ghost");payment.type="button";payment.onclick=()=>{location.href="ajuda.html#conta-ajuda";};links.append(payment);
+    const security=node("details"),securitySummary=node("summary","Segurança e alteração de senha","btn-ghost"),securityBody=node("section","","card");securitySummary.style.cssText=sharingSummary.style.cssText;security.append(securitySummary,securityBody);links.append(security);
+    const reset=node("button","Enviar link para alterar senha","btn-ghost"),resetMsg=node("p");reset.type="button";resetMsg.setAttribute("role","status");securityBody.append(node("p","Enviaremos um link seguro ao e-mail da sua conta. Nenhuma senha será solicitada aqui.","muted"),reset,resetMsg);
+    reset.onclick=async()=>{if(reset.disabled)return;reset.disabled=true;try{const session=await Auth.getSession(),email=session?.user?.email;if(!email)throw Error("Sessão indisponível");const api=await Auth.client();const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:new URL("login.html",location.href).href});if(error)throw error;resetMsg.textContent="Link enviado. Confira seu e-mail.";}catch{resetMsg.textContent="Não foi possível enviar o link. Tente novamente.";}finally{reset.disabled=false;}};
     const signout=node("button","Sair da conta","btn-ghost");signout.type="button";signout.onclick=()=>Auth.signOut();links.append(signout);
     let sharingGeneration=0;
     async function loadSharing(){
@@ -159,7 +162,7 @@
         };
       }catch{if(generation===sharingGeneration)sharing.replaceChildren(node("p","Não foi possível consultar suas preferências. Feche e abra as configurações para tentar novamente.","muted"));}
     }preferences.append(links);document.body.append(preferences);
-    settings.onclick=()=>{preferences.showModal();prefClose.focus();sharingDetails.open=false;reminders.open=false;};preferences.addEventListener("close",()=>{sharingGeneration++;sharingDetails.open=false;reminders.open=false;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
+    settings.onclick=()=>{preferences.showModal();prefClose.focus();sharingDetails.open=false;reminders.open=false;security.open=false;resetMsg.textContent="";};preferences.addEventListener("close",()=>{sharingGeneration++;sharingDetails.open=false;reminders.open=false;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
     const logout=document.getElementById("btn-sair");
     if(logout){logout.style.cssText=iconStyle;logout.title="Sair";logout.setAttribute("aria-label","Sair");logout.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>';toolbar.append(logout);Auth.updateLogoutButton();if(logout.hidden)logout.style.display="none";}
     header.append(toolbar);
