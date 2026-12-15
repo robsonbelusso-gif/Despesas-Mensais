@@ -118,14 +118,14 @@
     const prefHeading=node("div","","finance-notifications-heading"),prefTitle=node("h2","Configurações"),prefClose=node("button","Fechar","btn-ghost");prefClose.type="button";prefClose.onclick=()=>preferences.close();prefHeading.append(prefTitle,prefClose);preferences.append(prefHeading);
     const links=node("div","","finance-notifications-body");links.style.cssText="display:grid;gap:12px;margin-top:16px";
     for(const [label,href] of [["Minha conta, assinatura e privacidade","ajuda.html#conta-ajuda"],["Ajuda e Tour","ajuda.html"]]){const link=node("a",label,"btn-ghost");link.href=href;links.append(link);}
-    const sharing=node("section","","card");links.prepend(sharing);
+    const sharingDetails=node("details");const sharingSummary=node("summary","Compartilhamento Pessoal/Casal","btn-ghost");sharingSummary.style.cssText="cursor:pointer;width:100%;box-sizing:border-box;list-style-position:inside";const sharing=node("section","","card");sharingDetails.style.width="100%";sharingDetails.append(sharingSummary,sharing);links.prepend(sharingDetails);sharingDetails.addEventListener("toggle",()=>{if(sharingDetails.open)void loadSharing();else{sharingGeneration++;sharing.replaceChildren();}});
     let sharingGeneration=0;
     async function loadSharing(){
-      const generation=++sharingGeneration;sharing.replaceChildren(node("h3","Compartilhamento Pessoal/Casal"),node("p","Consultando suas preferências…","muted"));
+      const generation=++sharingGeneration;sharing.replaceChildren(node("p","Consultando suas preferências…","muted"));
       try{
         const uid=currentUser(),spaces=await Auth.loadSpaces(),ws=spaces?.find(x=>x.tipo==="casal")?.workspaceId;
         if(generation!==sharingGeneration||uid!==currentUser())return;
-        if(!ws){sharing.replaceChildren(node("h3","Compartilhamento Pessoal/Casal"),node("p","Não foi possível localizar um Casal vinculado. Confira seu vínculo no aplicativo.","muted"));return;}
+        if(!ws){sharing.replaceChildren(node("p","Não foi possível localizar um Casal vinculado. Confira seu vínculo no aplicativo.","muted"));return;}
         const api=await Auth.client(),month=new Date().toLocaleDateString("sv-SE").slice(0,7);
         const {data,error}=await api.rpc("finance_orcamento_casal",{p_workspace:ws,p_mes:month});if(error)throw error;
         if(generation!==sharingGeneration||uid!==currentUser())return;
@@ -133,7 +133,7 @@
         const form=node("form"),income=node("input"),accounts=node("input");income.type=accounts.type="checkbox";income.checked=!!mine.compartilha_entradas;accounts.checked=!!mine.compartilha_contas;
         for(const [input,label] of [[income,"Compartilhar total das entradas mensais"],[accounts,"Compartilhar total das contas pessoais por mês"]]){const row=node("label","","check");row.append(input,document.createTextNode(label));form.append(row);}
         const save=node("button","Salvar alterações","btn"),msg=node("p");save.type="submit";msg.setAttribute("role","status");form.append(save,msg);
-        sharing.replaceChildren(node("h3","Compartilhamento Pessoal/Casal"),node("p","Somente os totais autorizados são compartilhados. Seus lançamentos e descrições permanecem privados.","muted"),form);
+        sharing.replaceChildren(node("p","Somente os totais autorizados são compartilhados. Seus lançamentos e descrições permanecem privados.","muted"),form);
         form.onsubmit=async event=>{event.preventDefault();if(save.disabled||uid!==currentUser()||generation!==sharingGeneration)return;
           const p_entradas=income.checked,p_contas=accounts.checked;
           if((p_entradas&&!mine.compartilha_entradas||p_contas&&!mine.compartilha_contas)&&!confirm("Autorizar o compartilhamento dos totais selecionados com seu Casal?"))return;
@@ -143,9 +143,9 @@
             if(typeof invalidateCoupleBudget==="function")invalidateCoupleBudget();if(typeof renderCoupleBudget==="function")renderCoupleBudget();
           }catch{msg.textContent="Não foi possível salvar. Tente novamente.";}finally{save.disabled=income.disabled=accounts.disabled=false;}
         };
-      }catch{if(generation===sharingGeneration)sharing.replaceChildren(node("h3","Compartilhamento Pessoal/Casal"),node("p","Não foi possível consultar suas preferências. Feche e abra as configurações para tentar novamente.","muted"));}
+      }catch{if(generation===sharingGeneration)sharing.replaceChildren(node("p","Não foi possível consultar suas preferências. Feche e abra as configurações para tentar novamente.","muted"));}
     }preferences.append(links);document.body.append(preferences);
-    settings.onclick=()=>{preferences.showModal();prefClose.focus();void loadSharing();};preferences.addEventListener("close",()=>{sharingGeneration++;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
+    settings.onclick=()=>{preferences.showModal();prefClose.focus();sharingDetails.open=false;};preferences.addEventListener("close",()=>{sharingGeneration++;sharingDetails.open=false;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
     const logout=document.getElementById("btn-sair");
     if(logout){logout.style.cssText=iconStyle;logout.title="Sair";logout.setAttribute("aria-label","Sair");logout.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>';toolbar.append(logout);Auth.updateLogoutButton();if(logout.hidden)logout.style.display="none";}
     header.append(toolbar);
