@@ -188,19 +188,20 @@ function renderInvoices() {
     host.append(section);
   }
 }
-function offerUndo(label, action) {
+function offerUndo(label, action, duration = 0) {
   const host = document.getElementById('undo-notice') || document.createElement('div');
   host.id = 'undo-notice'; host.className = 'undo-notice'; host.setAttribute('role','status');
-  undoAction = action; host.replaceChildren(textElement('span', label));
+  clearTimeout(host.financeUndoTimer); undoAction = action; host.replaceChildren(textElement('span', label));
   const button = textElement('button','Desfazer','btn-ghost'); button.type='button';
   button.addEventListener('click', async () => {
     if (!undoAction) return;
-    button.disabled=true; const undo = undoAction;
+    clearTimeout(host.financeUndoTimer); button.disabled=true; const undo = undoAction;
     try { await undo(); undoAction=null; host.remove(); render(); featureMessage('Ação desfeita.'); }
     catch { button.disabled=false; featureMessage('Não foi possível desfazer agora. Tente novamente.'); }
   });
   const close = textElement('button','Fechar','btn-link'); close.type='button';close.addEventListener('click',()=>{undoAction=null;host.remove();});
   host.append(button,close);document.body.append(host);
+  if(duration>0)host.financeUndoTimer=setTimeout(()=>{if(undoAction===action){undoAction=null;host.remove();}},duration);
 }
 function renderExperience() {
   renderFavorites(); renderForecast(); renderReminders(); renderCoupleSummary(); renderInvoices(); populateInvoiceSettings();
