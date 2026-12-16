@@ -2885,7 +2885,8 @@ function mostrarLinkAdmin() {
   a.href = "admin.html";
   a.dataset.nav = "admin";
   a.innerHTML = '<span>Admin</span>';
-  nav.appendChild(a);
+  marcarPaginaFinance(a);
+  (nav.querySelector(".finance-nav-admin") || nav).append(a);
 }
 function mostrarAvisoTrial() {
   if (!assinatura || assinatura.status !== "trial") return;
@@ -3910,22 +3911,73 @@ function initBottomNavViewport() {
   update();
 }
 
+const FINANCE_NAV_ICONS = {
+  dashboard: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  relatorio: "M4 3v17h17M9 15v-4m5 4V7m5 8V4",
+  lancamentos: "M5 12h14m-6-6 6 6-6 6",
+  entradas: "M19 12H5m6-6-6 6 6 6",
+  contas: "M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
+  fixas: "M6 3v4m12-4v4M3 9h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z",
+  cartoes: "M3 10h18M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z",
+  metas: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-5 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+  lancar: "M5 12h14M12 5v14",
+  telegram: "m3 10 18-6-5 16-5-5-4 3 1-6 9-6",
+  menu: "M4 6h16M4 12h16M4 18h16",
+};
+function financeNavIcon(key) {
+  const ns="http://www.w3.org/2000/svg";
+  const svg=document.createElementNS(ns,"svg"), path=document.createElementNS(ns,"path");
+  svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","18");svg.setAttribute("height","18");
+  svg.setAttribute("aria-hidden","true");svg.setAttribute("focusable","false");
+  path.setAttribute("d",FINANCE_NAV_ICONS[key]);path.setAttribute("fill","none");path.setAttribute("stroke","currentColor");
+  path.setAttribute("stroke-width","1.7");path.setAttribute("stroke-linecap","round");path.setAttribute("stroke-linejoin","round");
+  svg.append(path);return svg;
+}
+function marcarPaginaFinance(link) {
+  const active=link.dataset.nav===(document.body.dataset.page||"dashboard");
+  link.classList.toggle("active",active);
+  if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+}
+function agruparMenuFinance(links,status) {
+  const take=(container,keys)=>keys.forEach(key=>{
+    const link=links.querySelector('[data-nav="'+key+'"]');
+    if(!link)return;
+    if(FINANCE_NAV_ICONS[key])link.prepend(financeNavIcon(key));
+    container.append(link);
+  });
+  const launch=document.createElement("div");launch.className="finance-nav-launch";
+  take(launch,["lancar"]);links.prepend(launch);
+  const group=(title,keys,extra="")=>{
+    const area=document.createElement("section");area.className="finance-nav-group "+extra;
+    const caption=document.createElement("h2");caption.textContent=title;area.append(caption);
+    take(area,keys);links.append(area);return area;
+  };
+  group("Visão geral",["dashboard","relatorio"]);
+  group("Movimentações",["lancamentos","entradas","contas","fixas","cartoes"]);
+  group("Planejamento",["metas"]);
+  const utilities=document.createElement("div");utilities.className="finance-nav-utilities";
+  take(utilities,["telegram","ajuda","suporte"]);
+  const logout=status?.querySelector(".nav-logout");if(logout)utilities.append(logout);
+  links.append(utilities);
+  group("Administração",["admin","admin-suporte"],"finance-nav-admin");
+  links.classList.add("finance-menu-layout");
+}
 function initMobileMoreNav() {
   const nav=document.querySelector(".bottomnav");
   const top=document.querySelector("nav.topnav");
   const panel=top?.querySelector(".mobile-menu-panel");
   const links=panel?.querySelector(".page-nav");
-  if(!nav||!panel||!links||document.getElementById("mobile-more-dialog"))return;
-  const old=nav.querySelector('[data-nav="relatorio"]');
-  if(!old)return;
+  const header=document.querySelector("body > header");
+  if(!nav||!panel||!links||!header||document.getElementById("mobile-more-dialog"))return;
+  nav.querySelectorAll("a[data-nav]").forEach(link=>{
+    if(FINANCE_NAV_ICONS[link.dataset.nav]&&!link.querySelector("svg"))link.prepend(financeNavIcon(link.dataset.nav));
+  });
   const more=document.createElement("button");
-  more.type="button";more.className="mobile-more-button";more.textContent="Menu";
+  more.type="button";more.className="finance-header-more";more.append(financeNavIcon("menu"),"Mais");
   more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-controls","mobile-more-dialog");
-  old.replaceWith(more);
-  const bot=nav.querySelector('[data-nav="telegram"]');
-  if(bot)bot.after(more);
+  header.classList.add("finance-menu-header");header.append(more);
   const dialog=document.createElement("dialog");
-  dialog.id="mobile-more-dialog";dialog.className="mobile-more-dialog";
+  dialog.id="mobile-more-dialog";dialog.className="mobile-more-dialog finance-menu-dialog";
   dialog.setAttribute("aria-labelledby","mobile-more-title");
   const heading=document.createElement("div");heading.className="mobile-more-heading";
   const title=document.createElement("h2");title.id="mobile-more-title";title.textContent="Menu";
@@ -3933,21 +3985,27 @@ function initMobileMoreNav() {
   heading.append(title,close);dialog.append(heading);
   const content=document.createElement("div");content.className="mobile-more-content";dialog.append(content);
   document.body.append(dialog);
-  const status=panel.querySelector(".topnav-status");
+  const status=panel.querySelector(".topnav-status"), space=top.querySelector(".space-switch");
   const mobile=window.matchMedia("(max-width: 899px)");
   const dismiss=()=>{if(dialog.open)dialog.close();};
   const sync=()=>{
     dismiss();
+    if(space)top.prepend(space);
     const target=mobile.matches?content:panel;
     target.append(links);if(status)target.append(status);
   };
   sync();mobile.addEventListener?.("change",sync);
-  more.addEventListener("click",()=>{dialog.showModal();document.body.classList.add("finance-more-open");close.focus({preventScroll:true});});
+  more.addEventListener("click",()=>{
+    dialog.showModal();if(space)content.prepend(space);
+    document.body.classList.add("finance-more-open");close.focus({preventScroll:true});
+  });
   close.addEventListener("click",dismiss);
-  dialog.addEventListener("close",()=>{document.body.classList.remove("finance-more-open");if(mobile.matches)more.focus({preventScroll:true});});
+  dialog.addEventListener("close",()=>{
+    document.body.classList.remove("finance-more-open");if(space)top.prepend(space);
+    if(mobile.matches)more.focus({preventScroll:true});
+  });
   content.addEventListener("click",event=>{if(event.target.closest("a[href]"))dismiss();});
-  const mainPages=["dashboard","lancar","contas","lancamentos"];
-  more.classList.toggle("active",!mainPages.includes(document.body.dataset.page||"dashboard"));
+  document.body.classList.add("finance-menu-ready");
 }
 
 function initNav() {
@@ -4007,11 +4065,9 @@ function initNav() {
   if (navLinks && isOwner() && !navLinks.querySelector('[data-nav="admin-suporte"]')) {
     const link=document.createElement("a");link.className="nav-btn";link.href="admin-suporte.html";link.dataset.nav="admin-suporte";link.textContent="Admin · Suporte";navLinks.append(link);
   }
+  if(navLinks)agruparMenuFinance(navLinks,status);
   void refreshSupportNav();
-  const page = document.body.dataset.page || "dashboard";
-  document.querySelectorAll("[data-nav]").forEach((a) => {
-    if (a.dataset.nav === page) a.classList.add("active");
-  });
+  document.querySelectorAll("[data-nav]").forEach(marcarPaginaFinance);
 }
 
 /* ---------- Inicialização ---------- */
