@@ -7,7 +7,7 @@
 // ("o valor correto é", "pago") são ignoradas na descrição.
 // Secrets (Edge Function → Settings): TELEGRAM_BOT_TOKEN, SUPABASE_URL,
 // SUPABASE_SERVICE_ROLE_KEY, OCR_API_KEY (opcional; padrão "helloworld" p/ teste),
-// TELEGRAM_SECRET (opcional; mesmo valor do secret_token do setWebhook).
+// TELEGRAM_SECRET (obrigatório; mesmo valor configurado no webhook).
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 
 const TG = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
@@ -992,12 +992,11 @@ async function ensureNativeMenu():Promise<boolean>{
 }
 
 serve(async (req) => {
-  if (req.method !== "POST") return Response.json({nativeMenuReady:await ensureNativeMenu()});
+  if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { Allow: "POST" } });
+  if (!TG_SECRET.trim()) return new Response("webhook unavailable", { status: 503 });
+  const sig = req.headers.get("x-telegram-bot-api-secret-token") || "";
+  if (sig !== TG_SECRET) return new Response("unauthorized", { status: 401 });
   const body = await req.json().catch(() => ({}));
-  if (TG_SECRET) {
-    const sig = req.headers.get("x-telegram-bot-api-secret-token") || "";
-    if (sig !== TG_SECRET) return new Response("unauthorized", { status: 401 });
-  }
   const update = body;
   await ensureNativeMenu();
   try {
