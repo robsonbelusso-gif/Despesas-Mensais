@@ -67,7 +67,11 @@
   <section class="card" id="report-changes"><h2>O que mudou por categoria</h2><p class="muted">Até seis maiores variações em reais, incluindo aumentos e reduções. A comparação segue o mês selecionado e seu mês anterior.</p><ul id="report-category-changes" class="report-changes-list"></ul></section>
   <section class="card" aria-labelledby="report-people-title">
     <h2 id="report-people-title">Gastos por pessoa</h2>
-    <p class="muted" id="report-people-period"></p>
+    <p class="muted" id="report-people-period" tabindex="-1"></p>
+    <div id="report-people-period-notice" hidden>
+      <p><strong>Período diferente do mês do relatório</strong></p>
+      <button class="btn-ghost" type="button" id="report-people-use-report-month">Usar mês do relatório</button>
+    </div>
     <div id="rel-pessoa"></div>
     <details class="report-analysis" id="report-analysis">
       <summary>Escolher outro período para gastos por pessoa</summary>
@@ -115,7 +119,7 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=160"></script>
-<script src="app.js?v=20261216-maiores1"></script>
+<script src="app.js?v=20261216-rel-periodo1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
