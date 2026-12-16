@@ -46,9 +46,7 @@ create table if not exists public.workspace_members (
   primary key (workspace_id, user_id)
 );
 
--- Lançamentos (novos E histórico). O histórico de 259 lançamentos do
--- casal (12/09 a 06/12/2026) é migrado para cá com historico=true, no
--- workspace Casal de duas pessoas — e só eles o veem, via RLS.
+-- Lançamentos de cada espaço, com regras por registro (RLS).
 -- Cada lançamento tem dono (user_id) E espaço (workspace_id).
 -- Espaço pessoal: workspace_id = auth.uid().
 create table if not exists public.lancamentos (
@@ -218,12 +216,7 @@ window.SEIVA_CONFIG = {
 
 ## Como funciona por dentro
 
-- **Base histórica (259 lançamentos, R$ 34.591,34):** migrada para a
-  tabela `lancamentos` no Supabase, com `historico = true`, no espaço
-  Casal de duas pessoas. Só os dois a veem (RLS). O arquivo `data.js`
-  ficou vazio e não contém mais os dados do casal. Linhas históricas
-  não mostram o botão "excluir" no app e a policy de delete do banco
-  também impede apagá-las — nem por API direta.
+- **Base histórica:** protegida no banco pelas permissões do espaço. Nunca inclua dados reais no arquivo `data.js` ou em exemplos.
 - **Lançamentos novos:** vão para a tabela `lancamentos` no Supabase,
   sempre com `workspace_id` + `user_id`, e são lidos só por quem é
   membro daquele espaço. O `localStorage` passa a ser só um cache para
