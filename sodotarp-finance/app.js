@@ -605,6 +605,7 @@ function renderDaily(all, target = {}) {
   const host = el(target.chartId || "daily-chart");
   if (!host) return;
   const titleId = target.titleId || "daily-title";
+  const readout = target.readoutId ? el(target.readoutId) : null;
   // No Dashboard, o seletor principal define o mês; no Relatório, vale o período da análise.
   const legenda = el(target.legendId || (target.chartId ? "" : "daily-legend"));
   if (legenda) {
@@ -626,21 +627,35 @@ function renderDaily(all, target = {}) {
   const list = all.filter((t) => monthOfDate(t.data) === mes);
   const days = [...new Set(list.map((t) => t.data))].sort();
   if (!target.chartId) setText(titleId, `Lançamentos por dia — ${monthName(mes)}`);
-  if(!days.length){host.innerHTML='<p class="muted">Nenhum lançamento com data neste mês.</p>';return;}
+  if(!days.length){if(readout)readout.textContent="";host.innerHTML='<p class="muted">Nenhum lançamento com data neste mês.</p>';return;}
+  const selected=days.includes(host.dataset.selectedDay)?host.dataset.selectedDay:days[days.length-1];
+  if(readout)host.dataset.selectedDay=selected;
   const max = Math.max(...days.map((d) => list.filter((t) => t.data === d).reduce((s, t) => s + t.valor, 0)), 1);
   host.replaceChildren(...days.map((d) => {
     const dayTx = list.filter((t) => t.data === d);
     const grupos = totaisPorPessoa(dayTx);
     const total = grupos.reduce((s, [, valor]) => s + valor, 0);
-    const barra = document.createElement("div");
-    barra.className = "vbar";
+    const barra = document.createElement(readout?"button":"div");
+    barra.className = readout?"vbar dashboard-day-bar":"vbar";
     barra.title = formatISODate(d) + ": " + brl(total) + " (" + grupos.map(([nome, valor]) => nome + " " + brl(valor)).join(" · ") + ")";
+    if(readout){
+      barra.type="button";barra.setAttribute("aria-label",barra.title);
+      barra.setAttribute("aria-pressed",String(d===selected));
+      const message=formatISODate(d)+" · "+brl(total);
+      if(d===selected)readout.textContent=message;
+      barra.addEventListener("click",()=>{
+        host.dataset.selectedDay=d;
+        host.querySelectorAll(".dashboard-day-bar").forEach(button=>button.setAttribute("aria-pressed",String(button===barra)));
+        readout.textContent=message;
+      });
+    }
     const segmentos = grupos.map(([nome, valor], pos) => {
       const estilo = spaceTipo === "casal" && nome === "Outros lançamentos" && pos >= nomesDoEspaco.length
         ? "vbar-outros" : ["vbar-r", "vbar-y", "vbar-outros"][Math.min(pos, 2)];
-      return '<div class="vbar-fill ' + estilo + '" style="height:' + (valor / max) * 100 + '%"></div>';
+      return '<span class="vbar-fill ' + estilo + '" style="height:' + (valor / max) * 100 + '%"></span>';
     }).join("");
-    barra.innerHTML = '<div class="vbar-value">' + brl(total) + '</div><div class="vbar-track">' + segmentos + '</div><div class="vbar-label">' + d.slice(8, 10) + '</div>';
+    const track='<span class="vbar-track" aria-hidden="true">'+segmentos+'</span>';
+    barra.innerHTML = (readout?'':'<span class="vbar-value">'+brl(total)+'</span>') + track + '<span class="vbar-label">' + d.slice(8, 10) + '</span>';
     return barra;
   }));
 
@@ -995,7 +1010,7 @@ function renderDashboardVisuals(mes, all = realizedLedger().transactions){
  const monthly=sumBy(windowRows,t=>monthOfDate(t.data)).sort((a,b)=>a[0].localeCompare(b[0]));
  renderDashboardTable("monthly",monthly.map(([label,value])=>[monthName(label),value]));
  const dated=current.filter(t=>!t._paymentVirtual);
- renderDaily(dated,{chartId:"dashboard-daily-bars",legendId:"dashboard-daily-legend",month:mes});
+ renderDaily(dated,{chartId:"dashboard-daily-bars",legendId:"dashboard-daily-legend",readoutId:"dashboard-daily-readout",month:mes});
  const daily=sumBy(dated,t=>t.data).sort((a,b)=>a[0].localeCompare(b[0]));
  renderDashboardTable("daily",daily.map(([date,value])=>{
   const detail=spaceTipo==="casal"?totaisPorPessoa(dated.filter(t=>t.data===date)).filter(([,amount])=>amount>0).map(([name,amount])=>name+" "+brl(amount)).join(" · "):"";
@@ -1004,19 +1019,36 @@ function renderDashboardVisuals(mes, all = realizedLedger().transactions){
  renderKpis(current);
 }
 
+function syncDashboardMonthOptions(select,selected){
+  if(select.tagName!=="SELECT"){select.value=selected;return;}
+  const valid=m=>typeof m==="string"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+  const current=currentMonth();
+  const months=[...new Set([
+    current,selected,...Array.from({length:37},(_,i)=>addMonths(current,i-18)),
+    ...novos.map(t=>typeof t.data==="string"?t.data.slice(0,7):""),
+    ...contas.map(c=>c.inicio_mes),...contasPag.map(p=>p.mes)
+  ].filter(valid))].sort().reverse();
+  const signature=months.join(",");
+  if(select.dataset.months!==signature){
+    select.replaceChildren(...months.map(month=>new Option(monthName(month),month)));
+    select.dataset.months=signature;
+  }
+  select.value=valid(selected)?selected:current;
+}
+
 function initDashboardMonth(){
   const plannedMonth=el("dashboard-planned-month");
-  if(plannedMonth){
-    plannedMonth.value=currentMonth();
-    plannedMonth.addEventListener("change",()=>{if(!plannedMonth.value)plannedMonth.value=currentMonth();renderPlannedTotals();});
-    const moveMonth=offset=>{
-      plannedMonth.value=offset===0?currentMonth():addMonths(plannedMonth.value||currentMonth(),offset);
-      renderPlannedTotals();
-    };
-    el("dashboard-month-prev")?.addEventListener("click",()=>moveMonth(-1));
-    el("dashboard-month-current")?.addEventListener("click",()=>moveMonth(0));
-    el("dashboard-month-next")?.addEventListener("click",()=>moveMonth(1));
-  }
+  if(!plannedMonth)return;
+  syncDashboardMonthOptions(plannedMonth,currentMonth());
+  plannedMonth.addEventListener("change",renderPlannedTotals);
+  const moveMonth=offset=>{
+    const month=offset===0?currentMonth():addMonths(plannedMonth.value||currentMonth(),offset);
+    syncDashboardMonthOptions(plannedMonth,month);
+    renderPlannedTotals();
+  };
+  el("dashboard-month-prev")?.addEventListener("click",()=>moveMonth(-1));
+  el("dashboard-month-current")?.addEventListener("click",()=>moveMonth(0));
+  el("dashboard-month-next")?.addEventListener("click",()=>moveMonth(1));
 }
 
 function initDashboardVisuals(){
@@ -1038,7 +1070,9 @@ function renderPlannedTotals(){
  const host=el("dashboard-planned-totals");
  const list=el("dashboard-planned-list");
  if(!host||!list)return;
- const mes=el("dashboard-planned-month").value||currentMonth();
+ const monthControl=el("dashboard-planned-month");
+ const mes=monthControl.value||currentMonth();
+ syncDashboardMonthOptions(monthControl,mes);
  const data=monthlyAccountOverview(mes),realized=realizedMonth(mes);
  renderDashboardVisuals(mes);
  setText("base-note",spaceTipo==="casal"?"Espaço Casal":"Espaço Pessoal");
