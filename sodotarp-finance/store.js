@@ -855,7 +855,8 @@ const Store = {
   },
   canMoveExpense(item) {
     return this._remoteExpenseSpaces().some(s => s.workspaceId !== this.space.workspaceId)
-      && item?.user_id === this.uid && item.workspace_id === this.space.workspaceId
+      && !!item?.user_id && item.workspace_id === this.space.workspaceId
+      && (item.user_id === this.uid || this.space.tipo === "casal")
       && !item.historico && (item.kind || "expense") === "expense"
       && !item.despesa_fixa_id && item.origem !== "Compra parcelada"
       && !this.contas.some(c => c.compra_lancamento_id === item.id)
@@ -865,10 +866,10 @@ const Store = {
     const item = currentList.find(t => t.id === id);
     const from = this.space, to = this._remoteExpenseSpaces().find(s => s.tipo === toType);
     if(!this.canMoveExpense(item) || !to || to.workspaceId === from.workspaceId)
-      throw new Error("Só quem lançou pode mover um gasto avulso para o outro espaço.");
+      throw new Error("Só é possível mover um gasto avulso para o outro espaço.");
     const client = await this._ensureClient();
     const {data,error} = await client.rpc("finance_mover_lancamento", {
-      p_id:id, p_origem:from.workspaceId, p_destino:to.workspaceId
+      p_id:id, p_origem:from.workspaceId, p_tipo_destino:to.tipo
     });
     if(error) {
       if(error.code === "42501") throw new Error(error.message);
