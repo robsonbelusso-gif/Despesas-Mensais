@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/relatorio.html">
 <link rel="stylesheet" href="styles.css?v=140">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="report.css?v=145">
+<link rel="stylesheet" href="report.css?v=20261216-rel-atalhos1">
 <link rel="stylesheet" href="dashboard.css?v=20261216-resumo1">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
@@ -65,33 +65,28 @@
     <div class="filters"><select id="dash-categoria" aria-label="Categoria"></select><select id="dash-pagamento" aria-label="Pagamento"></select><select id="dash-pessoa" aria-label="Pessoa"></select></div>
   </details><p class="muted report-filter-note">Os filtros valem para os gastos e gráficos, não para as contas previstas nem para o saldo.</p>
   <section class="card" id="report-changes"><h2>O que mudou por categoria</h2><p class="muted">Até seis maiores variações em reais, incluindo aumentos e reduções. A comparação segue o mês selecionado e seu mês anterior.</p><ul id="report-category-changes" class="report-changes-list"></ul></section>
-  <section class="card" aria-labelledby="report-people-title">
-    <h2 id="report-people-title">Gastos por pessoa</h2>
+  <section class="card" id="periodo-card" aria-labelledby="report-people-title">
+    <div class="report-people-heading">
+      <h2 id="report-people-title">Gastos por pessoa</h2>
+      <div class="report-period-presets" id="report-period-presets" role="group" aria-label="Período de gastos por pessoa">
+        <button type="button" data-periodo="mes-atual" aria-pressed="false">Mês atual</button>
+        <button type="button" data-periodo="mes-anterior" aria-pressed="false">Mês anterior</button>
+        <button type="button" data-periodo="proximo-mes" aria-pressed="false">Próximo mês</button>
+        <button type="button" data-periodo="personalizado" aria-pressed="false" aria-controls="periodo-custom">Personalizado</button>
+      </div>
+    </div>
+    <div class="report-people-dates" id="periodo-custom" hidden>
+      <div><label for="f-periodo-inicio">De</label><input id="f-periodo-inicio" type="date"></div>
+      <div><label for="f-periodo-fim">Até</label><input id="f-periodo-fim" type="date"></div>
+      <p class="muted">Contas pagas usam os meses de competência envolvidos.</p>
+    </div>
     <p class="muted" id="report-people-period" tabindex="-1"></p>
     <div id="report-people-period-notice" hidden>
       <p><strong>Período diferente do mês do relatório</strong></p>
       <button class="btn-ghost" type="button" id="report-people-use-report-month">Usar mês do relatório</button>
     </div>
     <div id="rel-pessoa"></div>
-    <details class="report-analysis" id="report-analysis">
-      <summary>Escolher outro período para gastos por pessoa</summary>
-  <section class="card" id="periodo-card">
-    <div class="period-heading"><h2>Período</h2></div>
-    <div class="periodo-btns" role="group" aria-label="Período">
-      <button type="button" data-periodo="mes-relatorio" class="active">Mês do relatório</button>
-      <button type="button" data-periodo="mes-atual">Mês atual</button>
-      <button type="button" data-periodo="mes-anterior">Mês anterior</button>
-      <button type="button" data-periodo="ano-atual">Ano atual</button>
-      <button type="button" data-periodo="personalizado">Personalizado</button>
-    </div>
-    <div class="row" id="periodo-custom" hidden>
-      <div><label for="f-periodo-inicio">De</label><input id="f-periodo-inicio" type="date"></div>
-      <div><label for="f-periodo-fim">Até</label><input id="f-periodo-fim" type="date"></div>
-    </div>
     <span class="muted" id="atualizado-em" role="status"></span>
-    <p class="muted" id="periodo-resumo"></p>
-  </section>
-    </details>
   </section>
   <section class="card"><h2>Realizado, pendências e saldo</h2><div class="kpis" id="report-account-totals"></div><div id="report-account-list"></div><p class="muted">Segue o mês do relatório e o espaço selecionado. Previsão de gasto é realizado mais contas pendentes sem lançamento correspondente. O saldo previsto desconta essa previsão das entradas; no Pessoal inclui sua parte das contas do Casal. No Casal, contas pessoais dependem de autorização e gastos avulsos pessoais não são compartilhados. Não é extrato nem saldo bancário. Baixas são atribuídas ao mês de competência.</p></section>
   <section class="card" id="couple-month-summary" hidden></section>
@@ -119,7 +114,7 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=160"></script>
-<script src="app.js?v=20261216-rel-periodo1"></script>
+<script src="app.js?v=20261216-rel-atalhos1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
