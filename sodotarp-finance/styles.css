@@ -6,9 +6,9 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
-header { background: var(--green-dark); color: #fff; padding: 20px 16px; }
-header h1 { margin: 0; font-size: 1.5rem; }
-header p { margin: 4px 0 0; opacity: .85; }
+body > header { background: var(--green-dark); color: #fff; padding: 20px 16px; }
+body > header h1 { margin: 0; font-size: 1.5rem; }
+body > header p { margin: 4px 0 0; opacity: .85; }
 main { max-width: 1080px; margin: 0 auto; padding: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
 h2 { margin: 0 0 12px; font-size: 1.15rem; }
@@ -59,7 +59,7 @@ h3 { margin: 0 0 8px; font-size: 1rem; }
    coluna lateral, por isso ela só aparece com altura mínima. */
 @media (min-width: 900px) and (min-height: 600px) {
   body { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "header header" "nav main" "footer footer"; }
-  header { grid-area: header; }
+  body > header { grid-area: header; }
   nav.topnav { grid-area: nav; position: sticky; top: 0; align-self: start; flex-direction: column; flex-wrap: nowrap; align-items: stretch; min-width: 0; border-bottom: 0; border-right: 1px solid var(--line); max-height: 100dvh; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px; }
   main { grid-area: main; }
   footer { grid-area: footer; }
@@ -347,8 +347,8 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 }
 @media (max-width: 899px) {
   body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
-  header { padding: 16px; }
-  header h1 { font-size: 1.25rem; }
+  body > header { padding: 16px; }
+  body > header h1 { font-size: 1.25rem; }
   main { width: 100%; min-width: 0; padding: 12px; }
   .card { padding: 16px; border-radius: 18px; margin-bottom: 12px; }
   nav.topnav { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; padding: 8px 12px; gap: 8px; position: relative; }
@@ -414,7 +414,7 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 16
 }
 
 /* Identidade Sodotarp: títulos escuros e laranja nas ações. */
-header { background: #202124; }
+body > header { background: #202124; }
 .space-switch { background: #f2f1ef; }
 .space-switch button.active { background: #b94708; box-shadow: 0 2px 6px #b9470826; }
 .nav-btn.active { box-shadow: 0 2px 8px #b9470826; }
@@ -632,7 +632,7 @@ main .card > .period-heading > h2 { flex:1; }
 /* Keep the iPhone status area and app header on one opaque surface. */
 html { background-color: #202124; }
 @media (max-width: 900px) {
-  header {
+  body > header {
     background: #202124;
     opacity: 1;
     padding-top: calc(16px + env(safe-area-inset-top, 0px));
@@ -650,10 +650,11 @@ html { background-color: #202124; }
   }
 }
 
-/* Keep the dark top edge stationary while mobile content scrolls. */
+/* Only the body-level app masthead owns the iPhone safe-area paint.
+   Visual/card headers also use <header>; they must remain in normal flow. */
 @media (max-width: 900px) {
   html, body { overscroll-behavior-y: none; }
-  header {
+  body > header {
     position: sticky;
     top: 0;
     z-index: 50;
@@ -664,7 +665,7 @@ html { background-color: #202124; }
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  header::before {
+  body > header::before {
     content: "";
     position: absolute;
     left: 0;
@@ -677,7 +678,7 @@ html { background-color: #202124; }
 }
 
 @media (max-width: 900px) {
-  header h1 { font-size: 1.25rem; line-height: 24px; }
+  body > header h1 { font-size: 1.25rem; line-height: 24px; }
   nav.topnav { top: calc(56px + env(safe-area-inset-top, 0px)); }
 }
 
@@ -704,8 +705,8 @@ html { background-color: #202124; }
 #f-conta-registrar-gasto { width:22px; height:22px; flex-shrink:0; margin:0; }
 #conta-data-gasto-field { max-width:320px; }
 .installment-amount { display:inline-block; padding:3px 8px; border-radius:6px; background:#fff1e7; color:#9c3e0a; font-weight:700; }
-header.finance-has-notifications { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-header.finance-has-notifications > h1 { flex:1; min-width:0; }
+body > header.finance-has-notifications { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+body > header.finance-has-notifications > h1 { flex:1; min-width:0; }
 .finance-header-actions { display:flex; align-items:center; justify-content:flex-end; flex:none; gap:6px; }
 .finance-header-actions > button:not(.finance-header-more) {
   position:relative; flex:none; width:44px; height:44px; padding:0; display:grid; place-items:center;
@@ -829,12 +830,12 @@ body.finance-menu-ready .space-switch button { flex:1; text-align:center; min-wi
   body:has(.finance-header-signout) .finance-nav-utilities #btn-sair { display:none; }
 }
 @media(max-width:899px) {
-  header.finance-menu-header {
+  body > header.finance-menu-header {
     display:flex; align-items:center; justify-content:space-between; gap:6px;
     padding:calc(7px + env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 7px max(10px, env(safe-area-inset-left, 0px));
     min-height:58px;
   }
-  header.finance-menu-header h1 {
+  body > header.finance-menu-header h1 {
     flex:1; min-width:0; margin:0; font-size:clamp(.9rem, 3.75vw, 1.2rem); line-height:1.2;
     text-wrap:balance; white-space:normal;
   }
