@@ -48,7 +48,8 @@
  * resto ainda renderiza e um aviso visível aparece no topo da página.
  */
 
-const CATEGORIAS = ["Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros","Telefonia","Educação","Transporte","Assinaturas e Serviços","Impostos e Taxas"].sort((a,b) => a.localeCompare(b, "pt-BR"));
+const CATEGORIAS_VEICULARES = ["Financiamento Veicular", "Seguro Veicular"];
+const CATEGORIAS = [...CATEGORIAS_VEICULARES,"Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros","Telefonia","Educação","Transporte","Assinaturas e Serviços","Impostos e Taxas"].sort((a,b) => a.localeCompare(b, "pt-BR"));
 // (A lista fixa antiga de cartões do casal foi removida: sem cartão
 // cadastrado, o dropdown mostra só as opções genéricas — ver cartoesAtivos.)
 const PAGAMENTOS = ["Pix","Débito","Crédito","Cartão","Dinheiro"];
@@ -700,10 +701,14 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
     continue;
    }
   }
+  // A reclassificação de manutenção no cadastro não altera a baixa histórica.
+  const historicCategory=p.categoria_gasto_paga;
+  const category=historicCategory==="Manutenção Veicular" && CATEGORIAS_VEICULARES.includes(c.categoria_gasto)
+    ? c.categoria_gasto : historicCategory||c.categoria_gasto||"Outros";
   const base={id:"paid:"+key,_movement_id:"paid:"+key,_paymentVirtual:true,_paymentConta:c.id,_expenseClass:p.classe_paga||c.classe,
     data:p.mes+"-01",hora:"",local:name,valor:value/100,pessoa:options.personalName||"Você",origem:"Conta paga",
     pagamento:p.forma_registrada!=null?(p.forma_registrada||"Não informado"):(paymentFields({banco:p.banco_registrado,conta_pagamento:p.pagamento_registrado}).forma_pagamento||"Não informado"),cartao:p.conta_registrada??p.pagamento_registrado??c.conta_pagamento??"",
-    categoria:p.categoria_gasto_paga||c.categoria_gasto||"Outros",kind:"expense",historico:false};
+    categoria:category,kind:"expense",historico:false};
   if(options.space==="casal"){
    const splitUser=p.split_user_id_pago??c.split_user_id,pct=Number(p.split_pct_pago??c.split_pct??50);
    const minePct=splitUser&&splitUser!==options.uid?100-pct:pct;
