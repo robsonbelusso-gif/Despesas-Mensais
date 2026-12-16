@@ -202,3 +202,13 @@ body[data-page="dashboard"] main>.kpis>.kpi .value{font-variant-numeric:tabular-
 #dashboard-daily-bars .dashboard-day-bar:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
 
 @media(max-width:540px){#dashboard-daily-bars{gap:5px}#dashboard-daily-bars .dashboard-day-bar{flex-basis:34px;min-width:34px}}
+
+
+/* Colunas independentes: a altura de um gráfico não cria um vão sob o vizinho. */
+.dashboard-visual-column{display:flex;flex-direction:column;gap:12px;min-width:0}
+.dashboard-visual-column>.card{min-width:0;margin:0;padding:14px 16px}
+.dashboard-visual-grid .dashboard-chart-scroll:has(>p.muted:only-child){height:auto;padding:0;align-items:start}
+.dashboard-visual-grid #dashboard-daily-bars:has(>p.muted:only-child){height:auto;padding:0}
+@media(max-width:540px){.dashboard-visual-column>.card{padding:12px}}
+
+.dashboard-visual-column .hbar-label{white-space:normal;text-overflow:clip;line-height:1.25}
