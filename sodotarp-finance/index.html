@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/">
 <link rel="stylesheet" href="styles.css?v=140">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="dashboard.css?v=20261216-visuais1">
+<link rel="stylesheet" href="dashboard.css?v=20261216-mes1">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
@@ -67,13 +67,22 @@
   <section class="card dashboard-monthly" id="dashboard-monthly" aria-labelledby="dashboard-title">
     <div class="dashboard-brief-heading">
       <div><h2 id="dashboard-title">Resumo do mês</h2><p class="muted" id="base-note"></p></div>
-      <div class="dashboard-month-control"><label for="dashboard-planned-month">Mês do resumo</label>
-        <div class="dashboard-month-buttons">
-          <button type="button" class="btn-ghost" id="dashboard-month-prev" aria-label="Mês anterior">‹</button>
-          <input id="dashboard-planned-month" type="month">
-          <button type="button" class="btn-ghost" id="dashboard-month-next" aria-label="Próximo mês">›</button>
+      <div class="dashboard-month-control">
+        <div class="dashboard-month-caption">
+          <label for="dashboard-planned-month">Mês do resumo</label>
+          <button type="button" class="btn-link" id="dashboard-month-current">Mês atual</button>
         </div>
-        <button type="button" class="btn-link" id="dashboard-month-current">Mês atual</button>
+        <div class="dashboard-month-buttons">
+          <button type="button" id="dashboard-month-prev" aria-label="Mês anterior">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5 7.5 10l5 5"/></svg>
+          </button>
+          <div class="dashboard-month-select"><select id="dashboard-planned-month"></select>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+          </div>
+          <button type="button" id="dashboard-month-next" aria-label="Próximo mês">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"/></svg>
+          </button>
+        </div>
       </div>
     </div>
     <div class="dashboard-brief-layout">
@@ -87,6 +96,17 @@
       <section id="dashboard-planned-list" class="dashboard-next-accounts" aria-label="Próximas contas"></section>
     </div>
   </section>
+  <details class="card dashboard-more-kpis">
+    <summary>Mais indicadores do mês</summary>
+    <div class="kpis">
+      <div class="kpi"><div class="label">Realizado na análise</div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
+      <div class="kpi" id="kpi-card-robson" hidden><div class="label" id="kpi-robson-label"></div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
+      <div class="kpi" id="kpi-card-yanca" hidden><div class="label" id="kpi-yanca-label"></div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
+      <div class="kpi"><div class="label">Média por despesa</div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
+      <div class="kpi"><div class="label">Lançamentos no app</div><div class="value" id="kpi-novos">—</div><div class="sub" id="kpi-novos-sub"></div></div>
+      <div class="kpi"><div class="label">Dias com lançamentos</div><div class="value" id="kpi-dias">—</div></div>
+    </div>
+  </details>
   <section class="dashboard-analysis" id="dashboard-visuals" aria-labelledby="dashboard-visuals-title">
     <div class="card dashboard-analysis-controls">
       <div><h2 id="dashboard-visuals-title">Análise dos gastos</h2>
@@ -121,20 +141,7 @@
         <table aria-label="Evolução mensal"><thead><tr><th scope="col">Mês</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
       </div>
     </section>
-    <section class="card dashboard-visual" data-dashboard-chart="daily" aria-labelledby="dashboard-title-daily">
-      <header class="dashboard-visual-header">
-        <h3 id="dashboard-title-daily">Evolução diária</h3>
-        <div class="dashboard-view-switch" role="group" aria-label="Visualização: Evolução diária">
-          <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-daily">Gráfico</button>
-          <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-daily">Tabela</button>
-        </div>
-      </header>
-      <p class="muted dashboard-visual-note">Somente despesas com data de lançamento; baixas avulsas aparecem nos demais gráficos.</p>
-      <div id="dashboard-graph-daily"><p class="legend" id="dashboard-daily-legend"></p><div class="vbars dashboard-chart-scroll" id="dashboard-daily-bars"></div></div>
-      <div class="dashboard-visual-table" id="dashboard-table-daily" hidden>
-        <table aria-label="Evolução diária"><thead><tr><th scope="col">Dia</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
-      </div>
-    </section>
+
     <section class="card dashboard-visual" data-dashboard-chart="payment" aria-labelledby="dashboard-title-payment">
       <header class="dashboard-visual-header">
         <h3 id="dashboard-title-payment">Por pagamento</h3>
@@ -174,19 +181,27 @@
         <table aria-label="Gastos por classe"><thead><tr><th scope="col">Classe</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
       </div>
     </section>
+    <section class="card dashboard-visual" data-dashboard-chart="daily" aria-labelledby="dashboard-title-daily">
+      <header class="dashboard-visual-header">
+        <h3 id="dashboard-title-daily">Evolução diária</h3>
+        <div class="dashboard-view-switch" role="group" aria-label="Visualização: Evolução diária">
+          <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-daily">Gráfico</button>
+          <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-daily">Tabela</button>
+        </div>
+      </header>
+      <p class="muted dashboard-visual-note">Somente despesas com data de lançamento; baixas avulsas aparecem nos demais gráficos.</p>
+      <div id="dashboard-graph-daily">
+        <p class="legend" id="dashboard-daily-legend"></p>
+        <p id="dashboard-daily-readout" class="dashboard-daily-readout" aria-live="polite"></p>
+        <div class="vbars dashboard-chart-scroll" id="dashboard-daily-bars"></div>
+      </div>
+      <div class="dashboard-visual-table" id="dashboard-table-daily" hidden>
+        <table aria-label="Evolução diária"><thead><tr><th scope="col">Dia</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
     </div>
   </section>
-  <details class="card dashboard-more-kpis">
-    <summary>Mais indicadores do mês</summary>
-    <div class="kpis">
-      <div class="kpi"><div class="label">Realizado na análise</div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
-      <div class="kpi" id="kpi-card-robson" hidden><div class="label" id="kpi-robson-label"></div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
-      <div class="kpi" id="kpi-card-yanca" hidden><div class="label" id="kpi-yanca-label"></div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
-      <div class="kpi"><div class="label">Média por despesa</div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
-      <div class="kpi"><div class="label">Lançamentos no app</div><div class="value" id="kpi-novos">—</div><div class="sub" id="kpi-novos-sub"></div></div>
-      <div class="kpi"><div class="label">Dias com lançamentos</div><div class="value" id="kpi-dias">—</div></div>
-    </div>
-  </details>
+
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
@@ -197,7 +212,7 @@
 <script src="couple-budget.js?v=122"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=160"></script>
-<script src="app.js?v=20261216-visuais1"></script>
+<script src="app.js?v=20261216-mes1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
