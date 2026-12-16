@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/">
 <link rel="stylesheet" href="styles.css?v=140">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="dashboard.css?v=20261216-mes1">
+<link rel="stylesheet" href="dashboard.css?v=20261216-grade1">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
@@ -114,73 +114,76 @@
       <div><label for="dashboard-category">Categoria</label><select id="dashboard-category" aria-describedby="dashboard-category-note"><option value="">Todas as categorias</option></select></div>
     </div>
     <div class="dashboard-visual-grid">
-    <section class="card dashboard-visual" data-dashboard-chart="categories" aria-labelledby="dashboard-title-categories">
-      <header class="dashboard-visual-header">
-        <h3 id="dashboard-title-categories">Por categoria</h3>
-        <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por categoria">
-          <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-categories">Gráfico</button>
-          <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-categories">Tabela</button>
-        </div>
-      </header>
-      <div class="dashboard-bars" id="dashboard-graph-categories"></div>
-      <div class="dashboard-visual-table" id="dashboard-table-categories" hidden>
-        <table aria-label="Por categoria"><thead><tr><th scope="col">Categoria</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+      <div class="dashboard-visual-column">
+        <section class="card dashboard-visual" data-dashboard-chart="categories" aria-labelledby="dashboard-title-categories">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-categories">Por categoria</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por categoria">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-categories">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-categories">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-categories"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-categories" hidden>
+            <table aria-label="Por categoria"><thead><tr><th scope="col">Categoria</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+        <section class="card dashboard-visual" data-dashboard-chart="classes" aria-labelledby="dashboard-title-classes">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-classes">Gastos por classe</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Gastos por classe">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-classes">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-classes">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-classes"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-classes" hidden>
+            <table aria-label="Gastos por classe"><thead><tr><th scope="col">Classe</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
       </div>
-    </section>
-    <section class="card dashboard-visual" data-dashboard-chart="monthly" aria-labelledby="dashboard-title-monthly">
-      <header class="dashboard-visual-header">
-        <h3 id="dashboard-title-monthly">Evolução mensal</h3>
-        <div class="dashboard-view-switch" role="group" aria-label="Visualização: Evolução mensal">
-          <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-monthly">Gráfico</button>
-          <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-monthly">Tabela</button>
-        </div>
-      </header>
-      <p class="muted dashboard-visual-note">Até seis meses, terminando no mês escolhido.</p>
-      <div class="vbars dashboard-chart-scroll" id="dashboard-graph-monthly"></div>
-      <div class="dashboard-visual-table" id="dashboard-table-monthly" hidden>
-        <table aria-label="Evolução mensal"><thead><tr><th scope="col">Mês</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+      <div class="dashboard-visual-column">
+        <section class="card dashboard-visual" data-dashboard-chart="monthly" aria-labelledby="dashboard-title-monthly">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-monthly">Evolução mensal</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Evolução mensal">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-monthly">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-monthly">Tabela</button>
+            </div>
+          </header>
+          <p class="muted dashboard-visual-note">Até seis meses, terminando no mês escolhido.</p>
+          <div class="vbars dashboard-chart-scroll" id="dashboard-graph-monthly"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-monthly" hidden>
+            <table aria-label="Evolução mensal"><thead><tr><th scope="col">Mês</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+        <section class="card dashboard-visual" data-dashboard-chart="payment" aria-labelledby="dashboard-title-payment">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-payment">Por pagamento</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por pagamento">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-payment">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-payment">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-payment"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-payment" hidden>
+            <table aria-label="Por pagamento"><thead><tr><th scope="col">Pagamento</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+        <section class="card dashboard-visual" data-dashboard-chart="card" aria-labelledby="dashboard-title-card">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-card">Por cartão ou conta</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por cartão ou conta">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-card">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-card">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-card"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-card" hidden>
+            <table aria-label="Por cartão ou conta"><thead><tr><th scope="col">Cartão ou conta</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
       </div>
-    </section>
-
-    <section class="card dashboard-visual" data-dashboard-chart="payment" aria-labelledby="dashboard-title-payment">
-      <header class="dashboard-visual-header">
-        <h3 id="dashboard-title-payment">Por pagamento</h3>
-        <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por pagamento">
-          <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-payment">Gráfico</button>
-          <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-payment">Tabela</button>
-        </div>
-      </header>
-      <div class="dashboard-bars" id="dashboard-graph-payment"></div>
-      <div class="dashboard-visual-table" id="dashboard-table-payment" hidden>
-        <table aria-label="Por pagamento"><thead><tr><th scope="col">Pagamento</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
-      </div>
-    </section>
-    <section class="card dashboard-visual" data-dashboard-chart="card" aria-labelledby="dashboard-title-card">
-      <header class="dashboard-visual-header">
-        <h3 id="dashboard-title-card">Por cartão ou conta</h3>
-        <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por cartão ou conta">
-          <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-card">Gráfico</button>
-          <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-card">Tabela</button>
-        </div>
-      </header>
-      <div class="dashboard-bars" id="dashboard-graph-card"></div>
-      <div class="dashboard-visual-table" id="dashboard-table-card" hidden>
-        <table aria-label="Por cartão ou conta"><thead><tr><th scope="col">Cartão ou conta</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
-      </div>
-    </section>
-    <section class="card dashboard-visual" data-dashboard-chart="classes" aria-labelledby="dashboard-title-classes">
-      <header class="dashboard-visual-header">
-        <h3 id="dashboard-title-classes">Gastos por classe</h3>
-        <div class="dashboard-view-switch" role="group" aria-label="Visualização: Gastos por classe">
-          <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-classes">Gráfico</button>
-          <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-classes">Tabela</button>
-        </div>
-      </header>
-      <div class="dashboard-bars" id="dashboard-graph-classes"></div>
-      <div class="dashboard-visual-table" id="dashboard-table-classes" hidden>
-        <table aria-label="Gastos por classe"><thead><tr><th scope="col">Classe</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
-      </div>
-    </section>
     <section class="card dashboard-visual" data-dashboard-chart="daily" aria-labelledby="dashboard-title-daily">
       <header class="dashboard-visual-header">
         <h3 id="dashboard-title-daily">Evolução diária</h3>
