@@ -122,3 +122,43 @@ body[data-page="dashboard"] main>.kpis>.kpi .value{font-variant-numeric:tabular-
  .dashboard-brief-primary #dashboard-planned-totals>[data-overview="balance"] .value{font-size:clamp(1.22rem,5.7vw,1.7rem)}
  .dashboard-brief-shortcuts a.btn{width:100%}
 }
+
+/* Visuais do Dashboard: cada cartão alterna entre os mesmos dados em gráfico ou tabela. */
+.dashboard-month-buttons{display:flex;align-items:center;gap:4px}
+.dashboard-month-buttons>.btn-ghost{min-width:32px;min-height:40px;margin:0;padding:2px 6px;font-size:1.15rem}
+.dashboard-month-control>.btn-link{margin:4px 0 0;padding:0;color:var(--green);font-size:.78rem;display:block;margin-left:auto;text-underline-offset:2px}
+.dashboard-analysis-controls{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(160px,.6fr);align-items:end;gap:12px;padding:14px 16px}
+.dashboard-analysis-controls h2{margin:0 0 4px}
+.dashboard-analysis-controls p{margin:0;font-size:.82rem;line-height:1.4}
+.dashboard-analysis-controls label{font-size:.8rem}
+.dashboard-analysis-controls select{margin:0}
+.dashboard-visual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px;align-items:start}
+.dashboard-visual-grid>.card{min-width:0;margin:0;padding:14px 16px}
+.dashboard-visual-header{background:transparent;color:var(--ink);display:flex;align-items:center;justify-content:space-between;padding:0;gap:8px;margin-bottom:10px}
+.dashboard-visual-header h3{margin:0;line-height:1.24;font-size:1rem;letter-spacing:-.015em}
+.dashboard-view-switch{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:9px;padding:2px;background:var(--surface-muted)}
+.dashboard-view-switch button{background:none;border:0;border-radius:7px;margin:0;min-height:36px;padding:4px 7px;color:var(--muted);font-size:.76rem;white-space:nowrap}
+.dashboard-view-switch button[aria-pressed="true"]{background:var(--card);color:var(--green);font-weight:750}
+.dashboard-view-switch button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.dashboard-visual [hidden]{display:none!important}
+.dashboard-visual-note{margin:0 0 9px;font-size:.8rem}
+.dashboard-visual .hbar-label{overflow-wrap:anywhere}
+.dashboard-visual .dashboard-chart-scroll{overflow-x:auto;max-width:100%}
+.dashboard-visual-table{max-height:275px;overflow:auto}
+.dashboard-visual-table table{width:100%;border-collapse:collapse}
+.dashboard-visual-table th,.dashboard-visual-table td{padding:7px 5px;text-align:left;border-bottom:1px solid var(--line);font-size:.85rem;overflow-wrap:anywhere}
+.dashboard-visual-table tbody th{font-weight:500;text-transform:none;letter-spacing:normal}
+.dashboard-visual-table tr>:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dashboard-more-kpis summary{font-weight:700;cursor:pointer}
+.dashboard-more-kpis .kpis{margin:10px 0 0}
+@media(max-width:840px){.dashboard-visual-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){
+ .dashboard-brief-heading{align-items:start}
+ .dashboard-month-control{min-width:122px;max-width:53%}
+ .dashboard-month-buttons>.btn-ghost{min-width:26px;padding:2px 3px}
+ .dashboard-analysis-controls{grid-template-columns:minmax(0,1fr)}
+ .dashboard-visual-grid>.card{padding:12px}
+ .dashboard-view-switch button{min-height:40px;padding-inline:6px}
+}
+
+.dashboard-visual-table tbody th small{display:block;color:var(--muted);font-size:.73rem;white-space:normal}
