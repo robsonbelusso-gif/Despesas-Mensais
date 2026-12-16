@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/">
 <link rel="stylesheet" href="styles.css?v=140">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="dashboard.css?v=149">
+<link rel="stylesheet" href="dashboard.css?v=20261216-resumo1">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
 <link rel="manifest" href="manifest.json?v=orange-1">
@@ -48,7 +48,6 @@
 </nav>
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
-  <p class="muted" id="base-note"></p>
 
   <section class="card" id="casal-setup" hidden>
     <h2>Espaço Casal <button class="info-btn" type="button" data-info="Cada pessoa cria sua própria conta e mantém o espaço Pessoal privado. Uma pessoa cria o espaço Casal e envia o código de convite à outra. A outra entra com sua conta e usa esse código. O espaço aceita até duas pessoas. As duas veem apenas os dados cadastrados no Casal, incluindo gastos, cartões, contas e metas. Defina em cada conta o percentual de cada um e registre a baixa quando pagar. Entrar no Casal não compartilha seus dados do Pessoal. Guarde o convite e compartilhe somente com quem fará parte do seu Casal." aria-label="Como funciona o espaço Casal">i</button></h2>
@@ -65,69 +64,22 @@
     <p id="casal-setup-msg" role="status"></p>
   </section>
 
-  <section class="card dashboard-monthly" id="dashboard-monthly"><h2>Seu mês em resumo</h2><p class="muted">Escolha o mês para conferir os gastos e os pagamentos previstos do espaço atual.</p><label for="dashboard-planned-month">Mês do resumo</label><input id="dashboard-planned-month" type="month"><div class="actions" role="group" aria-label="Mês das contas previstas" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px"><button type="button" class="btn-ghost" id="dashboard-month-prev">‹ Mês anterior</button><button type="button" class="btn-ghost" id="dashboard-month-current">Mês atual</button><button type="button" class="btn-ghost" id="dashboard-month-next">Próximo mês ›</button></div><nav class="dashboard-shortcuts" aria-label="Ações rápidas"><a href="lancar.html">＋ Lançar gasto</a><a href="entradas.html">＋ Adicionar entrada</a><a href="contas.html">Contas a pagar →</a></nav><div class="kpis" id="dashboard-planned-totals"></div><div class="dashboard-detail-grid"><section id="dashboard-payment-status" class="dashboard-payment-status" aria-label="Situação dos pagamentos"></section><div id="dashboard-planned-list"></div></div><details class="dashboard-explainer"><summary>Entenda gasto, pagamento e saldo</summary><p class="muted">Realizado é o que foi lançado ou recebeu baixa. Previsão de gasto soma realizado e contas pendentes sem lançamento correspondente, exceto parcelas de compras cujo valor total já foi lançado. Essas parcelas seguem em Contas a pagar e no saldo previsto. No Pessoal, o saldo desconta também sua parte das contas do Casal. No Casal, contas pessoais só entram no saldo quando autorizadas. Não é saldo bancário. Confira as correspondências se dois gastos iguais forem pagamentos diferentes.</p></details></section>
-<section class="card" id="dashboard-month-comparison"></section>
-<div class="dashboard-analysis-title"><h2>Análise dos gastos</h2><p>Os filtros abaixo valem para os indicadores e gráficos desta análise.</p></div>
-  <section class="card" id="periodo-card">
-    <div class="period-heading"><h2>Período</h2></div>
-    <div class="periodo-btns" role="group" aria-label="Período">
-      <button type="button" data-periodo="mes-atual" class="active">Mês atual</button>
-      <button type="button" data-periodo="mes-anterior">Mês anterior</button>
-      <button type="button" data-periodo="ano-atual">Ano atual</button>
-      <button type="button" data-periodo="personalizado">Personalizado</button>
+  <section class="card dashboard-monthly" id="dashboard-monthly" aria-labelledby="dashboard-title">
+    <div class="dashboard-brief-heading">
+      <div><h2 id="dashboard-title">Resumo do mês</h2><p class="muted" id="base-note"></p></div>
+      <div><label for="dashboard-planned-month">Mês do resumo</label><input id="dashboard-planned-month" type="month"></div>
     </div>
-    <div class="row" id="periodo-custom" hidden>
-      <div><label for="f-periodo-inicio">De</label><input id="f-periodo-inicio" type="date"></div>
-      <div><label for="f-periodo-fim">Até</label><input id="f-periodo-fim" type="date"></div>
+    <div class="dashboard-brief-layout">
+      <div class="dashboard-brief-primary">
+        <div class="kpis" id="dashboard-planned-totals" aria-live="polite"></div>
+        <nav class="dashboard-brief-shortcuts" aria-label="Ações rápidas">
+          <a class="btn" href="lancar.html">＋ Lançar gasto</a>
+          <a id="dashboard-open-report" href="relatorio.html">Ver relatório →</a>
+        </nav>
+      </div>
+      <section id="dashboard-planned-list" class="dashboard-next-accounts" aria-label="Próximas contas"></section>
     </div>
-    <span class="muted" id="atualizado-em" role="status"></span>
-    <p class="muted" id="periodo-resumo"></p>
   </section>
-
-  <details class="card filter-panel" id="dashboard-filters">
-    <summary>Filtrar Dashboard</summary>
-    <div class="filters"><select id="dash-categoria" aria-label="Categoria"></select><select id="dash-pagamento" aria-label="Pagamento"></select><select id="dash-pessoa" aria-label="Pessoa"></select></div>
-  </details>
-  <section class="kpis">
-    <div class="kpi"><div class="label">Gasto realizado no período <button class="info-btn" type="button" data-info="Soma dos lançamentos e das contas pagas no período, no espaço atual. Mesmo nome, valor e mês são tratados como uma só despesa, com opção de revisão. As baixas usam o mês de competência da conta." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
-    <div class="kpi" id="kpi-card-robson" hidden><div class="label"><span id="kpi-robson-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
-    <div class="kpi" id="kpi-card-yanca" hidden><div class="label"><span id="kpi-yanca-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
-    <div class="kpi"><div class="label">Média por despesa <button class="info-btn" type="button" data-info="Gasto realizado dividido pela quantidade de despesas consolidadas, sem contar de novo uma conta já registrada." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
-    <div class="kpi"><div class="label">Lançamentos no app <button class="info-btn" type="button" data-info="Lançamentos feitos ou importados neste app, sem o histórico migrado e sem contar baixas que não criaram lançamento." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
-    <div class="kpi"><div class="label">Dias com lançamentos</div><div class="value" id="kpi-dias">0</div><div class="sub">no período selecionado</div></div>
-  </section>
-
-  <section class="card"><h2>Gasto realizado por classe</h2><div class="kpis" id="dashboard-expense-totals"></div><p class="muted">Segue os filtros do Dashboard. Soma lançamentos e contas pagas, sem repetir correspondências. Fixas e Extras usam a classe do cadastro; os demais lançamentos ficam em Variáveis. Os valores originais dos lançamentos são preservados.</p></section>
-
-  
-
-  <section class="card" id="fx-card">
-    <h2>Contas cadastradas por classe <button class="info-btn" type="button" data-info="Usa os cadastros de Despesas mensais que aparecem em Contas a pagar no mês escolhido em Contas previstas. Mostra Fixas, Variáveis e Extras, incluindo pagas e pendentes. É previsão; os gastos já realizados ficam nos cartões de Gastos registrados." aria-label="O que é isto?">i</button></h2>
-    <div class="fx-bar"><div class="fx-fill-fixo" id="fx-bar-fixo"></div><div class="fx-fill-var" id="fx-bar-var" style="background:#4b5563"></div><div id="fx-bar-extra" style="background:#e89243;height:100%;width:0"></div></div>
-    <div class="fx-rows">
-      <div class="fx-row"><span class="fx-dot fx-dot-fixo"></span> Fixas <b id="fx-fixo">—</b> <span class="muted" id="fx-fixo-pct"></span></div>
-      <div class="fx-row"><span class="fx-dot" style="background:#4b5563"></span> Variáveis <b id="fx-variavel">—</b> <span class="muted" id="fx-variavel-pct"></span></div>
-      <div class="fx-row"><span class="fx-dot" style="background:#e89243"></span> Extras <b id="fx-extra">—</b> <span class="muted" id="fx-extra-pct"></span></div>
-    </div>
-    <p class="muted" id="fx-previsto"></p>
-  </section>
-
-  <section class="card">
-    <h2>Evolução mensal <button class="info-btn" type="button" data-info="Total gasto em cada mês. Toque numa barra para ver o valor do mês." aria-label="O que é isto?">i</button></h2>
-    <div class="vbars" id="monthly-chart"></div>
-  </section>
-
-  <div class="grid2">
-    <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no período escolhido." aria-label="O que é isto?">i</button></h2><div id="cat-chart"></div></section>
-    <section class="card"><h2>Por pagamento <button class="info-btn" type="button" data-info="Quanto foi gasto por forma de pagamento (Pix, Crédito, Débito, Dinheiro) no período." aria-label="O que é isto?">i</button></h2><div id="pay-chart"></div></section>
-    <section class="card"><h2>Por cartão <button class="info-btn" type="button" data-info="Quanto foi gasto em cada cartão ou conta no período escolhido." aria-label="O que é isto?">i</button></h2><div id="card-chart"></div></section>
-    <section class="card">
-      <h2 id="daily-title">Evolução diária <button class="info-btn" type="button" data-info="Somente lançamentos com data própria. Contas pagas sem lançamento entram no realizado mensal e nas categorias, mas não recebem uma data de compra inventada neste gráfico." aria-label="O que é isto?">i</button></h2>
-      <p class="legend" id="daily-legend"></p>
-      <div class="vbars" id="daily-chart"></div>
-    </section>
-  </div>
-
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
@@ -138,7 +90,7 @@
 <script src="couple-budget.js?v=122"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=160"></script>
-<script src="app.js?v=20261216-categorias1"></script>
+<script src="app.js?v=20261216-resumo1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
