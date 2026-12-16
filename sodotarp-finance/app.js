@@ -189,13 +189,16 @@ try {
   const saved = JSON.parse(localStorage.getItem(LS_PERIODO) || "null");
   if (saved && ["mes-relatorio", "mes-atual", "mes-anterior", "ano-atual", "personalizado"].includes(saved.tipo)) periodo = saved;
 } catch { /* sem localStorage, segue o padrão */ }
+function monthPeriodRange(mes) {
+  return { inicio: `${mes}-01`, fim: `${mes}-${String(daysInMonth(mes)).padStart(2, "0")}`, rotulo: monthName(mes) };
+}
 function periodRange() {
   const hoje = todayISO();
   const ano = hoje.slice(0, 4);
   const mes = periodo.tipo === "mes-relatorio" && reportMes ? reportMes : currentMonth();
   if (periodo.tipo === "mes-anterior") {
     const m = prevMonth(mes);
-    return { inicio: `${m}-01`, fim: `${m}-${String(daysInMonth(m)).padStart(2, "0")}`, rotulo: monthName(m) };
+    return monthPeriodRange(m);
   }
   if (periodo.tipo === "ano-atual") {
     return { inicio: `${ano}-01-01`, fim: `${ano}-12-31`, rotulo: `Ano de ${ano}` };
@@ -203,10 +206,9 @@ function periodRange() {
   if (periodo.tipo === "personalizado" && periodo.inicio && periodo.fim && periodo.inicio <= periodo.fim) {
     return { inicio: periodo.inicio, fim: periodo.fim, rotulo: `${formatISODate(periodo.inicio)} a ${formatISODate(periodo.fim)}` };
   }
-  return { inicio: `${mes}-01`, fim: `${mes}-${String(daysInMonth(mes)).padStart(2, "0")}`, rotulo: monthName(mes) };
+  return monthPeriodRange(mes);
 }
-function txNoPeriodo(list) {
-  const { inicio, fim } = periodRange();
+function txNoPeriodo(list, { inicio, fim } = periodRange()) {
   return list.filter(t=>t._paymentVirtual ? t.data.slice(0,7)>=inicio.slice(0,7)&&t.data.slice(0,7)<=fim.slice(0,7) : t.data>=inicio&&t.data<=fim);
 }
 function renderPeriodo() {
@@ -244,6 +246,12 @@ function initPeriodo() {
   };
   el("f-periodo-inicio")?.addEventListener("change", onDate);
   el("f-periodo-fim")?.addEventListener("change", onDate);
+  el("report-people-use-report-month")?.addEventListener("click", () => {
+    periodo.tipo = "mes-relatorio";
+    try { localStorage.setItem(LS_PERIODO, JSON.stringify(periodo)); } catch { /* segue sem salvar */ }
+    render();
+    el("report-people-period")?.focus();
+  });
 }
 let reportMes = "";
 
@@ -2588,8 +2596,11 @@ function renderReport() {
   );
   renderReportComparison(mesTx,antTx,total,totalAnt);
   if(el("report-people-period")){
-    const peopleTx=txNoPeriodo(all), peopleTotal=peopleTx.reduce((sum,t)=>sum+Number(t.valor||0),0);
-    setText("report-people-period",periodRange().rotulo+" · "+brl(peopleTotal));
+    const peopleRange=periodRange(), reportRange=monthPeriodRange(reportMes);
+    const peopleTx=txNoPeriodo(all,peopleRange), peopleTotal=peopleTx.reduce((sum,t)=>sum+Number(t.valor||0),0);
+    setText("report-people-period",peopleRange.rotulo+" · "+brl(peopleTotal));
+    const notice=el("report-people-period-notice");
+    if(notice)notice.hidden=peopleRange.inicio===reportRange.inicio&&peopleRange.fim===reportRange.fim;
     renderBars("rel-pessoa",peopleTx.length?totaisPorPessoa(peopleTx):[],peopleTotal);
   }else renderBars("rel-pessoa", totaisPorPessoa(mesTx), total);
   renderBars("rel-cat", sumBy(mesTx, (t) => t.categoria), total);
