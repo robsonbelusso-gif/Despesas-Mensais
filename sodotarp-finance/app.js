@@ -572,11 +572,11 @@ function renderKpis(list) {
     : spaceTipo === "pessoal"
       ? "Espaço Pessoal · só os seus lançamentos (o histórico do casal não aparece aqui)"
       : "Espaço Casal · sem histórico importado";
-  setText("base-note", spaceTipo === "casal" ? "Compartilhado com os membros do seu Casal." : "Seus gastos pessoais.");
+  if(!el("dashboard-visuals"))setText("base-note", spaceTipo === "casal" ? "Compartilhado com os membros do seu Casal." : "Seus gastos pessoais.");
 }
 
-function renderMonthly(all) {
-  const host = el("monthly-chart");
+function renderMonthly(all, chartId = "monthly-chart") {
+  const host = el(chartId);
   if (!host) return;
   const byMonth = sumBy(all, (t) => monthOfDate(t.data)).sort((a, b) => a[0].localeCompare(b[0]));
   const max = Math.max(...byMonth.map(([, v]) => v), 1);
@@ -601,11 +601,12 @@ function renderBars(id, entries, total) {
   host.querySelectorAll(".hbar-label").forEach((label, pos) => { label.textContent = entries[pos][0]; });
 }
 
-function renderDaily(all) {
-  const host = el("daily-chart");
+function renderDaily(all, target = {}) {
+  const host = el(target.chartId || "daily-chart");
   if (!host) return;
-  // Evolução diária do mês selecionado (ou do mês mais recente com dados)
-  const legenda = el("daily-legend");
+  const titleId = target.titleId || "daily-title";
+  // No Dashboard, o seletor principal define o mês; no Relatório, vale o período da análise.
+  const legenda = el(target.legendId || (target.chartId ? "" : "daily-legend"));
   if (legenda) {
     legenda.replaceChildren(...totaisPorPessoa(all).map(([nome], pos) => {
       const item = document.createElement("span");
@@ -616,15 +617,16 @@ function renderDaily(all) {
     }));
   }
   const months = [...new Set(all.map((t) => monthOfDate(t.data)))].sort();
-  const mes = periodo.tipo === "mes-relatorio" && reportMes ? reportMes : state.mes !== "todos" ? state.mes : months[months.length - 1];
+  const mes = target.month || (periodo.tipo === "mes-relatorio" && reportMes ? reportMes : state.mes !== "todos" ? state.mes : months[months.length - 1]);
   if (!mes) {
-    setText("daily-title", "Evolução diária");
+    if (!target.chartId) setText(titleId, "Evolução diária");
     host.innerHTML = '<p class="muted">Sem dados neste espaço.</p>';
     return;
   }
   const list = all.filter((t) => monthOfDate(t.data) === mes);
   const days = [...new Set(list.map((t) => t.data))].sort();
-  setText("daily-title", `Lançamentos por dia — ${monthName(mes)}`);
+  if (!target.chartId) setText(titleId, `Lançamentos por dia — ${monthName(mes)}`);
+  if(!days.length){host.innerHTML='<p class="muted">Nenhum lançamento com data neste mês.</p>';return;}
   const max = Math.max(...days.map((d) => list.filter((t) => t.data === d).reduce((s, t) => s + t.valor, 0)), 1);
   host.replaceChildren(...days.map((d) => {
     const dayTx = list.filter((t) => t.data === d);
@@ -949,12 +951,96 @@ function renderReportPaymentStatus(data){
   }
 }
 
+function renderDashboardTable(key, rows){
+ const body=el("dashboard-table-"+key)?.querySelector("tbody");
+ if(!body)return;
+ if(!rows.length){
+  const tr=document.createElement("tr"),td=document.createElement("td");
+  td.colSpan=2;td.textContent="Nenhum dado neste período.";tr.append(td);body.replaceChildren(tr);return;
+ }
+ body.replaceChildren(...rows.map(([label,value,detail])=>{
+  const row=document.createElement("tr"),name=document.createElement("th"),amount=document.createElement("td");
+  name.scope="row";name.textContent=label;amount.textContent=brl(Number(value)||0);
+  if(detail){const meta=document.createElement("small");meta.textContent=detail;name.append(meta);}
+  row.append(name,amount);return row;
+ }));
+}
+
+function renderDashboardVisuals(mes, all = realizedLedger().transactions){
+ const selector=el("dashboard-category");
+ if(!selector)return;
+ const labels=[...new Set([...CATEGORIAS,...all.map(t=>String(t.categoria||"Outros"))])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+ const before=selector.value,sig=JSON.stringify(labels);
+ if(selector.dataset.options!==sig){
+  selector.replaceChildren(new Option("Todas as categorias",""),...labels.map(label=>new Option(label,label)));
+  selector.value=labels.includes(before)?before:"";selector.dataset.options=sig;
+ }
+ const filtered=selector.value?all.filter(t=>(t.categoria||"Outros")===selector.value):all;
+ const current=filtered.filter(t=>monthOfDate(t.data)===mes);
+ const totals=current.reduce((total,t)=>total+Number(t.valor||0),0);
+ const groups=[
+  ["categories",t=>t.categoria||"Outros"],
+  ["payment",t=>t.pagamento||"Não informado"],
+  ["card",t=>t.cartao||"Sem cartão ou conta informada"],
+  ["classes",t=>t._expenseClass||"Variável"]
+ ];
+ for(const [key,group] of groups){
+  const rows=sumBy(current,group);
+  renderBars("dashboard-graph-"+key,rows,totals);
+  renderDashboardTable(key,rows);
+ }
+ const firstMonth=addMonths(mes,-5);
+ const windowRows=filtered.filter(t=>{const m=monthOfDate(t.data);return m>=firstMonth&&m<=mes;});
+ renderMonthly(windowRows,"dashboard-graph-monthly");
+ const monthly=sumBy(windowRows,t=>monthOfDate(t.data)).sort((a,b)=>a[0].localeCompare(b[0]));
+ renderDashboardTable("monthly",monthly.map(([label,value])=>[monthName(label),value]));
+ const dated=current.filter(t=>!t._paymentVirtual);
+ renderDaily(dated,{chartId:"dashboard-daily-bars",legendId:"dashboard-daily-legend",month:mes});
+ const daily=sumBy(dated,t=>t.data).sort((a,b)=>a[0].localeCompare(b[0]));
+ renderDashboardTable("daily",daily.map(([date,value])=>{
+  const detail=spaceTipo==="casal"?totaisPorPessoa(dated.filter(t=>t.data===date)).filter(([,amount])=>amount>0).map(([name,amount])=>name+" "+brl(amount)).join(" · "):"";
+  return [formatISODate(date),value,detail];
+ }));
+ renderKpis(current);
+}
+
+function initDashboardMonth(){
+  const plannedMonth=el("dashboard-planned-month");
+  if(plannedMonth){
+    plannedMonth.value=currentMonth();
+    plannedMonth.addEventListener("change",()=>{if(!plannedMonth.value)plannedMonth.value=currentMonth();renderPlannedTotals();});
+    const moveMonth=offset=>{
+      plannedMonth.value=offset===0?currentMonth():addMonths(plannedMonth.value||currentMonth(),offset);
+      renderPlannedTotals();
+    };
+    el("dashboard-month-prev")?.addEventListener("click",()=>moveMonth(-1));
+    el("dashboard-month-current")?.addEventListener("click",()=>moveMonth(0));
+    el("dashboard-month-next")?.addEventListener("click",()=>moveMonth(1));
+  }
+}
+
+function initDashboardVisuals(){
+ const root=el("dashboard-visuals"),month=el("dashboard-planned-month"),category=el("dashboard-category");
+ if(!root||!month||!category)return;
+ category.addEventListener("change",()=>renderDashboardVisuals(month.value||currentMonth()));
+ root.addEventListener("click",event=>{
+  const control=event.target.closest("button[data-dashboard-mode]");
+  if(!control||!root.contains(control))return;
+  const chart=control.closest("[data-dashboard-chart]"),key=chart?.dataset.dashboardChart;
+  if(!key)return;
+  const table=control.dataset.dashboardMode==="table";
+  el("dashboard-graph-"+key).hidden=table;el("dashboard-table-"+key).hidden=!table;
+  chart.querySelectorAll("[data-dashboard-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button===control)));
+ });
+}
+
 function renderPlannedTotals(){
  const host=el("dashboard-planned-totals");
  const list=el("dashboard-planned-list");
  if(!host||!list)return;
  const mes=el("dashboard-planned-month").value||currentMonth();
  const data=monthlyAccountOverview(mes),realized=realizedMonth(mes);
+ renderDashboardVisuals(mes);
  setText("base-note",spaceTipo==="casal"?"Espaço Casal":"Espaço Pessoal");
  host.innerHTML='<div class="kpi" data-overview="realized"><div class="label">Gastos do mês</div><div class="value">'+brl(realized.total)+'</div></div>';
  renderOverviewBudget(host,mes);
@@ -2877,7 +2963,7 @@ const TOUR_STEPS = [
   {
     "pagina": "index.html",
     "titulo": "Realizado, pendências e saldo",
-    "texto": "O Dashboard mostra Entradas, Gastos do mês, Saldo previsto e as próximas contas. O saldo segue pagamentos e pendências; uma compra parcelada pode entrar como gasto antes do pagamento. Use Lançar gasto para registrar ou Ver relatório para consultar gráficos, filtros e composição.",
+    "texto": "O Dashboard mostra Entradas, Gastos do mês, Saldo previsto e próximas contas. Abaixo, escolha uma categoria e use Gráfico ou Tabela no canto de cada visual. O filtro de categoria não muda os cartões do topo. Ver relatório abre os detalhes mantendo o mês.",
     "seletor": "#dashboard-planned-totals"
   },
   {
@@ -3324,7 +3410,7 @@ function render() {
   const per = txNoPeriodo(filtered);
   safe(renderPeriodo);
   safe(mostrarNovidadeTelegram);
-  safe(renderKpis, per);
+  if(!el("dashboard-visuals"))safe(renderKpis, per);
   safe(renderExpenseTotals,per,"dashboard-expense-totals");
   safe(renderPlannedTotals);
   safe(renderMonthly, filtered);
@@ -3953,18 +4039,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initForm);
   safe(initMetas);
   safe(initFixas);
-  const plannedMonth=el("dashboard-planned-month");
-  if(plannedMonth){
-    plannedMonth.value=currentMonth();
-    plannedMonth.addEventListener("change",renderPlannedTotals);
-    const moveMonth=offset=>{
-      plannedMonth.value=offset===0?currentMonth():addMonths(plannedMonth.value||currentMonth(),offset);
-      renderPlannedTotals();
-    };
-    el("dashboard-month-prev")?.addEventListener("click",()=>moveMonth(-1));
-    el("dashboard-month-current")?.addEventListener("click",()=>moveMonth(0));
-    el("dashboard-month-next")?.addEventListener("click",()=>moveMonth(1));
-  }
+  safe(initDashboardMonth);
+  safe(initDashboardVisuals);
   safe(initCartoes);
   safe(initContas);
   safe(initReport);
