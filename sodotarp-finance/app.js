@@ -981,6 +981,28 @@ function renderDashboardTable(key, rows){
  }));
 }
 
+function renderDashboardTopSpend(transactions,total){
+ const graph=el("dashboard-graph-top-spend");
+ if(!graph)return;
+ const movements=new Map();
+ transactions.forEach((t,index)=>{
+  const key=t._movement_id||t.id||"row:"+index, value=Number(t.valor)||0;
+  const existing=movements.get(key);
+  // Uma baixa rateada é um único gasto: soma as partes sem duplicar a linha.
+  if(t._paymentVirtual&&existing){existing.value+=value;return;}
+  const label=String(t.local||"Despesa sem descrição");
+  const date=t._paymentVirtual?"Conta paga · "+monthName(monthOfDate(t.data)):formatISODate(t.data);
+  movements.set(key,{label,value,date});
+ });
+ const top=[...movements.values()].sort((a,b)=>b.value-a.value).slice(0,8);
+ renderBars("dashboard-graph-top-spend",top.map(item=>[item.label,item.value]),total);
+ graph.querySelectorAll(".hbar-label").forEach((node,index)=>{
+  const date=document.createElement("small");
+  date.textContent=top[index].date;node.append(date);
+ });
+ renderDashboardTable("top-spend",top.map(item=>[item.label,item.value,item.date]));
+}
+
 function renderDashboardVisuals(mes, all = realizedLedger().transactions){
  const selector=el("dashboard-category");
  if(!selector)return;
@@ -1004,6 +1026,7 @@ function renderDashboardVisuals(mes, all = realizedLedger().transactions){
   renderBars("dashboard-graph-"+key,rows,totals);
   renderDashboardTable(key,rows);
  }
+ renderDashboardTopSpend(current,totals);
  const firstMonth=addMonths(mes,-5);
  const windowRows=filtered.filter(t=>{const m=monthOfDate(t.data);return m>=firstMonth&&m<=mes;});
  renderMonthly(windowRows,"dashboard-graph-monthly");
