@@ -217,3 +217,5 @@ body[data-page="dashboard"] main>.kpis>.kpi .value{font-variant-numeric:tabular-
 .dashboard-top-spend .hbar-row{min-height:38px;align-items:center;padding-block:3px}
 .dashboard-top-spend .hbar-label small{display:block;color:var(--muted);font-size:.7rem;margin-top:2px;line-height:1.22}
 @media(max-width:540px){.dashboard-top-spend .dashboard-visual-header h3{font-size:.94rem}}
+
+#dashboard-open-report { color:#953706; display:inline-flex; align-items:center; min-height:44px; }
