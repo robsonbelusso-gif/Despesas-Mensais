@@ -849,6 +849,38 @@ const Store = {
     }
     this.saveLocalNovos(this.space.tipo,next);return next;
   },
+  _remoteExpenseSpaces() {
+    if(!this._authOn() || !this.uid) return [];
+    return (this.spaces || []).filter(s => s.workspaceId && !String(s.workspaceId).startsWith("local-"));
+  },
+  canMoveExpense(item) {
+    return this._remoteExpenseSpaces().some(s => s.workspaceId !== this.space.workspaceId)
+      && !!item?.user_id && item.workspace_id === this.space.workspaceId
+      && (item.user_id === this.uid || this.space.tipo === "casal")
+      && !item.historico && (item.kind || "expense") === "expense"
+      && !item.despesa_fixa_id && item.origem !== "Compra parcelada"
+      && !this.contas.some(c => c.compra_lancamento_id === item.id)
+      && !(this.reconciliacoes || []).some(r => r.lancamento_id === item.id);
+  },
+  async moveExpense(id, currentList, toType) {
+    const item = currentList.find(t => t.id === id);
+    const from = this.space, to = this._remoteExpenseSpaces().find(s => s.tipo === toType);
+    if(!this.canMoveExpense(item) || !to || to.workspaceId === from.workspaceId)
+      throw new Error("Só é possível mover um gasto avulso para o outro espaço.");
+    const client = await this._ensureClient();
+    const {data,error} = await client.rpc("finance_mover_lancamento", {
+      p_id:id, p_origem:from.workspaceId, p_tipo_destino:to.tipo
+    });
+    if(error) {
+      if(error.code === "42501") throw new Error(error.message);
+      throw new Error("Não foi possível confirmar a mudança. Confira a conexão e consulte os dois espaços.");
+    }
+    if(data !== id) throw new Error("Mudança não confirmada. Atualize a página.");
+    const next = currentList.filter(t => t.id !== id);
+    try { this.saveLocalNovos(from.tipo,next); }
+    catch(error) { console.warn("Falha ao limpar cache do espaço anterior.",error); }
+    return next;
+  },
   async remove(id,currentList){
     if(this._isRemote()){
       const client=await this._ensureClient(),result=await client.from(SUPABASE_TABLE).delete().eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
