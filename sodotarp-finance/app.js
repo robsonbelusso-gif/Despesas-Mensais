@@ -3969,13 +3969,24 @@ function initMobileMoreNav() {
   const links=panel?.querySelector(".page-nav");
   const header=document.querySelector("body > header");
   if(!nav||!panel||!links||!header||document.getElementById("mobile-more-dialog"))return;
+  const mobileLabels={dashboard:"Início",lancar:"Lançar",contas:"Contas a pagar",lancamentos:"Despesas",relatorio:"Relatório",telegram:"Bot"};
   nav.querySelectorAll("a[data-nav]").forEach(link=>{
-    if(FINANCE_NAV_ICONS[link.dataset.nav]&&!link.querySelector("svg"))link.prepend(financeNavIcon(link.dataset.nav));
+    const key=link.dataset.nav;if(!mobileLabels[key]||!FINANCE_NAV_ICONS[key])return;
+    const label=document.createElement("span");label.className="finance-bottom-label";
+    if(key==="contas"){
+      label.append("Contas",document.createElement("br"),"a pagar");
+    }else label.textContent=mobileLabels[key];
+    link.setAttribute("aria-label",mobileLabels[key]);
+    link.replaceChildren(financeNavIcon(key),label);
   });
   const more=document.createElement("button");
   more.type="button";more.className="finance-header-more";more.append(financeNavIcon("menu"),"Mais");
   more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-controls","mobile-more-dialog");
-  header.classList.add("finance-menu-header");header.append(more);
+  header.classList.add("finance-menu-header");
+  (header.querySelector(".finance-header-actions")||header).append(more);
+  const updateHeaderHeight=()=>top.style.setProperty("--finance-header-height",header.getBoundingClientRect().height+"px");
+  updateHeaderHeight();
+  if(typeof ResizeObserver!=="undefined")new ResizeObserver(updateHeaderHeight).observe(header);
   const dialog=document.createElement("dialog");
   dialog.id="mobile-more-dialog";dialog.className="mobile-more-dialog finance-menu-dialog";
   dialog.setAttribute("aria-labelledby","mobile-more-title");
