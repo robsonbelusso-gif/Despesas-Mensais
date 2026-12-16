@@ -15,7 +15,7 @@
  * lançamentos históricos. O login só passa a valer quando o Supabase estiver
  * configurado E AUTH_ENABLED for true.
  *
- * CASAL_WORKSPACE_ID: id (uuid) do espaço Casal de Robson+Yanca, criado
+ * CASAL_WORKSPACE_ID: id (uuid) do espaço Casal de participantes, criado
  * dentro do app depois do login (o app mostra o id do espaço na página
  * do Dashboard quando o espaço Casal está selecionado). A base histórica
  * de lançamentos históricos ([total privado]) só aparece no espaço Casal quando o
