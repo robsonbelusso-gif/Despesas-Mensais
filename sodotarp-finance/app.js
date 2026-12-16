@@ -180,14 +180,13 @@ function formatMoneyValue(value){return Number(value).toLocaleString("pt-BR",{mi
 /* ---------- Estado de filtros ---------- */
 const state = { mes: "todos", pessoa: "todos", categoria: "todos", pagamento: "todos", cartao: "todos", busca: "" };
 
-/* ---------- Filtro de período do Dashboard ---------- */
-// Padrão: mês atual. Salvo no aparelho; o Dashboard sempre abre no mês atual
-// quando ainda não há escolha salva.
+/* ---------- Período da análise de gastos ---------- */
+// Sem preferência salva, o Relatório usa o mês selecionado no topo.
 const LS_PERIODO = "seiva-casal-periodo-v1";
 let periodo = { tipo: document.body.dataset.page === "relatorio" ? "mes-relatorio" : "mes-atual", inicio: "", fim: "" };
 try {
   const saved = JSON.parse(localStorage.getItem(LS_PERIODO) || "null");
-  if (saved && ["mes-relatorio", "mes-atual", "mes-anterior", "ano-atual", "personalizado"].includes(saved.tipo)) periodo = saved;
+  if (saved && ["mes-relatorio", "mes-atual", "mes-anterior", "proximo-mes", "ano-atual", "personalizado"].includes(saved.tipo)) periodo = saved;
 } catch { /* sem localStorage, segue o padrão */ }
 function monthPeriodRange(mes) {
   return { inicio: `${mes}-01`, fim: `${mes}-${String(daysInMonth(mes)).padStart(2, "0")}`, rotulo: monthName(mes) };
@@ -200,6 +199,7 @@ function periodRange() {
     const m = prevMonth(mes);
     return monthPeriodRange(m);
   }
+  if (periodo.tipo === "proximo-mes") return monthPeriodRange(addMonths(mes, 1));
   if (periodo.tipo === "ano-atual") {
     return { inicio: `${ano}-01-01`, fim: `${ano}-12-31`, rotulo: `Ano de ${ano}` };
   }
@@ -213,10 +213,16 @@ function txNoPeriodo(list, { inicio, fim } = periodRange()) {
 }
 function renderPeriodo() {
   const resumo = el("periodo-resumo");
-  if (!resumo) return;
-  const r = periodRange();
-  setText("periodo-resumo", `Mostrando: ${r.rotulo} (${formatISODate(r.inicio)} – ${formatISODate(r.fim)})`+(periodo.tipo==="personalizado"?" · Contas pagas usam os meses de competência envolvidos.":""));
-  document.querySelectorAll("[data-periodo]").forEach((b) => b.classList.toggle("active", b.dataset.periodo === periodo.tipo));
+  if (!resumo && !el("periodo-card")) return;
+  if (resumo) {
+    const r = periodRange();
+    setText("periodo-resumo", `Mostrando: ${r.rotulo} (${formatISODate(r.inicio)} – ${formatISODate(r.fim)})`+(periodo.tipo==="personalizado"?" · Contas pagas usam os meses de competência envolvidos.":""));
+  }
+  document.querySelectorAll("[data-periodo]").forEach((b) => {
+    const selected = b.dataset.periodo === periodo.tipo;
+    b.classList.toggle("active", selected);
+    if (b.hasAttribute("aria-pressed")) b.setAttribute("aria-pressed", String(selected));
+  });
   const custom = el("periodo-custom");
   if (custom) custom.hidden = periodo.tipo !== "personalizado";
   const ini = el("f-periodo-inicio");
@@ -3029,8 +3035,8 @@ const TOUR_STEPS = [
   {
     "pagina": "relatorio.html",
     "titulo": "Filtros e períodos do Relatório",
-    "texto": "Abra Escolher outro período para gastos por pessoa para ajustar as datas desse gráfico. Os filtros por categoria, pagamento e pessoa valem para gastos, não para a previsão das contas.",
-    "seletor": "#report-analysis > summary"
+    "texto": "Em Gastos por pessoa, escolha um dos meses rápidos ou Personalizado. As datas aparecem só no período personalizado. O mês e os filtros do restante do relatório não mudam quando você troca o período desse gráfico.",
+    "seletor": "#report-period-presets"
   },
   {
     "pagina": "index.html",
