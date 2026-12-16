@@ -1,10 +1,10 @@
-// Sodotarp Finance — Aviso de vencimento por e-mail (rascunho, NÃO publicado ainda)
+// Sodotarp Finance — Aviso de vencimento por e-mail
 // Roda 1x por dia (pg_cron + pg_net, ver supabase/aviso-vencimento.sql):
 // manda 1 e-mail quando faltam até 3 dias para acabar o teste grátis
 // (status=trial) ou a assinatura (status=ativa), e marca aviso_*_em
 // na linha para nunca repetir. O app já avisa na tela; isto cobre
 // quem não abre o app nesses dias.
-// Secrets (Edge Function → Settings), a preencher pelo Robson no painel:
+// Segredos obrigatórios da função, configurados no Supabase:
 //   SMTP_PASS       senha de app do iCloud (NUNCA pelo chat)
 //   AVISO_SECRET    segredo compartilhado com o pg_cron (header x-aviso-secret)
 // Opcionais: SMTP_HOST (padrão smtp.mail.me.com), SMTP_PORT (587),
@@ -46,7 +46,13 @@ function fmtData(iso: string) {
 }
 
 serve(async (req) => {
-  if (AVISO_SECRET && req.headers.get("x-aviso-secret") !== AVISO_SECRET) {
+  if (req.method !== "POST") {
+    return new Response("method not allowed", { status: 405, headers: { Allow: "POST" } });
+  }
+  if (!AVISO_SECRET.trim()) {
+    return new Response("service unavailable", { status: 503 });
+  }
+  if (req.headers.get("x-aviso-secret") !== AVISO_SECRET) {
     return new Response("unauthorized", { status: 401 });
   }
   if (!SMTP_PASS) {
@@ -124,4 +130,3 @@ for (const row of Array.isArray(ativas.data) ? ativas.data : []) {
 
 return Response.json({ ok: true, enviados });
 });
-
