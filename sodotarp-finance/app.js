@@ -184,15 +184,15 @@ const state = { mes: "todos", pessoa: "todos", categoria: "todos", pagamento: "t
 // Padrão: mês atual. Salvo no aparelho; o Dashboard sempre abre no mês atual
 // quando ainda não há escolha salva.
 const LS_PERIODO = "seiva-casal-periodo-v1";
-let periodo = { tipo: "mes-atual", inicio: "", fim: "" };
+let periodo = { tipo: document.body.dataset.page === "relatorio" ? "mes-relatorio" : "mes-atual", inicio: "", fim: "" };
 try {
   const saved = JSON.parse(localStorage.getItem(LS_PERIODO) || "null");
-  if (saved && ["mes-atual", "mes-anterior", "ano-atual", "personalizado"].includes(saved.tipo)) periodo = saved;
+  if (saved && ["mes-relatorio", "mes-atual", "mes-anterior", "ano-atual", "personalizado"].includes(saved.tipo)) periodo = saved;
 } catch { /* sem localStorage, segue o padrão */ }
 function periodRange() {
   const hoje = todayISO();
   const ano = hoje.slice(0, 4);
-  const mes = currentMonth();
+  const mes = periodo.tipo === "mes-relatorio" && reportMes ? reportMes : currentMonth();
   if (periodo.tipo === "mes-anterior") {
     const m = prevMonth(mes);
     return { inicio: `${m}-01`, fim: `${m}-${String(daysInMonth(m)).padStart(2, "0")}`, rotulo: monthName(m) };
@@ -616,7 +616,7 @@ function renderDaily(all) {
     }));
   }
   const months = [...new Set(all.map((t) => monthOfDate(t.data)))].sort();
-  const mes = state.mes !== "todos" ? state.mes : months[months.length - 1];
+  const mes = periodo.tipo === "mes-relatorio" && reportMes ? reportMes : state.mes !== "todos" ? state.mes : months[months.length - 1];
   if (!mes) {
     setText("daily-title", "Evolução diária");
     host.innerHTML = '<p class="muted">Sem dados neste espaço.</p>';
@@ -901,29 +901,7 @@ function renderMonthlyAccountOverview(mes,cardsId,listId){
   details.append(button);card.append(details);
  }
  renderOverviewBudget(host,mes);
- if(cardsId==="dashboard-planned-totals"){
-  const primary=["income","realized","pending","balance"].map(key=>host.querySelector('[data-overview="'+key+'"]')).filter(Boolean);
-  const secondary=[...host.children].filter(node=>!primary.includes(node));
-  for(const node of primary){
-   host.append(node);
-   if(node.dataset.overview==="pending")node.querySelector(".label").textContent="Ainda a pagar";
-   const icon=document.createElement("span");icon.className="dashboard-kpi-icon";icon.setAttribute("aria-hidden","true");icon.textContent=({income:"↙",realized:"↗",pending:"◷",balance:"="})[node.dataset.overview];node.prepend(icon);
-  }
-  const status=el("dashboard-payment-status");
-  if(status){
-   status.replaceChildren();
-   const title=document.createElement("h3");title.textContent="Situação das contas do mês";
-   const caption=document.createElement("p");caption.className="muted";caption.textContent="Pagamentos dos cadastros de Despesas mensais. Compras e parcelas seguem suas próprias datas.";
-   const totals=document.createElement("div");totals.className="dashboard-payment-values";
-   for(const [label,value] of [["Total previsto",data.total],["Baixas confirmadas",data.paid],["Sem baixa",Math.max(0,data.total-data.paid)]]){
-    const item=document.createElement("div"),name=document.createElement("span"),amount=document.createElement("strong");name.textContent=label;amount.textContent=brl(value);item.append(name,amount);totals.append(item);
-   }
-   const progress=document.createElement("progress");progress.max=100;progress.value=data.total?Math.min(100,Math.max(0,data.paid/data.total*100)):0;progress.setAttribute("aria-label","Percentual do valor previsto com baixa confirmada");
-   const note=document.createElement("p");note.className="muted";note.textContent=data.total?Math.round(progress.value)+"% do valor previsto com baixa confirmada"+(data.recorded?" · Há gastos já registrados que ainda precisam de conferência da baixa.":"."):"Nenhuma conta prevista neste mês.";
-   status.append(title,caption,totals,progress,note);
-  }
-  if(secondary.length){const more=document.createElement("details");more.className="dashboard-composition";const summary=document.createElement("summary");summary.textContent="Ver composição e previsões por classe";const grid=document.createElement("div");grid.className="kpis";grid.append(...secondary);more.append(summary,grid);host.append(more);}
- }
+ if(cardsId==="report-account-totals") renderReportPaymentStatus(data);
  const list=el(listId);if(!list)return;list.replaceChildren();
  const pending=data.items.filter(x=>!x.st.paga).sort((a,b)=>Number(a.conta.dia)-Number(b.conta.dia));
  if(!pending.length){const p=document.createElement("p");p.className="muted";p.textContent=data.items.length?"Todas as contas deste mês estão pagas.":"Nenhuma conta cadastrada para este mês.";list.append(p);}
@@ -955,12 +933,65 @@ function renderPlannedClassChart(mes){
  setText("fx-previsto",monthName(mes)+" · "+(spaceTipo==="casal"?"contas compartilhadas":"contas pessoais")+" · Total previsto: "+brl(data.total)+". Inclui contas pagas e pendentes.");
 }
 
+function renderReportPaymentStatus(data){
+  const status=el("dashboard-payment-status");
+  if(status){
+   status.replaceChildren();
+   const title=document.createElement("h3");title.textContent="Situação das contas do mês";
+   const caption=document.createElement("p");caption.className="muted";caption.textContent="Pagamentos dos cadastros de Despesas mensais. Compras e parcelas seguem suas próprias datas.";
+   const totals=document.createElement("div");totals.className="dashboard-payment-values";
+   for(const [label,value] of [["Total previsto",data.total],["Baixas confirmadas",data.paid],["Sem baixa",Math.max(0,data.total-data.paid)]]){
+    const item=document.createElement("div"),name=document.createElement("span"),amount=document.createElement("strong");name.textContent=label;amount.textContent=brl(value);item.append(name,amount);totals.append(item);
+   }
+   const progress=document.createElement("progress");progress.max=100;progress.value=data.total?Math.min(100,Math.max(0,data.paid/data.total*100)):0;progress.setAttribute("aria-label","Percentual do valor previsto com baixa confirmada");
+   const note=document.createElement("p");note.className="muted";note.textContent=data.total?Math.round(progress.value)+"% do valor previsto com baixa confirmada"+(data.recorded?" · Há gastos já registrados que ainda precisam de conferência da baixa.":"."):"Nenhuma conta prevista neste mês.";
+   status.append(title,caption,totals,progress,note);
+  }
+}
+
 function renderPlannedTotals(){
- if(!el("dashboard-planned-totals"))return;
+ const host=el("dashboard-planned-totals");
+ const list=el("dashboard-planned-list");
+ if(!host||!list)return;
  const mes=el("dashboard-planned-month").value||currentMonth();
- renderMonthlyAccountOverview(mes,"dashboard-planned-totals","dashboard-planned-list");
- renderPlannedClassChart(mes);
- if(window.FinanceInsights)FinanceInsights.renderComparison(mes);
+ const data=monthlyAccountOverview(mes),realized=realizedMonth(mes);
+ setText("base-note",spaceTipo==="casal"?"Espaço Casal":"Espaço Pessoal");
+ host.innerHTML='<div class="kpi" data-overview="realized"><div class="label">Gastos do mês</div><div class="value">'+brl(realized.total)+'</div></div>';
+ renderOverviewBudget(host,mes);
+ const primary=["income","realized","balance"].map(key=>host.querySelector('[data-overview="'+key+'"]')).filter(Boolean);
+ host.replaceChildren(...primary);
+ const income=host.querySelector('[data-overview="income"] .label');
+ if(income)income.textContent="Entradas";
+ const balance=host.querySelector('[data-overview="balance"] .label');
+ if(balance)balance.textContent="Saldo previsto";
+ const balanceSub=host.querySelector('[data-overview="balance"] .sub');
+ if(balanceSub)balanceSub.textContent="Após pagamentos e pendências. Não é saldo bancário.";
+ const report=el("dashboard-open-report");
+ if(report)report.href="relatorio.html?mes="+encodeURIComponent(mes);
+
+ const pending=data.items.filter(x=>!x.st.paga).sort((a,b)=>Number(a.conta.dia)-Number(b.conta.dia));
+ list.replaceChildren();
+ const header=document.createElement("div");header.className="dashboard-next-heading";
+ const title=document.createElement("h3");title.textContent="Próximas contas";
+ const total=document.createElement("span");total.className="muted";total.textContent=data.open>0?brl(data.open)+" pendentes":pending.length?"Baixas a conferir":"Sem pendências";
+ header.append(title,total);list.append(header);
+ if(!pending.length){
+  const empty=document.createElement("p");empty.className="muted";empty.textContent=data.items.length?"Todas as contas deste mês estão pagas.":"Nenhuma conta cadastrada neste mês.";list.append(empty);
+ }
+ for(const {conta:c,st,coveredByExpense} of pending.slice(0,3)){
+  const row=document.createElement("div");row.className="dashboard-next-row";
+  const desc=document.createElement("div"),name=document.createElement("strong"),date=document.createElement("small"),value=document.createElement("strong");
+  name.textContent=c.descricao;
+  const due=Math.min(Math.max(Number(c.dia)||1,1),daysInMonth(mes));
+  const dateLabel=String(due).padStart(2,"0")+"/"+mes.slice(5,7);
+  date.textContent=coveredByExpense?"Conferir baixa":(st.vencida||mes<currentMonth()||(mes===currentMonth()&&due<Number(todayISO().slice(8,10)))?"Venceu em ":"Vence em ")+dateLabel;
+  value.textContent=brl(valorContaNoMes(c,mes));desc.append(name,date);row.append(desc,value);list.append(row);
+ }
+ const footer=document.createElement("div");footer.className="dashboard-next-footer";
+ const link=document.createElement("a");link.href="contas.html?mes="+encodeURIComponent(mes);link.textContent="Ver contas a pagar →";
+ footer.append(link);
+ if(pending.length>3){const more=document.createElement("small");more.className="muted";more.textContent="+"+(pending.length-3)+" no mês";footer.append(more);}
+ list.append(footer);
 }
 function renderList() {
   const body = el("tx-body");
@@ -2338,12 +2369,13 @@ function initReport() {
   const cur = currentMonth();
   if (!months.includes(cur)) months.unshift(cur);
   sel.innerHTML = months.map((m) => `<option value="${m}">${monthName(m)}</option>`).join("");
-  sel.value=cur;
+  const requested = new URLSearchParams(location.search).get("mes");
+  sel.value=requested && months.includes(requested) ? requested : cur;
   reportMes = sel.value;
   void carregarMembrosCasal().then(()=>{if(typeof renderCoupleSummary==="function")renderCoupleSummary();});
   sel.addEventListener("change", () => {
     reportMes = sel.value;
-    renderReport();
+    render();
     if(typeof renderCoupleSummary==="function")renderCoupleSummary();
   });
 }
@@ -2362,10 +2394,34 @@ function renderReportComparison(current,previous,total,totalAnt){
  host.innerHTML=changes.slice(0,6).map(r=>'<li class="report-change-row"><div><h3>'+fixaEscape(r.category)+'</h3><p>'+brl(r.previous)+' → '+brl(r.current)+'</p></div><div class="report-change-amount" data-direction="'+(r.change>0?"up":"down")+'"><strong>'+(r.change>0?"+ ":"− ")+brl(Math.abs(r.change))+'</strong><span>'+(r.previous>0?Math.abs(r.change/r.previous*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% de '+(r.change>0?'aumento':'redução'):'Sem base anterior')+'</span></div></li>').join("")||'<li class="report-change-empty">Nenhuma variação de valor entre as categorias destes dois meses.</li>';
 }
 
+function reportFilteredTransactions(all) {
+  if(!el("dashboard-filters"))return all;
+  const filters = [["dash-categoria","categoria"],["dash-pagamento","pagamento"],["dash-pessoa","pessoa"]];
+  return all.filter(t=>filters.every(([id,key])=>!el(id)?.value || t[key]===el(id).value));
+}
+
+function syncReportFilterOptions(all) {
+  const base=[
+    ["dash-categoria","categoria","Todas as categorias",CATEGORIAS],
+    ["dash-pagamento","pagamento","Todos os pagamentos",PAGAMENTOS],
+    ["dash-pessoa","pessoa","Todas as pessoas",nomesDoEspaco]
+  ];
+  for(const [id,key,label,known] of base){
+    const select=el(id);if(!select)continue;
+    const values=[...new Set([...known,...all.map(t=>t[key]).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+    const sig=JSON.stringify(values);
+    if(select.dataset.options===sig)continue;
+    const previous=select.value;
+    select.replaceChildren(new Option(label,""),...values.map(v=>new Option(v,v)));
+    select.value=values.includes(previous)?previous:"";
+    select.dataset.options=sig;
+  }
+}
+
 function renderReport() {
   if (!el("rel-total")) return;
   if (!reportMes) reportMes = currentMonth();
-  const all = realizedLedger().transactions;
+  const all = reportFilteredTransactions(realizedLedger().transactions);
   const mesTx = all.filter((t) => monthOfDate(t.data) === reportMes);
   const antTx = all.filter((t) => monthOfDate(t.data) === prevMonth(reportMes));
   const total = mesTx.reduce((s, t) => s + t.valor, 0);
@@ -2376,6 +2432,8 @@ function renderReport() {
   setText("rel-mes-titulo", `Relatório — ${monthName(reportMes)}`);
   renderExpenseTotals(mesTx,"report-expense-totals");
   renderMonthlyAccountOverview(reportMes,"report-account-totals","report-account-list");
+  renderPlannedClassChart(reportMes);
+  if(window.FinanceInsights)FinanceInsights.renderComparison(reportMes);
   setText("rel-total", brl(total));
   setText("rel-total-sub", realizedMovementCount(mesTx)+" despesa(s), sem repetir contas já lançadas");
   setText("rel-ant", brl(totalAnt));
@@ -2811,15 +2869,15 @@ const TOUR_STEPS = [
     "seletor": ".space-switch"
   },
   {
-    "pagina": "index.html",
-    "titulo": "Dashboard e períodos",
-    "texto": "Use os filtros para acompanhar o gasto realizado: lançamentos mais contas pagas, sem contar duas vezes a mesma despesa. No rateio por pessoa, contas pagas sem lançamento usam a divisão cadastrada.",
-    "seletor": "#periodo-card"
+    "pagina": "relatorio.html",
+    "titulo": "Filtros e períodos do Relatório",
+    "texto": "Abra Explorar outros períodos e gráficos para consultar o realizado por período. Os filtros por categoria, pagamento e pessoa valem para gastos, não para a previsão das contas.",
+    "seletor": "#report-analysis > summary"
   },
   {
     "pagina": "index.html",
     "titulo": "Realizado, pendências e saldo",
-    "texto": "O resumo do mês fica no topo: Entradas, Gasto realizado, Ainda a pagar e Saldo previsto, em cartões com cores e símbolos próprios. No celular, o saldo ocupa uma linha inteira para facilitar a leitura. O saldo segue pagamentos e pendências; uma compra parcelada pode entrar como gasto antes do pagamento. Use os atalhos para lançar gastos e entradas. Situação das contas mostra o valor previsto, as baixas confirmadas e o que está sem baixa, com uma barra de progresso. Abra a composição para consultar as classes. A análise por período abaixo tem seus próprios filtros.",
+    "texto": "O Dashboard mostra Entradas, Gastos do mês, Saldo previsto e as próximas contas. O saldo segue pagamentos e pendências; uma compra parcelada pode entrar como gasto antes do pagamento. Use Lançar gasto para registrar ou Ver relatório para consultar gráficos, filtros e composição.",
     "seletor": "#dashboard-planned-totals"
   },
   {
@@ -2837,10 +2895,10 @@ const TOUR_STEPS = [
   {
     "pagina": "relatorio.html",
     "titulo": "Relatório",
-    "texto": "Compare o gasto do mês, o mês anterior e a variação em reais e percentual. No Dashboard, a comparação acompanha o mês do resumo; no Relatório, acompanha o mês selecionado. Veja as categorias com os maiores aumentos e reduções em reais e percentual e o ranking dos cinco maiores gastos. Quando não há base anterior, o percentual não é calculado. No Casal, consulte também o rateio e a simulação de compensação.",
+    "texto": "Compare o gasto do mês, o mês anterior e a variação em reais e percentual. A comparação acompanha o mês selecionado no Relatório. Veja as categorias com os maiores aumentos e reduções em reais e percentual e o ranking dos cinco maiores gastos. Quando não há base anterior, o percentual não é calculado. No Casal, consulte também o rateio e a simulação de compensação.",
     "seletor": "main .card"
   },
-  {"pagina":"index.html","titulo":"Comparar meses","texto":"A comparação abaixo do resumo acompanha o mês escolhido no topo. Veja a variação total e as mudanças por categoria em reais e percentual. Sem base anterior, não há percentual. O mês atual pode estar incompleto; categorias extras ficam em Ver outras categorias.","seletor":"#dashboard-month-comparison"},
+  {"pagina":"relatorio.html","titulo":"Comparar meses","texto":"Abra Ver situação das contas e comparação detalhada. A comparação acompanha o mês escolhido no topo. Veja a variação total e as mudanças por categoria em reais e percentual. Sem base anterior, não há percentual. O mês atual pode estar incompleto; categorias extras ficam em Ver outras categorias.","seletor":"#report-account-detail > summary"},
   {
     "pagina": "metas.html",
     "titulo": "Metas",
@@ -3261,11 +3319,8 @@ function renderLocalRecovery(){
 }
 function render() {
   const all = realizedLedger().transactions;
-  const dashboard = el("dashboard-filters");
-  const filtered = dashboard ? all.filter((t) =>
-    (!el("dash-categoria").value || t.categoria === el("dash-categoria").value) &&
-    (!el("dash-pagamento").value || t.pagamento === el("dash-pagamento").value) &&
-    (!el("dash-pessoa").value || t.pessoa === el("dash-pessoa").value)) : all;
+  safe(syncReportFilterOptions,all);
+  const filtered = reportFilteredTransactions(all);
   const per = txNoPeriodo(filtered);
   safe(renderPeriodo);
   safe(mostrarNovidadeTelegram);
@@ -3892,16 +3947,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initInfo);
   safe(initFinanceDataExport);
   safe(initPeriodo);
-  if (el("dashboard-filters")) {
-    const options = (id, values, label) => {
-      const select = el(id);
-      select.replaceChildren(new Option(label, ""), ...values.map((value) => new Option(value, value)));
-      select.addEventListener("change", render);
-    };
-    options("dash-categoria", CATEGORIAS, "Todas as categorias");
-    options("dash-pagamento", PAGAMENTOS, "Todos os pagamentos");
-    options("dash-pessoa", nomesDoEspaco, "Todas as pessoas");
-  }
+  ["dash-categoria","dash-pagamento","dash-pessoa"].forEach(id=>el(id)?.addEventListener("change",render));
   safe(initSpaceSwitch);
   safe(initFilters);
   safe(initForm);
