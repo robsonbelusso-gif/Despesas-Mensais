@@ -2802,6 +2802,8 @@ function initSpaceSwitch() {
         updateSpaceUI();
         await Promise.all([atualizarNomesDoEspaco(), preferences]);
         safe(atualizarSelectsCartao);
+        const expenseSpace = el("f-espaco");
+        if(expenseSpace && !new URLSearchParams(location.search).has("edit")) expenseSpace.value = spaceTipo;
         render();
       } catch (e) {
         console.error("Falha ao trocar de espaço:", e);
@@ -3556,7 +3558,71 @@ function initForm() {
   // e o submit atualiza em vez de criar um novo. Só vale para lançamentos
   // feitos no app — o histórico não tem botão de editar.
   const editId = new URLSearchParams(location.search).get("edit") || "";
-  const editTx = editId ? novos.find((t) => t.id === editId && !t.historico) : null;
+  const editTx = editId ? novos.find((t) => t.id === editId && !t.historico && (!Store.uid || t.user_id === Store.uid)) : null;
+  const expenseSpace = el("f-espaco");
+  const moveButton = el("gasto-mover");
+  if (editId && !editTx) {
+    Array.from(form.elements).forEach(control => control.disabled = true);
+    setText("form-msg", "Este lançamento não está disponível para edição nesta conta e neste espaço.");
+    return;
+  }
+  if (expenseSpace && HAS_STORE) {
+    const available = Store._remoteExpenseSpaces();
+    if (available.length > 1 && (!editTx || Store.canMoveExpense(editTx))) {
+      el("gasto-espaco-row").hidden = false;
+      expenseSpace.value = spaceTipo;
+      if (editTx) {
+        moveButton.hidden = false;
+        setText("gasto-espaco-ajuda", "Escolha o destino para mover só este gasto, sem alterar os demais campos.");
+        expenseSpace.addEventListener("change", () => {
+          moveButton.disabled = expenseSpace.value === Store.space.tipo;
+        });
+        moveButton.addEventListener("click", async () => {
+          if (moveButton.disabled || !appPronto || atualizando || Store.space.workspaceId !== editTx.workspace_id) return;
+          const to = expenseSpace.value, label = to === "casal" ? "Casal" : "Pessoal";
+          const visibility = to === "casal" ? "A outra pessoa do casal poderá ver o gasto." : "O gasto vai para o seu espaço privado.";
+          if (!confirm("Mover este gasto para " + label + "? " + visibility + " A movimentação preserva os dados já salvos.")) return;
+          const controls = [...form.elements, ...document.querySelectorAll("[data-espaco]")], disabled = controls.map(control => control.disabled);
+          controls.forEach(control => control.disabled = true);
+          appPronto = false;
+          let moved = false;
+          try {
+            novos = await Store.moveExpense(editTx.id, novos, to);
+            moved = true;
+            Store._saveSpaceTipo(to);
+            try { sessionStorage.setItem("finance-expense-moved", label); } catch {}
+            location.href = "lancamentos.html";
+          } catch(error) {
+            setText("form-msg", moved ? "Gasto movido. Abra a aba Despesas no destino para conferir." : error.message);
+          } finally {
+            if (!moved) {
+              controls.forEach((control,i) => control.disabled = disabled[i]);
+              appPronto = true;
+            }
+          }
+        });
+      } else {
+        setText("gasto-espaco-ajuda", "Confira se o gasto vai para você ou para o Casal.");
+        expenseSpace.addEventListener("change", () => {
+          const target = [...document.querySelectorAll("[data-espaco]")].find(button => button.dataset.espaco === expenseSpace.value && !button.disabled && !button.hidden);
+          if (target && appPronto && !atualizando) {
+            // Use the same switch as the header so people, cards and data all stay in scope.
+            expenseSpace.value = Store.space.tipo;
+            target.click();
+          } else expenseSpace.value = Store.space.tipo;
+        });
+      }
+    }
+    if (editTx) {
+      for (const b of document.querySelectorAll("[data-espaco]")) {
+        b.addEventListener("click", (event) => {
+          if (b.dataset.espaco === Store.space.tipo) return;
+          event.stopImmediatePropagation();
+          setText("form-msg", "Use Espaço do gasto para mover, ou volte para Despesas para trocar de espaço.");
+        }, true);
+      }
+    }
+  }
   if (editTx) {
     el("f-valor").value = formatMoneyValue(editTx.valor);
     el("f-local").value = editTx.local;
@@ -3588,7 +3654,8 @@ function initForm() {
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     const submit = form.querySelector('button[type="submit"]');
-    if (submit.disabled) return;
+    if (submit.disabled || !appPronto || atualizando) return;
+    if (editTx && editTx.workspace_id && Store.space.workspaceId !== editTx.workspace_id) return;
     setText("form-msg", "");
     const valor = parseValor(el("f-valor").value);
     if (!Number.isFinite(valor) || valor <= 0) { setText("form-msg", "Informe um valor válido maior que zero."); return; }
@@ -3616,6 +3683,9 @@ function initForm() {
       : tx;
     const salvar = async (dados) => {
       submit.disabled = true;
+      const spaceControls = [expenseSpace, ...document.querySelectorAll("[data-espaco]")].filter(Boolean);
+      const previousDisabled = spaceControls.map(control => control.disabled);
+      spaceControls.forEach(control => control.disabled = true);
       const label = submit.textContent;
       submit.textContent = "Salvando…";
       try {
@@ -3626,6 +3696,7 @@ function initForm() {
         const result=await (editTx ? storeUpdate(editId,dados,novos) : storeAdd(dados,novos));
         delete form._retryExpense;return result;
       } finally {
+        spaceControls.forEach((control,i) => control.disabled = previousDisabled[i]);
         submit.disabled = false;
         submit.textContent = label;
       }
@@ -3640,6 +3711,7 @@ function initForm() {
       if (editTx) { location.href = "lancamentos.html"; return; }
       render();
       form.reset();
+      if (expenseSpace) expenseSpace.value = spaceTipo;
       el("f-data").value = todayISO();
       return;
     }
@@ -3658,6 +3730,7 @@ function initForm() {
     try{contaBaixada=await confirmarContaDoGasto(tx);}finally{submit.disabled=false;}
     setText("form-msg", `Gasto lançado: ${brl(tx.valor)} — ${tx.local} (${tx.pessoa}, ${formatISODate(tx.data)}).${contaBaixada ? ` Conta ${contaBaixada.descricao} marcada como paga ✓` : ""}`);
     form.reset();
+    if (expenseSpace) expenseSpace.value = spaceTipo;
     el("f-data").value = todayISO();
     // Mantém quem gastou / pagamento / cartão / categoria do último uso.
     const u = loadUltimoUso();
@@ -3719,6 +3792,16 @@ function downloadCSV(rows, filename) {
 /* ---------- Filtros (página Despesas) ---------- */
 function initFilters() {
   if (!el("f-mes")) return;
+  try {
+    const movedTo = sessionStorage.getItem("finance-expense-moved");
+    if (movedTo === "Pessoal" || movedTo === "Casal") {
+      sessionStorage.removeItem("finance-expense-moved");
+      const message = document.createElement("p");
+      message.setAttribute("role","status");
+      message.textContent = "Gasto movido para " + movedTo + ".";
+      el("tx-body")?.before(message);
+    }
+  } catch {}
   const months = [...new Set(allTx().map((t) => monthOfDate(t.data)))].sort();
   el("f-mes").innerHTML = `<option value="todos">Todos os meses</option>` + months.map((m) => `<option value="${m}">${monthName(m)}</option>`).join("");
   fillSelect("f-categoria-f", ["todos", ...CATEGORIAS]);
