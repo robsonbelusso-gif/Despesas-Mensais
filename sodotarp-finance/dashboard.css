@@ -162,3 +162,43 @@ body[data-page="dashboard"] main>.kpis>.kpi .value{font-variant-numeric:tabular-
 }
 
 .dashboard-visual-table tbody th small{display:block;color:var(--muted);font-size:.73rem;white-space:normal}
+
+
+/* Seletor único: mês por extenso sem depender do campo de data do navegador. */
+.dashboard-brief-heading{align-items:center}
+.dashboard-brief-heading .dashboard-month-control{width:min(100%,265px);min-width:230px;max-width:none}
+.dashboard-month-caption{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.dashboard-brief-heading .dashboard-month-caption label{margin:0;font-size:.76rem;color:var(--muted)}
+.dashboard-month-caption #dashboard-month-current{margin:0;padding:2px 8px;font-size:.74rem;color:var(--green);background:var(--accent);border-radius:999px;text-decoration:none;font-weight:700}
+.dashboard-month-buttons{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:0;align-items:stretch;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.dashboard-month-buttons button{display:grid;place-items:center;min-height:42px;margin:0;padding:0;color:var(--green-dark);background:none;border:0;border-radius:0}
+.dashboard-month-buttons button:first-child{border-radius:11px 0 0 11px}
+.dashboard-month-buttons button:last-child{border-radius:0 11px 11px 0}
+.dashboard-month-buttons button:hover{background:var(--accent);color:var(--green)}
+.dashboard-month-buttons button:focus-visible,.dashboard-month-caption button:focus-visible,.dashboard-month-select select:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.dashboard-month-buttons svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.dashboard-month-select{position:relative;min-width:0;border-inline:1px solid var(--line)}
+.dashboard-brief-heading .dashboard-month-select #dashboard-planned-month{display:block;appearance:none;max-width:none;width:100%;min-height:42px;height:100%;margin:0;padding:0 27px 0 10px;border:0;border-radius:0;background:transparent;color:var(--ink);font-size:.88rem;font-weight:700;line-height:1.15;cursor:pointer}
+.dashboard-month-select>svg{position:absolute;inset-inline-end:8px;top:50%;width:14px;height:14px;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
+@media(max-width:540px){
+ .dashboard-brief-heading{align-items:start;flex-direction:column;gap:10px}
+ .dashboard-brief-heading .dashboard-month-control{width:100%;max-width:325px;min-width:0}
+ .dashboard-month-buttons{grid-template-columns:43px minmax(0,1fr) 43px}
+ .dashboard-month-buttons button,.dashboard-brief-heading .dashboard-month-select #dashboard-planned-month{min-height:44px}
+}
+
+
+/* Evolução diária por último, com o valor do dia escolhido fora das barras. */
+.dashboard-visual[data-dashboard-chart="daily"]{grid-column:1/-1}
+#dashboard-daily-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0}
+#dashboard-daily-legend>span{white-space:nowrap}
+.dashboard-daily-readout{display:table;margin:6px 0 8px;padding:4px 8px;border-radius:7px;background:var(--accent);color:var(--green-dark);font-size:.83rem;font-weight:700;font-variant-numeric:tabular-nums}
+.dashboard-daily-readout:empty{display:none}
+#dashboard-daily-bars{height:151px;padding:6px 2px 4px;gap:4px}
+#dashboard-daily-bars .dashboard-day-bar{flex:1 0 24px;min-width:24px;max-width:68px;padding:3px 0 0;margin:0;background:none;color:var(--ink);border:0;border-radius:6px;cursor:pointer}
+#dashboard-daily-bars .dashboard-day-bar .vbar-track{max-width:100%;height:105px}
+#dashboard-daily-bars .dashboard-day-bar[aria-pressed="true"] .vbar-track{outline:2px solid var(--green);outline-offset:-2px}
+#dashboard-daily-bars .dashboard-day-bar[aria-pressed="true"] .vbar-label{color:var(--green);font-weight:750}
+#dashboard-daily-bars .dashboard-day-bar:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+
+@media(max-width:540px){#dashboard-daily-bars{gap:5px}#dashboard-daily-bars .dashboard-day-bar{flex-basis:34px;min-width:34px}}
