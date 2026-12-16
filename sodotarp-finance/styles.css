@@ -830,9 +830,8 @@ body.finance-menu-ready .space-switch button { flex:1; text-align:center; min-wi
   body.finance-menu-ready > main { grid-area:main; }
   body.finance-menu-ready > footer { grid-area:footer; }
 }
-@media(min-width:900px) {
-  body:has(.finance-header-signout) .finance-nav-utilities #btn-sair { display:none; }
-}
+/* Keep the fallback sign-out only when the signed-in header is unavailable. */
+body:has(.finance-header-signout) .finance-nav-utilities #btn-sair { display:none; }
 @media(max-width:899px) {
   body > header.finance-menu-header {
     display:flex; align-items:center; justify-content:space-between; gap:6px;
@@ -844,7 +843,6 @@ body.finance-menu-ready .space-switch button { flex:1; text-align:center; min-wi
     text-wrap:balance; white-space:normal;
   }
   .finance-header-actions { gap:4px; }
-  .finance-header-actions > .finance-header-signout:not(.finance-header-more) { display:none; }
   .finance-header-actions > button svg { width:20px; height:20px; }
   .finance-header-more {
     display:inline-flex; flex:none; align-items:center; justify-content:center; gap:4px;
