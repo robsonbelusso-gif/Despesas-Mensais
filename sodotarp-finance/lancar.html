@@ -9,7 +9,7 @@
   <meta property="og:description" content="Registre um gasto em segundos.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancar.html">
-<link rel="stylesheet" href="styles.css?v=20261216-safearea1">
+<link rel="stylesheet" href="styles.css?v=20261216-mover-destaque">
 <link rel="stylesheet" href="tools.css?v=147">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=finance-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png">
@@ -55,8 +55,10 @@
       <div class="row" id="gasto-espaco-row" hidden>
         <div><label for="f-espaco">Espaço do gasto</label>
           <select id="f-espaco" aria-describedby="gasto-espaco-ajuda"><option value="pessoal">Pessoal</option><option value="casal">Casal</option></select></div>
-        <div><p class="muted" id="gasto-espaco-ajuda"></p>
-          <button class="btn-ghost" id="gasto-mover" type="button" hidden disabled>Mover só este gasto</button></div>
+        <div>
+          <button class="btn" id="gasto-mover" type="button" aria-describedby="gasto-espaco-ajuda" hidden disabled>Mover só este gasto</button>
+          <p class="muted" id="gasto-espaco-ajuda"></p>
+        </div>
       </div>
       <div class="row">
         <div class="gasto-valor"><label for="f-valor">Valor (R$) — ex.: 45,90</label>

@@ -213,6 +213,10 @@ dialog.info-modal .info-modal-card h2 {
 #periodo-custom { margin-top: 8px; }
 .btn { background: var(--green); color: #fff; border: none; padding: 12px 18px; border-radius: 8px; font-size: 1rem; min-height: 48px; }
 .btn:hover { background: var(--green-dark); }
+#gasto-mover { width: 100%; min-height: 48px; font-weight: 700; border: 1px solid transparent; }
+#gasto-mover:disabled { background: var(--accent); border-color: #e0af93; color: #823303; opacity: 1; cursor: default; }
+#gasto-mover:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+#gasto-mover:not([hidden]) + #gasto-espaco-ajuda { margin: 8px 0 0; }
 .btn-ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); padding: 10px 14px; border-radius: 8px; min-height: 44px; }
 .btn-ghost:hover { border-color: var(--green); }
 .btn-danger { background: var(--danger); color: #fff; border: 0; padding: 8px 12px; border-radius: 8px; font: inherit; cursor: pointer; }
