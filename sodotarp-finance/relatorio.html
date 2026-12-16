@@ -65,20 +65,12 @@
     <div class="filters"><select id="dash-categoria" aria-label="Categoria"></select><select id="dash-pagamento" aria-label="Pagamento"></select><select id="dash-pessoa" aria-label="Pessoa"></select></div>
   </details><p class="muted report-filter-note">Os filtros valem para os gastos e gráficos, não para as contas previstas nem para o saldo.</p>
   <section class="card" id="report-changes"><h2>O que mudou por categoria</h2><p class="muted">Até seis maiores variações em reais, incluindo aumentos e reduções. A comparação segue o mês selecionado e seu mês anterior.</p><ul id="report-category-changes" class="report-changes-list"></ul></section>
-  <div class="grid2">
-    <section class="card"><h2>Por pessoa <button class="info-btn" type="button" data-info="Quanto cada um gastou no mês escolhido." aria-label="O que é isto?">i</button></h2><div id="rel-pessoa"></div></section>
-    <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no mês escolhido." aria-label="O que é isto?">i</button></h2><div id="rel-cat"></div></section>
-  </div>
-  <section class="card"><h2>Gasto realizado por classe</h2><div class="kpis" id="report-expense-totals"></div><p class="muted">Inclui lançamentos e contas pagas sem lançamento correspondente. A classe usa Despesas mensais; gastos avulsos sem vínculo ficam em Variáveis.</p></section>
-  <section class="card"><h2>Realizado, pendências e saldo</h2><div class="kpis" id="report-account-totals"></div><div id="report-account-list"></div><p class="muted">Segue o mês do relatório e o espaço selecionado. Previsão de gasto é realizado mais contas pendentes sem lançamento correspondente. O saldo previsto desconta essa previsão das entradas; no Pessoal inclui sua parte das contas do Casal. No Casal, contas pessoais dependem de autorização e gastos avulsos pessoais não são compartilhados. Não é extrato nem saldo bancário. Baixas são atribuídas ao mês de competência.</p></section>
-  <section class="card">
-    <h2>Maiores gastos do mês <button class="info-btn" type="button" data-info="Os 5 maiores gastos do mês escolhido." aria-label="O que é isto?">i</button></h2>
-    <ol id="rel-top-body" class="report-top-list" aria-label="Cinco maiores gastos do mês"></ol>
-  </section>
-<section class="card" id="couple-month-summary" hidden></section>
-<details class="card report-analysis" id="report-analysis">
-  <summary>Explorar outros períodos e gráficos</summary>
-  <p class="muted">Use o mês do relatório ou escolha outro período. A evolução mensal mostra os meses disponíveis com os filtros escolhidos.</p>
+  <section class="card" aria-labelledby="report-people-title">
+    <h2 id="report-people-title">Gastos por pessoa</h2>
+    <p class="muted" id="report-people-period"></p>
+    <div id="rel-pessoa"></div>
+    <details class="report-analysis" id="report-analysis">
+      <summary>Escolher outro período para gastos por pessoa</summary>
   <section class="card" id="periodo-card">
     <div class="period-heading"><h2>Período</h2></div>
     <div class="periodo-btns" role="group" aria-label="Período">
@@ -95,23 +87,15 @@
     <span class="muted" id="atualizado-em" role="status"></span>
     <p class="muted" id="periodo-resumo"></p>
   </section>
-
-
-  <section class="kpis">
-    <div class="kpi"><div class="label">Gasto realizado no período <button class="info-btn" type="button" data-info="Soma dos lançamentos e das contas pagas no período, no espaço atual. Mesmo nome, valor e mês são tratados como uma só despesa, com opção de revisão. As baixas usam o mês de competência da conta." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
-    <div class="kpi" id="kpi-card-robson" hidden><div class="label"><span id="kpi-robson-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
-    <div class="kpi" id="kpi-card-yanca" hidden><div class="label"><span id="kpi-yanca-label"></span> <button class="info-btn" type="button" data-info="Quanto esta pessoa gastou no período, no espaço atual." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
-    <div class="kpi"><div class="label">Média por despesa <button class="info-btn" type="button" data-info="Gasto realizado dividido pela quantidade de despesas consolidadas, sem contar de novo uma conta já registrada." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
-    <div class="kpi"><div class="label">Lançamentos no app <button class="info-btn" type="button" data-info="Lançamentos feitos ou importados neste app, sem o histórico migrado e sem contar baixas que não criaram lançamento." aria-label="O que é isto?">i</button></div><div class="value" id="kpi-novos">0</div><div class="sub" id="kpi-novos-sub"></div></div>
-    <div class="kpi"><div class="label">Dias com lançamentos</div><div class="value" id="kpi-dias">0</div><div class="sub">no período selecionado</div></div>
+    </details>
   </section>
-
-  <section class="card"><h2>Gasto realizado por classe</h2><div class="kpis" id="dashboard-expense-totals"></div><p class="muted">Segue os filtros do Dashboard. Soma lançamentos e contas pagas, sem repetir correspondências. Fixas e Extras usam a classe do cadastro; os demais lançamentos ficam em Variáveis. Os valores originais dos lançamentos são preservados.</p></section>
-
-  
-
+  <section class="card"><h2>Realizado, pendências e saldo</h2><div class="kpis" id="report-account-totals"></div><div id="report-account-list"></div><p class="muted">Segue o mês do relatório e o espaço selecionado. Previsão de gasto é realizado mais contas pendentes sem lançamento correspondente. O saldo previsto desconta essa previsão das entradas; no Pessoal inclui sua parte das contas do Casal. No Casal, contas pessoais dependem de autorização e gastos avulsos pessoais não são compartilhados. Não é extrato nem saldo bancário. Baixas são atribuídas ao mês de competência.</p></section>
+  <section class="card" id="couple-month-summary" hidden></section>
+  <details class="card report-analysis" id="report-account-detail">
+    <summary>Ver situação das contas e comparação detalhada</summary>
+    <section id="dashboard-payment-status" class="dashboard-payment-status" aria-label="Situação dos pagamentos"></section>
   <section class="card" id="fx-card">
-    <h2>Contas cadastradas por classe <button class="info-btn" type="button" data-info="Usa os cadastros de Despesas mensais que aparecem em Contas a pagar no mês escolhido em Contas previstas. Mostra Fixas, Variáveis e Extras, incluindo pagas e pendentes. É previsão; os gastos já realizados ficam nos cartões de Gastos registrados." aria-label="O que é isto?">i</button></h2>
+    <h2>Contas previstas por classe <button class="info-btn" type="button" data-info="Usa os cadastros de Despesas mensais que aparecem em Contas a pagar no mês do relatório. Mostra Fixas, Variáveis e Extras, incluindo pagas e pendentes. É previsão; os gastos já realizados ficam nos cartões de Gastos registrados." aria-label="O que é isto?">i</button></h2>
     <div class="fx-bar"><div class="fx-fill-fixo" id="fx-bar-fixo"></div><div class="fx-fill-var" id="fx-bar-var" style="background:#4b5563"></div><div id="fx-bar-extra" style="background:#e89243;height:100%;width:0"></div></div>
     <div class="fx-rows">
       <div class="fx-row"><span class="fx-dot fx-dot-fixo"></span> Fixas <b id="fx-fixo">—</b> <span class="muted" id="fx-fixo-pct"></span></div>
@@ -120,28 +104,8 @@
     </div>
     <p class="muted" id="fx-previsto"></p>
   </section>
-
-  <section class="card">
-    <h2>Evolução mensal <button class="info-btn" type="button" data-info="Total gasto em cada mês. Toque numa barra para ver o valor do mês." aria-label="O que é isto?">i</button></h2>
-    <div class="vbars" id="monthly-chart"></div>
-  </section>
-
-  <div class="grid2">
-    <section class="card"><h2>Por categoria <button class="info-btn" type="button" data-info="Quanto foi gasto em cada categoria no período escolhido." aria-label="O que é isto?">i</button></h2><div id="cat-chart"></div></section>
-    <section class="card"><h2>Por pagamento <button class="info-btn" type="button" data-info="Quanto foi gasto por forma de pagamento (Pix, Crédito, Débito, Dinheiro) no período." aria-label="O que é isto?">i</button></h2><div id="pay-chart"></div></section>
-    <section class="card"><h2>Por cartão <button class="info-btn" type="button" data-info="Quanto foi gasto em cada cartão ou conta no período escolhido." aria-label="O que é isto?">i</button></h2><div id="card-chart"></div></section>
-    <section class="card">
-      <h2 id="daily-title">Evolução diária <button class="info-btn" type="button" data-info="Somente lançamentos com data própria. Contas pagas sem lançamento entram no realizado mensal e nas categorias, mas não recebem uma data de compra inventada neste gráfico." aria-label="O que é isto?">i</button></h2>
-      <p class="legend" id="daily-legend"></p>
-      <div class="vbars" id="daily-chart"></div>
-    </section>
-  </div>
-</details>
-<details class="card report-analysis" id="report-account-detail">
-  <summary>Ver situação das contas e comparação detalhada</summary>
-  <section id="dashboard-payment-status" class="dashboard-payment-status" aria-label="Situação dos pagamentos"></section>
-  <section class="card" id="dashboard-month-comparison"></section>
-</details>
+    <section class="card" id="dashboard-month-comparison"></section>
+  </details>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
@@ -151,7 +115,7 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=160"></script>
-<script src="app.js?v=20261216-resumo1"></script>
+<script src="app.js?v=20261216-maiores1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
