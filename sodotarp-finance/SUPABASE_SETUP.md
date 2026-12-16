@@ -36,7 +36,7 @@ create table if not exists public.workspaces (
   created_at timestamptz not null default now()
 );
 
--- Quem pertence a cada espaço. O casal Robson+Yanca compartilha UM
+-- Quem pertence a cada espaço. O casal duas pessoas compartilha UM
 -- workspace_id: os dois logins entram na mesma linha de workspace.
 create table if not exists public.workspace_members (
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
@@ -48,7 +48,7 @@ create table if not exists public.workspace_members (
 
 -- Lançamentos (novos E histórico). O histórico de 259 lançamentos do
 -- casal (12/09 a 06/12/2026) é migrado para cá com historico=true, no
--- workspace Casal de Robson+Yanca — e só eles o veem, via RLS.
+-- workspace Casal de duas pessoas — e só eles o veem, via RLS.
 -- Cada lançamento tem dono (user_id) E espaço (workspace_id).
 -- Espaço pessoal: workspace_id = auth.uid().
 create table if not exists public.lancamentos (
@@ -189,7 +189,7 @@ window.SEIVA_CONFIG = {
    e `auth.js`). **Incremente o `?v=` dos scripts nas páginas** (v3 → v4)
    para ninguém ficar com arquivo antigo em cache.
 
-## Passo 6 — Criar o espaço Casal e liberar a base histórica
+## Passo 6 — Criar um espaço Casal de teste
 
 1. Um dos dois entra no app (tela de login → **Criar acesso** com e-mail
    e senha), confirma o e-mail se o Supabase pedir, e entra.
@@ -198,14 +198,13 @@ window.SEIVA_CONFIG = {
 3. A outra pessoa cria o próprio acesso, entra, e no mesmo cartão usa
    **Entrar com o código** com o código do passo 2. Pronto: os dois
    veem os mesmos dados do casal.
-4. O Dashboard mostra o `id` do espaço Casal criado — copie esse valor
-   para `CASAL_WORKSPACE_ID` em `config.js` e republique. O histórico
-   de 259 lançamentos aparece para os dois porque pertence a esse
-   workspace (via RLS) — não pelo campo em si.
+4. Use somente dados inventados na homologação. O acesso aos registros
+   é controlado pelas regras do workspace no banco, não por um campo
+   de configuração do navegador.
 
 ## Passo 7 — Testar nos dois celulares
 
-1. Abra o app no celular do Robson e no da Yanca.
+1. Abra a versão de teste em dois navegadores com contas fictícias.
 2. O selo no topo deve mostrar **"Sincronizado ✓"** nos dois.
 3. Lance um gasto de teste num dos celulares (ex.: R$ 0,10, Teste,
    Dinheiro, Outros) no espaço Casal.
@@ -221,7 +220,7 @@ window.SEIVA_CONFIG = {
 
 - **Base histórica (259 lançamentos, R$ 34.591,34):** migrada para a
   tabela `lancamentos` no Supabase, com `historico = true`, no espaço
-  Casal de Robson+Yanca. Só os dois a veem (RLS). O arquivo `data.js`
+  Casal de duas pessoas. Só os dois a veem (RLS). O arquivo `data.js`
   ficou vazio e não contém mais os dados do casal. Linhas históricas
   não mostram o botão "excluir" no app e a policy de delete do banco
   também impede apagá-las — nem por API direta.

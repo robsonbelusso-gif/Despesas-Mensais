@@ -14,10 +14,10 @@
  * navegador (localStorage). O login só passa a valer quando o Supabase
  * estiver configurado E AUTH_ENABLED for true.
  *
- * CASAL_WORKSPACE_ID: id (uuid) do espaço Casal de Robson+Yanca, criado
+ * CASAL_WORKSPACE_ID: id (uuid) do espaço Casal de participantes, criado
  * dentro do app depois do login (o app mostra o id do espaço na página
  * do Dashboard quando o espaço Casal está selecionado). O histórico de
- * 259 lançamentos vive na tabela `lancamentos` com esse workspace_id
+ * lançamentos históricos vive na tabela `lancamentos` com esse workspace_id
  * (historico=true) e só os membros do espaço o veem, via RLS.
  *
  * NUNCA cole aqui a `service_role` key nem nenhuma senha: a chave `anon`
@@ -31,8 +31,8 @@ window.SEIVA_CONFIG = {
   AUTH_ENABLED: true,
   CASAL_WORKSPACE_ID: "2f0f2e2b-7f88-4aec-b95c-075f5db66568",
   // Assinaturas: R$ 19,99/mês por usuário, no Pix, com 30 dias grátis.
-  // OWNER_USER_IDS: Robson e Yanca — acesso vitalício, sem cobrança, e
-  // só o Robson vê a aba Admin. A Admin mostra SÓ e-mail, status e datas
+  // OWNER_USER_IDS: contas isentas — acesso vitalício, sem cobrança, e
+  // só o administrador vê a aba Admin. A Admin mostra SÓ e-mail, status e datas
   // de pagamento — nenhum gasto ou dado financeiro dos usuários aparece lá.
   OWNER_USER_IDS: ["ab051e38-9541-4f3e-9db4-fa05ed403e84", "c58e8427-1bf7-4bc8-b84b-89f82ed5304a"],
   PRECO_MENSAL: 19.99,
