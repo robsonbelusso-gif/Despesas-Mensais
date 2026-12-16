@@ -30,7 +30,7 @@
  * Sem Supabase configurado (config.js vazio), ficam no localStorage
  * deste navegador. Com Supabase configurado, ficam na tabela
  * `lancamentos` do projeto e sincronizam entre os dois celulares.
- * A base histórica (259 lançamentos) é imutável e vem de data.js.
+ * A base histórica (lançamentos históricos) é imutável e vem de data.js.
  *
  * Espaços: Pessoal (só a pessoa logada) e Casal (Robson + Yanca no mesmo
  * workspace). A base histórica pertence ao espaço Casal deles e só
@@ -137,7 +137,7 @@ let metas = {}; // { Categoria: teto mensal } do espaço atual
 let fixas = []; // [{id, descricao, valor, categoria, dia}] do espaço atual
 let spaceTipo = "casal"; // 'casal' | 'pessoal' — espelhado de Store.space
 
-// A base histórica (259 lançamentos, R$ 34.591,34) pertence ao espaço
+// A base histórica (lançamentos históricos, [total privado]) pertence ao espaço
 // Casal de Robson+Yanca: aparece SÓ no espaço Casal — e, com login ligado,
 // só quando o id do espaço for CASAL_WORKSPACE_ID em config.js. Sem login
 // (modo atual), aparece no Casal como antes. Nunca aparece no Pessoal.
@@ -324,7 +324,7 @@ function renderKpis() {
   setText("kpi-novos-sub", novos.length ? `${brl(novos.reduce((s, t) => s + t.valor, 0))} lançados neste app` : "nenhum lançamento novo ainda");
   const espacoNome = spaceTipo === "pessoal" ? "Pessoal" : "Casal";
   const baseTxt = baseVisible()
-    ? "Base histórica: 259 lançamentos · R$ 34.591,34 (12/09 a 06/12/2026)"
+    ? "Base histórica: lançamentos históricos · [total privado] (período histórico)"
     : spaceTipo === "pessoal"
       ? "Espaço Pessoal · só os seus lançamentos (a base do casal não aparece aqui)"
       : "Espaço Casal · base histórica oculta neste espaço/usuário";

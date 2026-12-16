@@ -14,7 +14,7 @@
  *     O vínculo é a tabela workspace_members: os dois entram no mesmo
  *     workspace_id — um cria o espaço e passa o código de convite, o
  *     outro entra com o código na página do Dashboard.
- * A base histórica de 259 lançamentos só aparece no espaço Casal quando
+ * A base histórica de lançamentos históricos só aparece no espaço Casal quando
  * o id do espaço for igual a CASAL_WORKSPACE_ID em config.js (ver
  * config.js e README.md). Sem isso, ela não vaza para ninguém.
  */

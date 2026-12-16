@@ -18,7 +18,7 @@
  * CASAL_WORKSPACE_ID: id (uuid) do espaço Casal de participantes, criado
  * dentro do app depois do login (o app mostra o id do espaço na página
  * do Dashboard quando o espaço Casal está selecionado). A base histórica
- * de lançamentos históricos (R$ 34.591,34) só aparece no espaço Casal quando o
+ * de lançamentos históricos ([total privado]) só aparece no espaço Casal quando o
  * id do espaço for igual a este — assim ela nunca vaza para o espaço
  * Pessoal nem para outros usuários/casais. Enquanto estiver vazio, a
  * base NÃO aparece para nenhum usuário logado (padrão seguro).
