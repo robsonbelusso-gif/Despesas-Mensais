@@ -2953,6 +2953,21 @@ async function mostrarAvisoPagamentos() {
   div.innerHTML = `<span class="admin-notice-text">${partes.join(" · ")} — veja no Admin.</span><a class="btn btn-small" href="admin.html">Abrir Admin</a>`;
   main.prepend(div);
 }
+function mostrarAcessoPausado() {
+  if (document.getElementById("paywall")) return;
+  const overlay = document.createElement("div");
+  overlay.id = "paywall";
+  overlay.innerHTML = `
+    <div class="paywall-card">
+      <h2>Sodotarp Finance</h2>
+      <p>O acesso a esta conta está pausado. Não faça pagamento para tentar desbloquear.</p>
+      <p><a href="suporte.html">Falar com o suporte</a></p>
+      <button class="btn btn-ghost" id="acesso-pausado-sair" type="button">Sair</button>
+    </div>`;
+  document.body.appendChild(overlay);
+  document.body.classList.add("paywall-on");
+  overlay.querySelector("#acesso-pausado-sair")?.addEventListener("click", () => Auth.signOut());
+}
 function mostrarPaywall() {
   if (document.getElementById("paywall")) return;
   const c = cfgAssinatura();
@@ -3006,6 +3021,7 @@ async function checkAssinatura() {
     if (error) { console.warn("Assinatura indisponível:", error); return true; }
     assinatura = Array.isArray(data) ? data[0] : data;
     if (!assinatura) return true;
+    if (assinatura.status === "bloqueada") { mostrarAcessoPausado(); return false; }
     if (acessoLiberado()) { mostrarAvisoTrial(); return true; }
     mostrarPaywall();
     return false;
