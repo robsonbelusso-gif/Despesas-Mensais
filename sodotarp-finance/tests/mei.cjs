@@ -1,6 +1,10 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
-const {calc,cents,percent,extrato}=require("../mei.js");
+const {calc,cents,percent,extrato,shiftMonth}=require("../mei.js");
+assert.equal(shiftMonth("2026-12",1),"2027-01");
+assert.equal(shiftMonth("2027-01",-1),"2026-12");
+assert.equal(shiftMonth("1900-01",-1),"1900-01");
+assert.equal(shiftMonth("2199-12",1),"2199-12");
 assert.equal(cents("6.800,00"),680000);
 assert.equal(cents("0,01"),1);
 for(const x of ["", "-1", "1.23", "1,000", "1e2","10000000,01"])assert.equal(cents(x),null);
@@ -16,7 +20,7 @@ out=calc(100,500,250,300,3200);
 assert.equal(extrato(100,500,250,300,out).livre,-982);
 const script=fs.readFileSync(require.resolve("../mei.js"),"utf8");
 async function run(){
- const dom={},listen={};let exported=null;const el=id=>dom[id]??={hidden:true,value:"",handlers:{},setAttribute(){},addEventListener(k,f){this.handlers[k]=f}};
+ const dom={},listen={};let exported=null;const el=id=>dom[id]??={hidden:true,value:"",handlers:{},setAttribute(){},replaceChildren(){},addEventListener(k,f){this.handlers[k]=f}};
  const user="example-account-A",rows=[],filters=[];
  const client={from(table){
    if(table==="finance_mei_historico")return {select(){return this},eq(){return this},lte(){return this},order(){return this},limit(){return this},async maybeSingle(){return {data:null}},async range(){return {data:[{mes:"2026-12-01",conteudo:{linhas:[]}}]}}};
@@ -29,13 +33,15 @@ async function run(){
      async single(){return {data:rows.at(-1)}},async range(){return {data:[rows.at(-1)]}}}
  }};
  const win={confirm:()=>false,location:{search:"?mes=2027-01"}},Auth={enabled:false,isEnabled(){return this.enabled},getUserId:()=>user,client:async()=>client};
- vm.runInNewContext(script,{window:win,Auth,URLSearchParams,financeDownload:(txt)=>{exported=JSON.parse(txt)},document:{getElementById:el,addEventListener:(k,v)=>listen[k]=v}});
+ vm.runInNewContext(script,{window:win,Auth,URLSearchParams,financeDownload:(txt)=>{exported=JSON.parse(txt)},document:{getElementById:el,createElement:()=>({}),addEventListener:(k,v)=>listen[k]=v}});
  await win.FinanceMei.init();
  assert.equal(el("mei-form").hidden,true);
  Auth.enabled=true;await win.FinanceMei.init();
  assert.equal(el("mei-form").hidden,false);
  let m=el("mei-mes");assert.equal(m.value,"2027-01");
  assert.equal(el("mei-entrada").value,"");
+ assert.equal(el("mei-mes-visivel").value,"01");
+ assert.equal(el("mei-ano").value,"2027");
  el("mei-entrada").value="6.800,00";el("mei-entrada").handlers.input();
  assert.equal(el("mei-save").disabled,true);
  for(const [k,v] of [["das","85,55"],["assinaturas","91,50"],["reserva","0"],["percentual","32"]]){el("mei-"+k).value=v;el("mei-"+k).handlers.input();}
@@ -62,7 +68,11 @@ async function run(){
  await el("mei-form").handlers.submit({preventDefault(){}});
  assert.equal(rows.at(-1).percentual_bp,2500);
  assert.equal(rows.at(-1).percentual_padrao_bp,3200);
- m.value="2099-01";m.handlers.change();await new Promise(setImmediate);
+ await el("mei-proximo").handlers.click();
+ assert.equal(m.value,"2027-02");
+ await el("mei-anterior").handlers.click();
+ assert.equal(m.value,"2027-01");
+ el("mei-ano").value="2099";await el("mei-ano").handlers.change();
  assert.equal(el("mei-entrada").value,"");
  assert.equal(el("mei-assinaturas").value,"91,50");
  assert.equal(percent(el("mei-percentual").value),3200);

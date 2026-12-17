@@ -23,16 +23,54 @@
     const retirada=Math.max(0,out.retirada), saldo=entrada-out.lucro-retirada-das-assinaturas;
     return {entrada,lucro:-out.lucro,retirada:-retirada,das:-das,assinaturas:-assinaturas,saldo,reserva,livre:saldo-reserva};
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={calc,cents,percent,extrato};return;}
+  const validMonth=value=>typeof value==="string"&&/^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/.test(value);
+  function shiftMonth(value,delta){
+    if(!validMonth(value)||!Number.isInteger(delta))return value;
+    const [year,m]=value.split("-").map(Number), index=year*12+m-1+delta;
+    const next=Math.floor(index/12)+"-"+String(index%12+1).padStart(2,"0");
+    return validMonth(next)?next:value;
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={calc,cents,percent,extrato,shiftMonth};return;}
   root.FinanceMei={async init(){
     const get=id=>document.getElementById("mei-"+id);
     const form=get("form"), fields=keys.map(get), month=get("mes"), status=get("status");
     const save=get("save"), ajustes=get("ajustes"), excecao=get("excecao"), historico=get("historico");
     const expenses=["das","assinaturas"];
+    const monthSelect=get("mes-visivel"), yearSelect=get("ano"), prev=get("anterior"), next=get("proximo"), current=get("atual");
     const fmt=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
     let loaded="",serial=0,writing=false,dirty=false,saved=null,padrao=null;
     const dataHoje=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const currentMonth=dataHoje().slice(0,7);
+    const option=(value,name)=>{
+      const node=document.createElement("option");node.value=value;node.textContent=name;return node;
+    };
+    const labels=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+    monthSelect.replaceChildren(...labels.map((label,i)=>option(String(i+1).padStart(2,"0"),label)));
+    let shownYear="";
+    function syncPeriod(){
+      const [year,m]=month.value.split("-");
+      if(year!==shownYear){
+        const thisYear=Number(currentMonth.slice(0,4));
+        const range=new Set([...Array.from({length:7},(_,i)=>thisYear-3+i),Number(year)-1,Number(year),Number(year)+1]);
+        yearSelect.replaceChildren(...[...range].filter(y=>y>=1900&&y<=2199).sort((a,b)=>a-b).map(y=>option(String(y),String(y))));
+        shownYear=year;
+      }
+      yearSelect.value=year;monthSelect.value=m;
+      yearSelect.disabled=monthSelect.disabled=writing;
+      prev.disabled=writing||shiftMonth(month.value,-1)===month.value;
+      next.disabled=writing||shiftMonth(month.value,1)===month.value;
+      current.disabled=writing||month.value===currentMonth;
+    }
+    function selectPeriod(value){
+      if(writing||!validMonth(value)){syncPeriod();return;}
+      if(dirty&&!root.confirm("Trocar de mês sem salvar as alterações?")){month.value=loaded;syncPeriod();return;}
+      month.value=value;syncPeriod();
+      try {const u=new root.URL(root.location.href);u.searchParams.set("mes",value);root.history.replaceState(null,"",u);}
+      catch { /* Mudar o filtro não depende do histórico do navegador. */ }
+      return load();
+    }
     const render=()=>{
+      syncPeriod();
       const vals=fields.map((f,i)=>(i===4?percent:cents)(f.value));
       const out=vals.every(v=>v!==null)&&loaded===month.value&&loaded?calc(...vals):null;
       for(const k of ["lucro","retirada","despesas","caixa"])get(k).textContent=out&&(k!=="retirada"||out[k]>=0)?fmt.format(out[k]/100):"—";
@@ -65,7 +103,7 @@
     function renderHistorico(data){
       const node=(tag,value)=>{const n=document.createElement(tag);n.textContent=value;return n;};
       const money=amount=>Number.isSafeInteger(amount)?fmt.format(amount/100):"—";
-      const title=node("h3","Extrato importado da planilha");
+      const title=node("h3","Histórico da planilha");
       const desc=node("p","Histórico até dezembro de 2026. Despesas pagas e transferências concluídas conforme tua confirmação. A data original, quando informada, é a de vencimento.");
       desc.className="muted";
       const list=node("dl","");list.className="mei-extrato";
@@ -74,15 +112,16 @@
         if(detail){const note=node("small",detail);note.className="mei-historico-detalhe";dt.append(note);}
         div.append(dt,node("dd",money(amount)));list.append(div);
       };
-      line("Entradas",data.entrada_cent);
+      const tiles=node("dl","");tiles.className="mei-fields mei-archive-tiles";
+      for(const [label,amount] of [["Entradas",data.entrada_cent],["Saídas",data.saidas_cent],["Resultado",data.resultado_cent]]){
+        const tile=node("div","");tile.append(node("dt",label),node("dd",money(amount)));tiles.append(tile);
+      }
       for(const item of data.linhas){
         const date=item.vencimento?item.vencimento.split("-").reverse().join("/"):"";
         const detail=[item.situacao,item.categoria,item.forma,date?"Vencimento: "+date:"",item.parcelas?"Parcelas: "+item.parcelas:"",item.descricao_pagamento].filter(Boolean).join(" · ");
         line(item.descricao,item.valor_cent===null?null:-item.valor_cent,detail);
       }
-      line("Saídas (total na planilha)",data.saidas_cent);
-      line("Resultado na planilha",data.resultado_cent);
-      historico.replaceChildren(title,desc,list);historico.hidden=false;
+      historico.replaceChildren(title,tiles,desc,list);historico.hidden=false;
     }
     if(!Auth.isEnabled()||!Auth.getUserId()){status.textContent="Entre na tua conta para usar o controle MEI.";return;}
     const client=await Auth.client(), uid=Auth.getUserId();
@@ -109,7 +148,7 @@
     async function load(){
       const seq=++serial, selected=month.value;
       historico.hidden=true;form.hidden=true;loaded="";dirty=false;saved=null;padrao=null;excecao.checked=false;excecao.disabled=true;fields.forEach(f=>{f.value="";f.disabled=true;});render();
-      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(selected)){status.textContent="Selecione um mês válido.";return;}
+      if(!validMonth(selected)){status.textContent="Selecione um mês válido.";return;}
       status.textContent="Carregando mês…";
       try{
         const date=selected+"-01";
@@ -173,17 +212,23 @@
       }catch{status.textContent="Não consegui salvar. Teus valores continuam na tela; tente de novo.";}
       finally{writing=false;month.disabled=false;excecao.disabled=false;fields.forEach(f=>f.disabled=false);render();}
     });
-    month.addEventListener("change",()=>{
-      if(dirty&&!root.confirm("Trocar de mês sem salvar as alterações?")){month.value=loaded;return;}
-      load();
+    month.addEventListener("change",()=>selectPeriod(month.value));
+    monthSelect.addEventListener("change",()=>selectPeriod(yearSelect.value+"-"+monthSelect.value));
+    yearSelect.addEventListener("change",()=>selectPeriod(yearSelect.value+"-"+monthSelect.value));
+    prev.addEventListener("click",()=>selectPeriod(shiftMonth(month.value,-1)));
+    next.addEventListener("click",()=>selectPeriod(shiftMonth(month.value,1)));
+    current.addEventListener("click",()=>selectPeriod(currentMonth));
+    document.addEventListener("click",event=>{
+      if(dirty&&event.target.closest('nav a[data-nav]')&&!root.confirm("Sair do MEI sem salvar as alterações?"))event.preventDefault();
     });
     const linkedMonth=new URLSearchParams(root.location?.search??"").get("mes");
-    month.value=/^\d{4}-(0[1-9]|1[0-2])$/.test(linkedMonth??"")?linkedMonth:
-      new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit"}).format(new Date());
+    month.value=validMonth(linkedMonth)?linkedMonth:currentMonth;
+    syncPeriod();
     get("selecao").hidden=false;
     await load();
   }};
   document.addEventListener("DOMContentLoaded",async()=>{
+    if(typeof initNav==="function")return; // o menu compartilhado inicializa após login e aceite
     try{
       if(await Auth.requireSession())return;
       if(!(await ensureFinanceTerms()))return;

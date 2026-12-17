@@ -108,7 +108,8 @@ const Auth = {
   // seguir (login desligado ou sessão válida).
   async requireSession() {
     if (!this.isEnabled()) return false;
-    const page = (location.pathname.split("/").pop() || "index.html").split("?")[0];
+    const segment = (location.pathname.split("/").pop() || "index.html").split("?")[0];
+    const page = segment === "mei" ? "mei.html" : segment;
     const params = new URLSearchParams({next: page});
     if (page === "mei.html") {
       const month = new URLSearchParams(location.search).get("mes") || "";
