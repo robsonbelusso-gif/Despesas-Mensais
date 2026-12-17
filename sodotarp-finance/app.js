@@ -4036,6 +4036,7 @@ const FINANCE_NAV_ICONS = {
   contas: "M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
   fixas: "M6 3v4m12-4v4M3 9h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z",
   cartoes: "M3 10h18M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z",
+  mei: "M8 21h8a3 3 0 0 0 3-3V8a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v10a3 3 0 0 0 3 3ZM9 6V4h6v2M5 12h14m-9 0v2h4v-2",
   metas: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-5 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
   lancar: "M5 12h14M12 5v14",
   telegram: "m3 10 18-6-5 16-5-5-4 3 1-6 9-6",
@@ -4071,7 +4072,7 @@ function agruparMenuFinance(links,status) {
   };
   group("Visão geral",["dashboard","relatorio"]);
   group("Movimentações",["lancamentos","entradas","contas","fixas","cartoes"]);
-  group("Planejamento",["metas"]);
+  group("Planejamento",["metas","mei"]);
   const utilities=document.createElement("div");utilities.className="finance-nav-utilities";
   take(utilities,["telegram","ajuda","suporte"]);
   const logout=status?.querySelector(".nav-logout");if(logout)utilities.append(logout);
@@ -4086,7 +4087,7 @@ function initMobileMoreNav() {
   const links=panel?.querySelector(".page-nav");
   const header=document.querySelector("body > header");
   if(!nav||!panel||!links||!header||document.getElementById("mobile-more-dialog"))return;
-  const mobileLabels={dashboard:"Início",lancar:"Lançar",contas:"Contas a pagar",lancamentos:"Despesas",relatorio:"Relatório",telegram:"Bot"};
+  const mobileLabels={dashboard:"Início",lancar:"Lançar",contas:"Contas a pagar",lancamentos:"Despesas",relatorio:"Relatório",mei:"MEI",telegram:"Bot"};
   nav.querySelectorAll("a[data-nav]").forEach(link=>{
     const key=link.dataset.nav;if(!mobileLabels[key]||!FINANCE_NAV_ICONS[key])return;
     const label=document.createElement("span");label.className="finance-bottom-label";
@@ -4162,6 +4163,18 @@ function initNav() {
   }
   const entryNav=document.querySelector(".page-nav");
   if(entryNav&&!entryNav.querySelector('[data-nav="entradas"]')){const a=document.createElement("a");a.href="entradas.html";a.dataset.nav="entradas";a.className="nav-btn";a.textContent="Entradas";entryNav.append(a);}
+  if(entryNav&&!entryNav.querySelector('[data-nav="mei"]')){
+    const link=document.createElement("a");link.href="mei.html";link.dataset.nav="mei";link.className="nav-btn";link.textContent="MEI";entryNav.append(link);
+  }
+  const quickNav=document.querySelector(".bottomnav");
+  const botShortcut=quickNav?.querySelector('[data-nav="telegram"]');
+  // Mantém seis atalhos no iPhone: Bot continua disponível no menu Mais.
+  if(botShortcut&&!quickNav.querySelector('[data-nav="mei"]')&&entryNav){
+    if(!entryNav.querySelector('[data-nav="telegram"]')){
+      const bot=botShortcut.cloneNode(true);bot.className="nav-btn";bot.removeAttribute("style");entryNav.append(bot);
+    }
+    botShortcut.href="mei.html";botShortcut.dataset.nav="mei";botShortcut.removeAttribute("target");botShortcut.removeAttribute("rel");botShortcut.textContent="MEI";
+  }
   const topnav = document.querySelector("nav.topnav");
   const links = topnav?.querySelector(".page-nav");
   const status = topnav?.querySelector(".topnav-status");
@@ -4194,7 +4207,7 @@ function initNav() {
     const link=document.createElement("a");link.className="nav-btn";link.href="admin-suporte.html";link.dataset.nav="admin-suporte";link.textContent="Admin · Suporte";navLinks.append(link);
   }
   if(navLinks)agruparMenuFinance(navLinks,status);
-  void refreshSupportNav();
+  if(document.body.dataset.page!=="mei")void refreshSupportNav();
   document.querySelectorAll("[data-nav]").forEach(marcarPaginaFinance);
 }
 
@@ -4221,6 +4234,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (HAS_AUTH && !(await ensureFinanceTerms())) return;
   } catch (e) {
     showError("Não foi possível verificar os Termos. Atualize a página.");
+    return;
+  }
+
+  // MEI usa o mesmo menu, mas nunca inicializa o Store Pessoal/Casal.
+  if (document.body.dataset.page === "mei") {
+    safe(initNav);
+    safe(initMobileMoreNav);
+    safe(initBottomNavViewport);
+    safe(() => Auth.updateLogoutButton());
+    try { await window.FinanceMei.init(); }
+    catch { const status=document.getElementById("mei-status");if(status)status.textContent="Não consegui carregar o controle MEI."; }
     return;
   }
 

@@ -750,8 +750,7 @@ body > header.finance-has-notifications > h1 { flex:1; min-width:0; }
 .mobile-more-content .nav-btn { white-space:normal; min-height:48px; padding:12px; font-size:.9rem; text-align:left; }
 .mobile-more-content .topnav-status { display:flex; flex-wrap:wrap; gap:12px; margin-top:20px; border-top:1px solid var(--line); padding-top:16px; }
 .mobile-more-content [data-nav="dashboard"], .mobile-more-content [data-nav="lancar"],
-.mobile-more-content [data-nav="contas"], .mobile-more-content [data-nav="lancamentos"],
-.mobile-more-content [data-nav="telegram"] { display:none; }
+.mobile-more-content [data-nav="contas"], .mobile-more-content [data-nav="lancamentos"] { display:none; }
 .finance-more-open { overflow:hidden; }
 @media (max-width:899px) {
   nav.topnav { grid-template-columns:minmax(0,1fr); position:sticky; }
