@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<script src="redirect-oficial.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MEI — Sodotarp Finance</title>
+<link rel="stylesheet" href="styles.css?v=20261216-sair-topo">
+<link rel="stylesheet" href="mei.css?v=4">
+<link rel="icon" href="icons/sodotarp-orange-192.png?v=family-1">
+</head>
+<body data-page="mei">
+<header><h1>Sodotarp Finance</h1></header>
+<main class="mei-main">
+  <p><a href="index.html">Voltar ao Dashboard</a></p>
+  <h2>MEI</h2>
+  <p class="muted">Controle mensal privado, separado dos espaços Pessoal e Casal.</p>
+  <button id="mei-exportar" class="btn-ghost" type="button" hidden>Exportar meus dados do MEI</button>
+  <p id="mei-status" role="status">Verificando acesso…</p>
+  <section class="card" id="mei-selecao" hidden><label for="mei-mes">Mês <input type="month" id="mei-mes" required></label></section>
+  <section class="card" id="mei-historico" hidden></section>
+  <form id="mei-form" hidden>
+    <section class="card">
+      <div class="mei-fields">
+        <label for="mei-entrada">Entrada do mês (R$) <input id="mei-entrada" required inputmode="decimal" placeholder="0,00" maxlength="18"></label>
+      </div>
+      <p class="muted">Informe só o faturamento da atividade, não transferências entre tuas contas.</p>
+      <button id="mei-save" class="btn" type="submit" disabled>Salvar mês</button>
+    </section>
+    <section class="card" aria-label="Cálculo do mês">
+      <dl class="mei-fields" aria-live="polite">
+        <div><dt id="mei-lucro-label">Distribuição estimada</dt><dd id="mei-lucro">—</dd></div>
+        <div><dt>Retirada estimada</dt><dd id="mei-retirada">—</dd></div>
+        <div><dt>Despesas previstas</dt><dd id="mei-despesas">—</dd></div>
+        <div><dt>Caixa reservado</dt><dd id="mei-caixa">—</dd></div>
+      </dl>
+      <p id="mei-aviso" role="status" hidden></p>
+      <p class="muted">Simulação de controle. O percentual é informado por ti; o app não determina isenção de IR nem faz transferências.</p>
+    </section>
+    <section class="card" aria-labelledby="mei-extrato-titulo">
+      <h3 id="mei-extrato-titulo">Extrato do mês</h3>
+      <p class="muted">Valores planejados. Marque as despesas depois de pagar; o app não verifica o banco.</p>
+      <dl class="mei-extrato">
+        <div><dt>Entrada de faturamento</dt><dd id="mei-ext-entrada">—</dd></div>
+        <div><dt>Saída · Distribuição de lucro</dt><dd id="mei-ext-lucro">—</dd></div>
+        <div><dt>Saída · Retirada do titular</dt><dd id="mei-ext-retirada">—</dd></div>
+        <div><dt>Saída · DAS<span class="mei-pagamento"><span id="mei-das-situacao">—</span><button type="button" id="mei-das-pago" disabled aria-label="Marcar DAS como pago">Marcar como pago</button></span></dt><dd id="mei-ext-das">—</dd></div>
+        <div><dt>Saída · Assinaturas<span class="mei-pagamento"><span id="mei-assinaturas-situacao">—</span><button type="button" id="mei-assinaturas-pago" disabled aria-label="Marcar Assinaturas como pago">Marcar como pago</button></span></dt><dd id="mei-ext-assinaturas">—</dd></div>
+        <div class="mei-extrato-total"><dt>Saldo após saídas</dt><dd id="mei-ext-saldo">—</dd></div>
+        <div><dt>Reserva de caixa <small>(permanece na empresa)</small></dt><dd id="mei-ext-reserva">—</dd></div>
+        <div class="mei-extrato-total"><dt>Saldo livre após reserva</dt><dd id="mei-ext-livre">—</dd></div>
+      </dl>
+    </section>
+    <details class="card" id="mei-ajustes">
+      <summary>Ajustes do mês</summary>
+      <p class="muted">Preencha os ajustes uma vez. Os meses novos sugerem os valores do último mês salvo; mudar um mês não altera os anteriores.</p>
+      <div class="mei-fields">
+        <label for="mei-das">DAS (R$) <input id="mei-das" inputmode="decimal" maxlength="18"></label>
+        <label for="mei-assinaturas">Assinaturas (R$) <input id="mei-assinaturas" inputmode="decimal" maxlength="18"></label>
+        <label for="mei-percentual">Distribuição de lucro (%) <input id="mei-percentual" inputmode="decimal" maxlength="6" placeholder="Ex.: 32" aria-describedby="mei-percentual-ajuda"><span class="muted" id="mei-percentual-ajuda">Digite o número, sem o símbolo %.</span></label>
+        <label class="mei-percentual-excecao"><input type="checkbox" id="mei-excecao"> Usar este percentual só neste mês</label>
+        <label for="mei-reserva">Reserva de caixa (R$) <input id="mei-reserva" inputmode="decimal" maxlength="18"></label>
+      </div>
+    </details>
+  </form>
+</main>
+<script src="config.js"></script>
+<script src="auth.js?v=20261217-mei2"></script>
+<script src="trust.js?v=150"></script>
+<script src="mei.js?v=7"></script>
+
+</body></html>

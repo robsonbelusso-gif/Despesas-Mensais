@@ -108,18 +108,23 @@ const Auth = {
   // seguir (login desligado ou sessão válida).
   async requireSession() {
     if (!this.isEnabled()) return false;
+    const page = (location.pathname.split("/").pop() || "index.html").split("?")[0];
+    const params = new URLSearchParams({next: page});
+    if (page === "mei.html") {
+      const month = new URLSearchParams(location.search).get("mes") || "";
+      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) params.set("mei_mes", month);
+    }
     let session = null;
     try {
       session = await this.getSession();
     } catch (e) {
       console.warn("Não foi possível verificar a sessão:", e);
-      const page = (location.pathname.split("/").pop() || "index.html").split("?")[0];
-      this._go(`login.html?next=${encodeURIComponent(page)}&erro=verificar`);
+      params.set("erro", "verificar");
+      this._go(`login.html?${params}`);
       return true;
     }
     if (session) return false;
-    const page = (location.pathname.split("/").pop() || "index.html").split("?")[0];
-    this._go(`login.html?next=${encodeURIComponent(page)}`);
+    this._go(`login.html?${params}`);
     return true;
   },
 
@@ -359,7 +364,11 @@ const Auth = {
     try {
       const params = new URLSearchParams(location.search);
       const next = params.get("next") || "";
-      const allowed = ["index.html", "lancamentos.html", "lancar.html", "relatorio.html", "metas.html", "despesas-fixas.html", "cartoes.html", "contas.html", "ajuda.html"];
+      const allowed = ["index.html", "lancamentos.html", "lancar.html", "relatorio.html", "metas.html", "despesas-fixas.html", "cartoes.html", "contas.html", "ajuda.html", "mei.html"];
+      if (next === "mei.html") {
+        const month = params.get("mei_mes") || "";
+        if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return `mei.html?mes=${month}`;
+      }
       if (allowed.includes(next)) return next;
     } catch (e) { /* ignora */ }
     return "index.html";

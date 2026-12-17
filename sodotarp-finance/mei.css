@@ -1,0 +1,20 @@
+.mei-main{max-width:780px;margin:0 auto;padding:1rem;overflow-wrap:anywhere}
+.mei-main [hidden]{display:none!important}.mei-main .card{margin-block:1rem;padding:1rem}
+.mei-main input{display:block;width:100%;min-width:0;margin-top:.35rem;padding:.65rem;font:inherit}
+.mei-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
+.mei-main label,.mei-main summary{font-weight:650}.mei-main summary{cursor:pointer}
+.mei-main dd{margin:.35rem 0 0;font-weight:750;font-size:1.25rem}
+#mei-aviso{font-weight:700}
+@media(max-width:389px){.mei-fields{grid-template-columns:1fr}}
+
+.mei-extrato{margin:0}.mei-extrato div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line,#dedede)}
+.mei-extrato dd{margin:0;font-size:1rem;text-align:right;font-variant-numeric:tabular-nums}
+.mei-extrato-total{font-weight:750}.mei-extrato small,.mei-main label .muted{font-weight:400}
+
+.mei-pagamento{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:.35rem;font-size:.85rem}
+.mei-pagamento button{padding:.3rem .55rem;font:inherit;border:1px solid currentColor;border-radius:.45rem;color:inherit;background:transparent;min-height:32px}
+.mei-pagamento button:disabled{opacity:.5}
+.mei-main .mei-percentual-excecao{display:flex;align-items:center;gap:.5rem;font-weight:500}
+.mei-main .mei-percentual-excecao input{width:auto;margin:0}
+
+.mei-historico-detalhe{display:block;line-height:1.4;color:inherit;opacity:.82}

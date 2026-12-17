@@ -1,0 +1,193 @@
+(function(root){
+  "use strict";
+  const keys=["entrada","das","assinaturas","reserva","percentual"];
+  const cols=["entrada_cent","das_cent","assinaturas_cent","reserva_cent","percentual_bp"];
+  const recordCols=["mes",...cols,"percentual_padrao_bp","percentual_excecao","das_pago_em","assinaturas_pago_em"].join(",");
+  function cents(raw){
+    const s=raw.trim();
+    if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(s))return null;
+    const [integer,fraction=""]=s.replaceAll(".","").split(",");
+    const value=Number(integer)*100+Number(fraction.padEnd(2,"0"));
+    return Number.isSafeInteger(value)&&value<=1000000000?value:null;
+  }
+  function percent(raw){
+    if(!/^\d{1,3}(?:,\d{1,2})?$/.test(raw.trim()))return null;
+    const bp=cents(raw);
+    return bp!==null&&bp<=10000?bp:null;
+  }
+  function calc(entrada,das,assinaturas,reserva,percentual){
+    const despesas=das+assinaturas, lucro=Math.round(entrada*percentual/10000);
+    return {lucro,despesas,caixa:reserva,retirada:entrada-despesas-reserva-lucro};
+  }
+  function extrato(entrada,das,assinaturas,reserva,out){
+    const retirada=Math.max(0,out.retirada), saldo=entrada-out.lucro-retirada-das-assinaturas;
+    return {entrada,lucro:-out.lucro,retirada:-retirada,das:-das,assinaturas:-assinaturas,saldo,reserva,livre:saldo-reserva};
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={calc,cents,percent,extrato};return;}
+  root.FinanceMei={async init(){
+    const get=id=>document.getElementById("mei-"+id);
+    const form=get("form"), fields=keys.map(get), month=get("mes"), status=get("status");
+    const save=get("save"), ajustes=get("ajustes"), excecao=get("excecao"), historico=get("historico");
+    const expenses=["das","assinaturas"];
+    const fmt=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
+    let loaded="",serial=0,writing=false,dirty=false,saved=null,padrao=null;
+    const dataHoje=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const render=()=>{
+      const vals=fields.map((f,i)=>(i===4?percent:cents)(f.value));
+      const out=vals.every(v=>v!==null)&&loaded===month.value&&loaded?calc(...vals):null;
+      for(const k of ["lucro","retirada","despesas","caixa"])get(k).textContent=out&&(k!=="retirada"||out[k]>=0)?fmt.format(out[k]/100):"—";
+      get("lucro-label").textContent=vals[4]===null?"Distribuição estimada":"Distribuição estimada ("+(vals[4]/100).toLocaleString("pt-BR")+"%)";
+      const ledger=out?extrato(...vals.slice(0,4),out):null;
+      for(const k of ["entrada","lucro","retirada","das","assinaturas","saldo","reserva","livre"]){
+        const amount=ledger?.[k];
+        get("ext-"+k).textContent=ledger?fmt.format((amount||0)/100):"—";
+      }
+      const percentageInput=fields[4].value.trim();
+      get("aviso").textContent=out&&out.retirada<0?"A entrada não cobre as despesas, a reserva e a distribuição planejada. A retirada fica zerada nessa simulação.":percentageInput&&vals[4]===null?"Informe um percentual de 0 a 100, sem o símbolo %.":"";
+      get("aviso").hidden=!get("aviso").textContent;
+      const precisaDesfazer=!!saved&&expenses.some(k=>saved[k+"_pago_em"]&&vals[keys.indexOf(k)]!==saved[k+"_cent"]);
+      if(precisaDesfazer){
+        get("aviso").textContent="Desfaça a marcação de pago antes de alterar o valor da despesa.";
+        get("aviso").hidden=false;
+      }
+      for(const k of expenses){
+        const pago=saved?.[k+"_pago_em"], valor=vals[keys.indexOf(k)], btn=get(k+"-pago");
+        const date=pago?pago.split("-").reverse().join("/"):"";
+        get(k+"-situacao").textContent=pago?"Pago · registrado em "+date:valor>0?"Pendente":"—";
+        btn.textContent=pago?"Desfazer":"Marcar como pago";
+        btn.setAttribute("aria-label",(pago?"Desfazer pagamento de ":"Marcar como pago: ")+(k==="das"?"DAS":"Assinaturas"));
+        btn.hidden=!pago&&!(valor>0);
+        btn.disabled=writing||!saved||(!pago&&dirty);
+      }
+      save.disabled=!out||!dirty||writing||precisaDesfazer;
+      return vals;
+    };
+    function renderHistorico(data){
+      const node=(tag,value)=>{const n=document.createElement(tag);n.textContent=value;return n;};
+      const money=amount=>Number.isSafeInteger(amount)?fmt.format(amount/100):"—";
+      const title=node("h3","Extrato importado da planilha");
+      const desc=node("p","Histórico até dezembro de 2026. Despesas pagas e transferências concluídas conforme tua confirmação. A data original, quando informada, é a de vencimento.");
+      desc.className="muted";
+      const list=node("dl","");list.className="mei-extrato";
+      const line=(label,amount,detail="")=>{
+        const div=node("div",""),dt=node("dt",label);
+        if(detail){const note=node("small",detail);note.className="mei-historico-detalhe";dt.append(note);}
+        div.append(dt,node("dd",money(amount)));list.append(div);
+      };
+      line("Entradas",data.entrada_cent);
+      for(const item of data.linhas){
+        const date=item.vencimento?item.vencimento.split("-").reverse().join("/"):"";
+        const detail=[item.situacao,item.categoria,item.forma,date?"Vencimento: "+date:"",item.parcelas?"Parcelas: "+item.parcelas:"",item.descricao_pagamento].filter(Boolean).join(" · ");
+        line(item.descricao,item.valor_cent===null?null:-item.valor_cent,detail);
+      }
+      line("Saídas (total na planilha)",data.saidas_cent);
+      line("Resultado na planilha",data.resultado_cent);
+      historico.replaceChildren(title,desc,list);historico.hidden=false;
+    }
+    if(!Auth.isEnabled()||!Auth.getUserId()){status.textContent="Entre na tua conta para usar o controle MEI.";return;}
+    const client=await Auth.client(), uid=Auth.getUserId();
+    const exportButton=get("exportar");
+    async function exportRows(table,columns){
+      const rows=[];
+      for(let start=0;;start+=200){
+        const {data,error}=await client.from(table).select(columns).eq("user_id",uid).order("mes",{ascending:true}).range(start,start+199);
+        if(error||!Array.isArray(data))throw error||new Error("Dados indisponíveis");
+        rows.push(...data);
+        if(data.length<200)return rows;
+      }
+    }
+    exportButton.hidden=false;
+    exportButton.addEventListener("click",async()=>{
+      exportButton.disabled=true;
+      try{
+        const [meses,historico]=await Promise.all([exportRows("finance_mei_mensal",recordCols),exportRows("finance_mei_historico","mes,conteudo")]);
+        financeDownload(JSON.stringify({formato:1,meses,historico},null,2),"application/json","Sodotarp-Finance-MEI.json");
+        status.textContent="Exportação gerada.";
+      }catch{status.textContent="Não consegui exportar os dados do MEI.";}
+      finally{exportButton.disabled=false;}
+    });
+    async function load(){
+      const seq=++serial, selected=month.value;
+      historico.hidden=true;form.hidden=true;loaded="";dirty=false;saved=null;padrao=null;excecao.checked=false;excecao.disabled=true;fields.forEach(f=>{f.value="";f.disabled=true;});render();
+      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(selected)){status.textContent="Selecione um mês válido.";return;}
+      status.textContent="Carregando mês…";
+      try{
+        const date=selected+"-01";
+        const [{data,error},{data:archive,error:archiveError}]=await Promise.all([
+          client.from("finance_mei_mensal").select(recordCols).eq("user_id",uid).lte("mes",date).order("mes",{ascending:false}).limit(1).maybeSingle(),
+          client.from("finance_mei_historico").select("mes,conteudo").eq("user_id",uid).lte("mes",date).order("mes",{ascending:false}).limit(1).maybeSingle(),
+        ]);
+        if(seq!==serial)return;
+        if(error||archiveError)throw error||archiveError;
+        if(archive?.mes===date){
+          loaded=selected;renderHistorico(archive.conteudo);
+          status.textContent="Mês importado. Os valores originais foram preservados.";
+          return;
+        }
+        form.hidden=false;
+        loaded=selected;
+        saved=data?.mes===selected+"-01"?data:null;
+        const inherited=archive&&(!data||archive.mes>data.mes)?archive.conteudo?.ajustes??null:data??null;
+        padrao=inherited?.percentual_padrao_bp??null;
+        excecao.checked=!!saved?.percentual_excecao;
+        excecao.disabled=false;
+        cols.forEach((k,i)=>{
+          const source=k==="percentual_bp"&&!saved?padrao:inherited?.[k];
+          if(source!=null&&(i!==0||saved))fields[i].value=(source/100).toFixed(2).replace(".",",");
+          fields[i].disabled=false;
+        });
+        ajustes.open=!inherited;
+        status.textContent=data?.mes===selected+"-01"?"Mês salvo.":inherited?"Ajustes sugeridos do último mês. Informe a entrada.":"Primeiro mês: confira os ajustes e informe o percentual.";
+      }catch{if(seq===serial)status.textContent="Não consegui carregar o mês. Verifique a conexão e atualize a página.";}
+      render();
+    }
+    fields.forEach(f=>f.addEventListener("input",()=>{dirty=true;render();}));
+    excecao.addEventListener("change",()=>{dirty=true;render();});
+    for(const k of expenses)get(k+"-pago").addEventListener("click",async()=>{
+      const btn=get(k+"-pago");
+      if(btn.disabled||!saved)return;
+      const prop=k+"_pago_em", previous=saved[prop]??null, next=previous?null:dataHoje();
+      writing=true;month.disabled=true;excecao.disabled=true;fields.forEach(f=>f.disabled=true);render();
+      try{
+        let update=client.from("finance_mei_mensal").update({[prop]:next}).eq("user_id",uid).eq("mes",loaded+"-01").eq(k+"_cent",saved[k+"_cent"]);
+        update=previous?update.eq(prop,previous):update.is(prop,null);
+        const {data,error}=await update.select(prop).maybeSingle();
+        if(error||!data)throw error||new Error("Registro mudou");
+        saved[prop]=data[prop];
+        status.textContent=next?"Pagamento registrado.":"Marcação de pagamento desfeita.";
+      }catch{status.textContent="Não consegui atualizar o pagamento. Confere a conexão ou atualiza a página.";}
+      finally{writing=false;month.disabled=false;excecao.disabled=false;fields.forEach(f=>f.disabled=false);render();}
+    });
+    form.addEventListener("submit",async e=>{
+      e.preventDefault();
+      const vals=render();if(save.disabled)return;
+      const selected=loaded;writing=true;month.disabled=true;excecao.disabled=true;fields.forEach(f=>f.disabled=true);render();
+      try{
+        const row={user_id:uid,mes:selected+"-01"};
+        cols.forEach((k,i)=>{row[k]=vals[i];});
+        row.percentual_excecao=excecao.checked;
+        row.percentual_padrao_bp=excecao.checked?padrao:vals[4];
+        const {data,error}=await client.from("finance_mei_mensal").upsert(row,{onConflict:"user_id,mes"}).select(recordCols).single();
+        if(error||!data)throw error||new Error("Registro indisponível");
+        saved=data;padrao=data.percentual_padrao_bp;dirty=false;status.textContent="Mês salvo.";
+      }catch{status.textContent="Não consegui salvar. Teus valores continuam na tela; tente de novo.";}
+      finally{writing=false;month.disabled=false;excecao.disabled=false;fields.forEach(f=>f.disabled=false);render();}
+    });
+    month.addEventListener("change",()=>{
+      if(dirty&&!root.confirm("Trocar de mês sem salvar as alterações?")){month.value=loaded;return;}
+      load();
+    });
+    const linkedMonth=new URLSearchParams(root.location?.search??"").get("mes");
+    month.value=/^\d{4}-(0[1-9]|1[0-2])$/.test(linkedMonth??"")?linkedMonth:
+      new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit"}).format(new Date());
+    get("selecao").hidden=false;
+    await load();
+  }};
+  document.addEventListener("DOMContentLoaded",async()=>{
+    try{
+      if(await Auth.requireSession())return;
+      if(!(await ensureFinanceTerms()))return;
+      await root.FinanceMei.init();
+    }catch{document.getElementById("mei-status").textContent="Não consegui carregar o controle MEI.";}
+  });
+})(typeof window!=="undefined"?window:globalThis);
