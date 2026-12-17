@@ -366,7 +366,8 @@ const Auth = {
   },
 
   async initPasswordReset(hash, setMsg) {
-    document.querySelector("#login-forms .tabs").hidden = true;
+    const tabs = document.querySelector("#login-forms .tabs");
+    if (tabs) tabs.hidden = true;
     document.getElementById("form-entrar").hidden = true;
     const form = document.getElementById("form-nova-senha");
     const recoveryToken = hash.get("type") === "recovery" && hash.get("access_token");
