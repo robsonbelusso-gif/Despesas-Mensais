@@ -48,7 +48,7 @@
 </nav>
 <main><p class="error-banner" id="error-banner" role="alert" hidden></p>  <section class="card finance-page-head" id="entradas-card">
     <h2>Entradas <button class="info-btn" type="button" data-info="O que entra todo mês: salário e outras entradas. Só existe no espaço Pessoal — no Casal não há entradas, só as contas, o rateio e o pagamento. O resumo usa suas entradas (do espaço Pessoal) para calcular quanto sobra." aria-label="O que é isto?">i</button></h2>
-    <p id="entradas-casal-info" class="muted" hidden>As entradas são cadastradas no espaço Pessoal de cada pessoa. Troque para Pessoal no topo para consultar e editar as suas. No Casal, o orçamento mostra somente totais autorizados individualmente.</p><p id="entradas-total" class="forecast-total"></p><div id="entradas-list"></div>
+    <p id="entradas-casal-info" class="muted" hidden>As entradas são cadastradas no espaço Pessoal de cada pessoa. Troque para Pessoal no topo para consultar e editar as suas. No Casal, o orçamento mostra somente totais autorizados individualmente.</p><div class="row" id="entradas-periodo"><div><label for="f-entrada-mes-exibicao">Mês para consultar</label><input type="month" id="f-entrada-mes-exibicao"></div></div><p id="entradas-total" class="forecast-total"></p><div id="entradas-list"></div>
     <form id="entrada-form">
       <input type="hidden" id="f-entrada-edit-id" value="">
       <div class="row">
@@ -62,6 +62,7 @@
           
         </select></div>
       </div>
+      <div class="row"><div><label for="f-entrada-vigencia">A partir de</label><input id="f-entrada-vigencia" type="month" required aria-describedby="entrada-vigencia-nota"><p class="muted" id="entrada-vigencia-nota">O valor vale a partir do mês escolhido. Os meses anteriores não mudam.</p></div></div>
       <div class="actions"><button class="btn" id="entrada-submit-btn" type="submit">Adicionar entrada</button><button class="btn-ghost" id="entrada-cancel" type="button">Cancelar</button></div>
     </form>
     <p id="entrada-msg" role="status"></p>
@@ -70,13 +71,13 @@
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=20261216-mover-gasto"></script>
+<script src="store.js?v=20261218-entradas-vigencia1"></script>
 <script src="auth.js?v=20261218-origem1"></script>
 <script src="trust.js?v=150"></script>
 
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-sair1"></script>
+<script src="app.js?v=20261218-entradas-vigencia1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
