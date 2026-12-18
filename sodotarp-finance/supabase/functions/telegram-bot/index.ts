@@ -262,6 +262,9 @@ function expenseHints(text:string){
  if(explicitSpace){space=explicitSpace[1].toLowerCase();clean=clean.slice(0,explicitSpace.index).trim();}
  const payPrefix=/(?:\s*[,;]\s*(?:(?:no|via|por|em|com)\s+)?|\s+(?:no|via|por|em|com)\s+)(?:cart[aã]o\s+d[eé]\s+)?/i.source;
  const explicitPayment=clean.match(new RegExp(payPrefix+payWord+/\s*[,.!?]*$/i.source,"i"));
+ // The payment can appear after the space in a natural sentence.
+ const spaceBeforePayment=!explicitSpace&&explicitPayment
+   ?clean.slice(0,explicitPayment.index).match(new RegExp(prefix+/(casal|pessoal)\s*$/i.source,"i")):null;
  const barePair=!explicitSpace&&!explicitPayment
    ?clean.match(new RegExp(/\s+/.source+payWord+/\s+(casal|pessoal)\s*[.!?]*$/i.source,"i")):null;
  // A palavra isolada pode ser parte da descrição (ex.: "Mercado Crédito"
@@ -270,7 +273,8 @@ function expenseHints(text:string){
  if(method){
   payment=/^pix$/i.test(method[1])?"Pix":/^dinheiro$/i.test(method[1])?"Dinheiro":/^cr/i.test(method[1])?"Crédito":"Débito";
   if(barePair)space=barePair[2].toLowerCase();
-  clean=clean.slice(0,method.index).trim();
+  if(spaceBeforePayment)space=spaceBeforePayment[1].toLowerCase();
+  clean=clean.slice(0,spaceBeforePayment?.index??method.index).trim();
  }
  return {text:clean,space,payment};
 }
@@ -761,6 +765,30 @@ async function startAccountFromExpense(chatId:number,row:any,parcelada:boolean){
   conta_pagamento:old.cartao&&!/Não se aplica|Não identificado|Pix\/Dinheiro/i.test(old.cartao)?old.cartao:"",banco:BOT_PAYMENT_FORMS.includes(bancoDoGasto(old))?"":bancoDoGasto(old),forma_pagamento:BOT_PAYMENT_FORMS.includes(old.pagamento)?old.pagamento:"",split_pct:50};
  await wizardNext(chatId,row,d);
 }
+async function cancelCurrentDraft(chatId:number,userId:string,sourceDate?:number,expectedId?:string):Promise<string>{
+ const scope="chat_id=eq."+chatId+"&user_id=eq."+encodeURIComponent(userId);
+ const current=await sb("telegram_pendentes?"+scope+"&order=created_at.desc&limit=1&select=id,dados,expira,created_at");
+ const retry="Não consegui cancelar agora. Tente novamente; os registros já salvos não foram alterados pelo cancelamento.";
+ if(!current.ok)return retry;
+ const row=current.data?.[0];
+ if(expectedId&&row?.id!==expectedId)return "Esse botão é de uma conversa anterior. O rascunho atual não foi alterado.";
+ const sentAt=Number(sourceDate);
+ if(!row||row.dados?.cancelled||new Date(row.expira)<=new Date()||
+    (sentAt>0&&Math.floor(new Date(row.created_at).getTime()/1000)>sentAt))
+   return "Não há um rascunho em andamento para cancelar.";
+ // Preserve the latest row as an expired placeholder, so cancellation, retries
+ // and stale buttons do not reveal an earlier draft or undo a saved record.
+ const revisionFields=["fastRevision","fastReady","wizardRevision","nameConfirmed","savedExpense"];
+ // Compare flow flags only: don't place descriptions or amounts in URLs.
+ const guards=revisionFields.map(key=>typeof row.dados?.[key]==="boolean"||typeof row.dados?.[key]==="number"
+   ?"&dados->>"+key+"=eq."+row.dados[key]:"&dados->>"+key+"=is.null").join("");
+ const canceled=await sb("telegram_pendentes?"+scope+"&id=eq."+row.id+"&expira=eq."+encodeURIComponent(row.expira)+"&dados->>cancelled=is.null"+guards,"PATCH",{
+  dados:{cancelled:true},expira:new Date(0).toISOString()
+ });
+ if(!canceled.ok)return retry;
+ if(!canceled.data?.length)return "A conversa mudou. Confira a última mensagem antes de tentar cancelar novamente.";
+ return "Rascunho cancelado. O que já foi salvo foi preservado.";
+}
 async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:string):Promise<boolean>{
  const quick=parseQuickAccount(text);
  const starting=text.match(/^\/(fixa|parcelada)(?:@\w+)?(?:\s+([\s\S]+))?$/i);
@@ -779,9 +807,9 @@ async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:s
  if(!row?.dados?.fixedWizard)return false;
  if(new Date(row.expira)<=new Date()){
   await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${userId}`,"DELETE");
-  if(/^\/?cancelar$/i.test(text)){await send(chatId,"Rascunho expirado encerrado. Nada já salvo foi alterado.");return true;}return false;
+  return false;
  }
- if(/^\/?cancelar$/i.test(text)){await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${userId}`,"DELETE");await send(chatId,"Cadastro cancelado. Registros já salvos foram preservados.");return true;}
+ if(/^\/?cancelar$/i.test(text)){await send(chatId,await cancelCurrentDraft(chatId,userId,undefined,row.id));return true;}
  const d={...row.dados};d.classe=d.classe||(d.parcelada?"Extra":"Fixa");d.categoria=d.categoria||"Outros";d.inicio=d.inicio||(!d.parcelada&&d.step==="confirmar"?botToday().slice(0,7):null);
  const step=d.step;
  const invalid=async(message:string)=>{await send(chatId,message+"\nUse os botões da última pergunta ou envie /cancelar.");return true;};
@@ -1028,7 +1056,7 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
 }
 
 function botHelpText(){
- return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto o casal gastou este mês? Quais contas faltam pagar este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+ return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto o casal gastou este mês? Quais contas faltam pagar este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\nDigite cancelar ou /cancelar para encerrar só o rascunho atual.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
 }
 
 const nativeCommands=[{command:"resumo",description:"Resumo de gastos por mês e espaço"},{command:"gastos",description:"Consultar gasto por categoria"},{command:"pendentes",description:"Consultar contas sem baixa"},{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
@@ -1108,9 +1136,9 @@ serve(async (req) => {
         await send(msg.chat.id,reset.ok?"Novo lançamento. Envie o valor e a descrição, por exemplo: <code>93,00 Mercado</code>.\nA conversa anterior foi encerrada. Gastos e contas já salvos foram preservados.":"Não consegui encerrar a conversa anterior. Tente Novo lançamento novamente.");
         return new Response("ok");
       }
-      if(/^\/cancelar(?:@\w+)?\s*$/i.test(msg.text.trim())){
-        if(uid)await sb(`telegram_pendentes?chat_id=eq.${msg.chat.id}&user_id=eq.${uid}`,"DELETE");
-        await send(msg.chat.id,"Conversa encerrada. Gastos e contas já salvos foram preservados.");return new Response("ok");
+      if(/^(?:cancelar[.!]?|\/cancelar(?:@\w+)?)$/iu.test(msg.text.trim())){
+        if(!uid){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
+        await send(msg.chat.id,await cancelCurrentDraft(msg.chat.id,uid,msg.date));return new Response("ok");
       }
       if(consultationRequest(msg.text)){if(!uid){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app para consultar seus dados.");return new Response("ok");}await handleConsultation(msg.chat.id,uid,msg.text,msg.chat.type);return new Response("ok");}
       if(uid && await handleNameConversation(msg.chat.id,uid,msg.text))return new Response("ok");
@@ -1174,12 +1202,7 @@ serve(async (req) => {
           await send(chatId, `Entendi ${valorFmt} — e qual foi o gasto? Responda só com a descrição, ex.: <b>aluguel</b>.\n<i>Se o valor estiver errado, mande só o valor certo.</i>`);
           return new Response("ok");
         }
-        if (/^cancelar$/i.test(msg.text.trim())) {
-          await sb(`telegram_pendentes?id=eq.${drow.id}`, "DELETE");
-          await send(chatId, "Cancelado — nada foi lançado.");
-          return new Response("ok");
-        }
-        const descriptionHints=expenseHints(msg.text);
+         const descriptionHints=expenseHints(msg.text);
         const combinado = parseTexto(`${Number(drow.dados.valorPendente).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} ${descriptionHints.text}`);
         if (!combinado || !combinado.valor || combinado.semDescricao) {
           await send(chatId, `Ainda não entendi a descrição. Responda só com o que foi, ex.: <b>aluguel</b> — ou <b>cancelar</b> para desistir.`);
@@ -1308,6 +1331,12 @@ serve(async (req) => {
       const linkedCaller=await sb(`telegram_links?chat_id=eq.${cb.message.chat.id}&select=user_id`);
       if(linkedCaller.data?.[0]?.user_id!==row.user_id)return new Response("ok");
       if(new Date(row.expira)<=new Date()){await send(cb.message.chat.id,"Esta conversa expirou. Use /novo, /fixa ou /parcelada. Registros já salvos continuam preservados.");return new Response("ok");}
+      if(acao==="cancel"){
+        const message=await cancelCurrentDraft(cb.message.chat.id,row.user_id,undefined,pendId);
+        if(message.startsWith("Rascunho cancelado"))await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:message});
+        else await send(cb.message.chat.id,message);
+        return new Response("ok");
+      }
       let confirmedQuick=false;
       if(acao==="fca"||acao==="fnm"){
         const d=row.dados;
@@ -1404,12 +1433,6 @@ serve(async (req) => {
         }
         await sb("telegram_pendentes?id=eq."+pendId,"DELETE");
         await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,parse_mode:"HTML",text:chosen?"Confirmado: o gasto é o pagamento de "+escHtml(chosen.descricao)+". Conta com baixa, sem criar outro lançamento.":"Confirmado: é outro gasto. O lançamento e a conta são considerados separadamente; a situação da conta não foi alterada."});
-        return new Response("ok");
-      }
-      if (acao === "cancel") {
-        await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-        await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: row.dados.vinculoConta||row.dados.lancadoEm||row.dados.lancamentoId||row.dados.savedExpense ? "Conversa encerrada. O gasto já salvo foi preservado." : "Cancelado — nada foi lançado.", parse_mode: "HTML" });
-        await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
       if(acao==="nat"){
