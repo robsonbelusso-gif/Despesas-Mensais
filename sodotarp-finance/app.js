@@ -52,7 +52,7 @@ const CATEGORIAS_VEICULARES = ["Financiamento Veicular", "Seguro Veicular"];
 const CATEGORIAS = [...CATEGORIAS_VEICULARES,"Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros","Telefonia","Educação","Transporte","Assinaturas e Serviços","Impostos e Taxas"].sort((a,b) => a.localeCompare(b, "pt-BR"));
 // (A lista fixa antiga de cartões do casal foi removida: sem cartão
 // cadastrado, o dropdown mostra só as opções genéricas — ver cartoesAtivos.)
-const PAGAMENTOS = ["Pix","Débito","Crédito","Cartão","Dinheiro"];
+const PAGAMENTOS = ["Pix","Débito","Crédito","Cartão","Dinheiro","Pix/Dinheiro"]; // filtros, inclui rótulo legado
 const LS_ULTIMO_USO = "seiva-casal-ultimo-uso-v1";
 const LS_METAS_FALLBACK = "seiva-casal-metas-v1";
 const LS_FIXAS_FALLBACK = "seiva-casal-fixas-v1";
@@ -74,7 +74,7 @@ function classifyMovement({ rail, direction, verifiedInternal }) {
   if (direction === "unknown") return "review";
   if (rail === "pix" || rail === "transfer") return direction === "in" ? "income" : "expense";
   if (rail === "card" && direction === "out") return "expense";
-  if (rail === "cash" && direction === "out") return "expense";
+  if ((rail === "cash" || rail === "legacy_non_credit") && direction === "out") return "expense";
   return "review";
 }
 const affectsExpenseTotal = (kind) => kind === "expense"; // movement-semantics.ts
@@ -82,6 +82,7 @@ const affectsExpenseTotal = (kind) => kind === "expense"; // movement-semantics.
 function railOf(pagamento) {
   if (pagamento === "Pix") return "pix";
   if (pagamento === "Dinheiro") return "cash";
+  if (normDesc(pagamento) === "pix dinheiro") return "legacy_non_credit";
   if (pagamento === "Débito" || pagamento === "Crédito" || pagamento === "Cartão") return "card";
   return "other";
 }
@@ -936,7 +937,7 @@ function dashboardPaymentBucket(raw,recorded=""){
  if(invoiceCreditMethod(raw,recorded))return "credit";
  if(recorded==="credito")return "undefinedMethod";
  const method=["","cartao","nao informado"].includes(raw)?recorded:raw;
- return ["pix","dinheiro","debito","debito automatico","boleto"].includes(method)?"other":"undefinedMethod";
+ return ["pix","dinheiro","pix dinheiro","debito","debito automatico","boleto"].includes(method)?"other":"undefinedMethod";
 }
 // Fatura do cartão: somente cobranças já identificadas como crédito no
 // espaço atual. O Dashboard soma também as outras formas e contas.
