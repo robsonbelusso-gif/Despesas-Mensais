@@ -756,8 +756,8 @@ function realizedLedger(){
  const uid=Store.uid,partner=(membrosCasal||[]).find(m=>m.user_id!==uid)?.nome||nomesDoEspaco.find(n=>n!==nomePessoal())||"Outra pessoa";
  return buildRealizedExpenses(expenseTx(allTx()),contas,contasPag,{space:spaceTipo,uid,personalName:nomeDeMembro(uid)||nomePessoal(),partnerName:partner,fixed:fixas,decisions:Store.reconciliacoes||[],valueForMonth:valorContaNoMes,memberIds:(membrosCasal||[]).map(m=>m.user_id)});
 }
-function realizedMonth(mes){
- const data=realizedLedger(),transactions=data.transactions.filter(t=>t.data.slice(0,7)===mes);
+function realizedMonth(mes,data=realizedLedger()){
+ const transactions=data.transactions.filter(t=>t.data.slice(0,7)===mes);
  return {transactions,total:transactions.reduce((n,t)=>n+Number(t.valor),0),matches:data.matches.filter(m=>m.payment.mes===mes),matchedTransactionIds:data.matchedTransactionIds};
 }
 function realizedMovementCount(list){return new Set(list.map((t,i)=>t._movement_id||t.id||i)).size;}
@@ -835,57 +835,151 @@ function renderExpenseTotals(list,hostId) {
 }
 
 
+// Projeção de caixa por vencimento, sem mudar a competência do lançamento.
+function projectionInvoiceCycle(date, card){
+ const ym=String(date||"").slice(0,7), day=Number(String(date||"").slice(8,10));
+ const close=Number(card?.fechamento_dia),due=Number(card?.vencimento_dia);
+ if(!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(String(date||""))||day<1||day>daysInMonth(ym)||
+   !Number.isInteger(close)||close<1||close>31||!Number.isInteger(due)||due<1||due>31)return null;
+ const cutoff=Math.min(close,daysInMonth(ym));
+ const closeMonth=day<=cutoff?ym:addMonths(ym,1);
+ const closeDay=Math.min(close,daysInMonth(closeMonth)),dueSameMonth=Math.min(due,daysInMonth(closeMonth));
+ const dueMonth=dueSameMonth<=closeDay?addMonths(closeMonth,1):closeMonth;
+ const dueDay=Math.min(due,daysInMonth(dueMonth));
+ return {closeMonth,dueMonth,dueDate:dueMonth+"-"+String(dueDay).padStart(2,"0"),atCutoff:day===cutoff};
+}
+function projectionCardFor(tx,cards){
+ const label=normDesc(tx.cartao);
+ if(!label||/^(nao identificado|nao se aplica|outro)$/.test(label))return null;
+ const candidates=cards.filter(c=>normDesc(c.nome)===label);
+ if(candidates.length===1)return candidates[0];
+ const titular=normDesc(tx.pessoa),matching=titular?candidates.filter(c=>normDesc(c.pessoa)===titular):[];
+ return matching.length===1?matching[0]:null;
+}
+function projectionCents(value){
+ const n=Math.round(Number(value)*100);return Number.isSafeInteger(n)?n:0;
+}
+function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,memberIds=[]}={}){
+ const payments=bundle.payments||[],paid=new Map(payments.filter(p=>p.mes===month).map(p=>[p.conta_id,p]));
+ const first=memberIds.slice().filter(Boolean).sort()[0];
+ let value=0;
+ for(const c of bundle.accounts||[]){
+  if(!contaNoMes(c,month,payments,baseMonth).visivel)continue;
+  const p=paid.get(c.id);
+  const amount=projectionCents(p?.valor_pago??valorContaNoMes(c,month,payments));
+  if(!share){value+=amount;continue;}
+  // Snapshot com titular nulo e percentual preenchido significa que a
+  // baixa foi feita sem titular específico (rateio padrão à época).
+  const hasSnapshot=p&&(p.split_user_id_pago!=null||p.split_pct_pago!=null);
+  const splitUser=hasSnapshot?p.split_user_id_pago:c.split_user_id,anchor=splitUser||first||uid;
+  const pct=Number(splitUser?(hasSnapshot?p.split_pct_pago??50:c.split_pct??50):50);
+  const anchorPart=Math.round(amount*(Number.isFinite(pct)?Math.min(100,Math.max(0,pct)):50)/100);
+  value+=uid===anchor?anchorPart:amount-anchorPart;
+ }
+ return value;
+}
+function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],uid=null,memberIds=[],ledger,covered=[]}){
+ const nextMonth=addMonths(period,1), coveredIds=new Set(covered.map(t=>t._movement_id));
+ const amountFor=month=>projectionAccountCents(bundle,month,baseMonth)+(shared?projectionAccountCents(shared,month,baseMonth,{share:true,uid,memberIds}):0);
+ const result={month:{cents:amountFor(period),unknownCount:0,cutoffCount:0},next:{cents:amountFor(nextMonth),unknownCount:0,cutoffCount:0},nextMonth};
+ for(const t of ledger.transactions){
+  // Parcelas e contas já aparecem no mês cadastrado. A baixa não é outro gasto.
+  if(t._paymentVirtual||t._purchaseAccount||t._reconciledPayment||coveredIds.has(t._movement_id))continue;
+  const originalMonth=String(t.data||"").slice(0,7), method=normDesc(t.pagamento);
+  if(method!=="credito"&&method!=="cartao"){
+   const target=originalMonth===period?result.month:originalMonth===nextMonth?result.next:null;
+   if(target)target.cents+=projectionCents(t.valor);
+   continue;
+  }
+  const cycle=projectionInvoiceCycle(t.data,projectionCardFor(t,cards));
+  if(!cycle){
+   // Sem ciclo, não adivinhamos: de uma compra podem resultar até dois
+   // saltos mensais (fechamento e vencimento), então o recorte é parcial.
+   if(originalMonth>=addMonths(period,-2)&&originalMonth<=period)result.month.unknownCount++;
+   if(originalMonth>=addMonths(nextMonth,-2)&&originalMonth<=nextMonth)result.next.unknownCount++;
+   continue;
+  }
+  const target=cycle.dueMonth===period?result.month:cycle.dueMonth===nextMonth?result.next:null;
+  if(target){target.cents+=projectionCents(t.valor);if(cycle.atCutoff)target.cutoffCount++;}
+ }
+ return result;
+}
+
 let overviewBudgetSequence=0;
 const overviewBudgetPending=new Map();
 function renderOverviewBudget(host,mes){
  const token=String(++overviewBudgetSequence);host.dataset.budgetRequest=token;
- const add=(label,value,note)=>{
-  const card=document.createElement("div");card.className="kpi";card.dataset.overview=label.startsWith("Entradas")?"income":label.startsWith("Saldo previsto")?"balance":"composition";
+ const add=(key,label,value,note)=>{
+  const card=document.createElement("div");card.className="kpi";card.dataset.overview=key;
   const title=document.createElement("div");title.className="label";title.textContent=label;
   const amount=document.createElement("div");amount.className="value";amount.textContent=value;
   const sub=document.createElement("div");sub.className="sub";sub.textContent=note;
   card.append(title,amount,sub);host.append(card);return {amount,sub};
  };
- if(spaceTipo==="pessoal"){
-  const r=resumoContas(mes);
-  add("Entradas do mês",brl(r.entradasEu),"Base mensal cadastrada na aba Entradas");
-  const realized=realizedMonth(mes),pending=monthlyAccountOverview(mes).open;
-  const balance=r.entradasEu-cashRealizedMonth(mes)-pending-r.parteEu;
-  if(r.parteEu)add("Sua parte nas contas do Casal",brl(r.parteEu),"Adicional ao gasto e às pendências do Pessoal");
-  const card=add("Saldo previsto",brl(balance),"Entradas menos pagamentos, pendências e sua parte das contas do Casal. Compras parceladas seguem o mês de pagamento.");
-  if(balance<0)card.amount.style.color="var(--danger)";
+ const personal=spaceTipo==="pessoal",memberIds=(membrosCasal||[]).map(m=>m.user_id),uid=Store.uid;
+ const ledger=realizedLedger(),next=addMonths(mes,1),covered=[];
+ // Reutiliza o vínculo já adotado em Contas, inclusive pendências com gasto
+ // correspondente, sem reconciliar nem alterar a baixa nesta tela.
+ for(let offset=-2;offset<=1;offset++){
+  for(const match of monthlyAccountOverview(addMonths(mes,offset),ledger).matches){
+   if(match.pending&&!match.separate)covered.push(match.transaction);
+  }
+ }
+ const shared=personal&&uid?{accounts:contasOutro.contas||[],payments:contasOutro.pagamentos||[]}:null;
+ const p=buildDashboardProjection({period:mes,baseMonth:currentMonth(),bundle:{accounts:contas,payments:contasPag},shared,cards:cartoes,uid,memberIds,ledger,covered});
+ const estimate=x=>[
+  x.unknownCount?"Projeção parcial: crédito sem ciclo definido ficou fora.":"",
+  x.cutoffCount?"Compras no dia do fechamento: confira a fatura.":""
+ ].filter(Boolean).join(" ");
+ const income=add("income","Entradas",personal?brl(entradas.reduce((n,e)=>n+projectionCents(e.valor),0)/100):"Consultando…",personal?"Base mensal da sua aba Entradas.":"Somente valores agregados autorizados pelos dois.");
+ const out=add("outflow","Saídas do mês",brl(p.month.cents/100),
+  (personal?"Crédito no mês da fatura. Inclui sua parte das contas do Casal; avulsos sem rateio ficam lá.":"Pagas e previstas do Casal. Crédito no mês da fatura.")+" "+estimate(p.month));
+ const balance=add("balance","Saldo projetado",personal?"":"Consultando…",
+  personal?"Entradas menos as saídas previstas. Não é saldo bancário.":"Entradas menos as saídas previstas. Não é saldo bancário.");
+ const committed=add("committed","Já comprometido pro próximo mês",brl(p.next.cents/100),
+  monthName(next)+" · contas e compras já registradas. "+estimate(p.next));
+ if(!personal)committed.sub.textContent+=" Só despesas do Casal.";
+ if(Store.status==="offline"){out.sub.textContent+=" Dados offline; atualize quando conectar.";committed.sub.textContent+=" Dados offline.";}
+ if(personal){
+  const incoming=entradas.reduce((n,e)=>n+projectionCents(e.valor),0),result=(incoming-p.month.cents)/100;
+  balance.amount.textContent=brl(result);if(result<0)balance.amount.style.color="var(--danger)";
+  if(p.month.unknownCount)balance.sub.textContent+=" Projeção parcial.";
   return;
  }
- const income=add("Entradas do Casal","Consultando…","Somente totais autorizados pelos dois.");
- const balance=add("Saldo previsto do Casal","Consultando…","Desconta contas pessoais autorizadas e a previsão completa de gastos do Casal.");
- const ws=Store.space.workspaceId,key=Store.uid+":"+ws+":"+mes;
+ const ws=Store.space?.workspaceId,key=uid+":"+ws+":"+mes;
+ if(!uid||!ws||!HAS_AUTH||!Auth.isEnabled()){
+  income.amount.textContent="Não disponível";balance.amount.textContent="Não disponível";return;
+ }
  if(!overviewBudgetPending.has(key)){
   const request=Auth.client().then(client=>client.rpc("finance_orcamento_casal",{p_workspace:ws,p_mes:mes})).then(r=>{if(r.error)throw r.error;return r.data;});
   overviewBudgetPending.set(key,request);
   request.finally(()=>{if(overviewBudgetPending.get(key)===request)overviewBudgetPending.delete(key);}).catch(()=>{});
  }
+ const stillCurrent=()=>host.dataset.budgetRequest===token&&spaceTipo==="casal"&&Store.uid===uid&&Store.space?.workspaceId===ws;
  overviewBudgetPending.get(key).then(data=>{
-  if(host.dataset.budgetRequest!==token||spaceTipo!=="casal"||Store.space.workspaceId!==ws)return;
+  if(!stillCurrent())return;
   const members=data?.membros||[],paired=members.length===2;
-  const incomeReady=paired&&members.every(m=>m.compartilha_entradas&&m.entradas!=null);
-  const expensesReady=paired&&members.every(m=>m.compartilha_contas&&m.contas_pessoais!=null);
-  const incomes=incomeReady?members.reduce((n,m)=>n+Number(m.entradas),0):null;
-  income.amount.textContent=incomes==null?"Aguardando autorização":brl(incomes);
-  if(incomes==null||!expensesReady){balance.amount.textContent="Aguardando autorização";return;}
-  const out=cashRealizedMonth(mes)+monthlyAccountOverview(mes).open+members.reduce((n,m)=>n+Number(m.contas_pessoais),0);
-  const result=incomes-out;balance.amount.textContent=brl(result);if(result<0)balance.amount.style.color="var(--danger)";
+  const ready=field=>paired&&members.every(m=>m[field==="entradas"?"compartilha_entradas":"compartilha_contas"]&&m[field]!=null&&Number.isFinite(Number(m[field])));
+  const incoming=ready("entradas")?members.reduce((n,m)=>n+projectionCents(m.entradas),0):null;
+  income.amount.textContent=incoming==null?"Aguardando autorização":brl(incoming/100);
+  if(!ready("contas_pessoais")){balance.amount.textContent="Aguardando autorização";return;}
+  const personalBills=members.reduce((n,m)=>n+projectionCents(m.contas_pessoais),0);
+  const total=p.month.cents+personalBills;
+  out.amount.textContent=brl(total/100);out.sub.textContent="Despesas do Casal por vencimento e contas pessoais autorizadas. "+estimate(p.month);
+  if(incoming==null){balance.amount.textContent="Aguardando autorização";return;}
+  const result=(incoming-total)/100;balance.amount.textContent=brl(result);if(result<0)balance.amount.style.color="var(--danger)";
+  if(p.month.unknownCount)balance.sub.textContent+=" Projeção parcial.";
  }).catch(()=>{
-  if(host.dataset.budgetRequest!==token||spaceTipo!=="casal"||Store.space.workspaceId!==ws)return;
+  if(!stillCurrent())return;
   income.amount.textContent="Não disponível";balance.amount.textContent="Não disponível";
   income.sub.textContent="Não foi possível consultar os totais autorizados. Atualize a tela.";
  });
 }
 
-
-function monthlyAccountOverview(mes){
+function monthlyAccountOverview(mes,ledger){
  const items=contas.map(c=>({conta:c,st:contaNoMes(c,mes,contasPag,currentMonth())})).filter(x=>x.st.visivel).sort((a,b)=>a.conta.id.localeCompare(b.conta.id));
  const classes={Fixa:{total:0,paid:0,open:0,recorded:0},"Variável":{total:0,paid:0,open:0,recorded:0},Extra:{total:0,paid:0,open:0,recorded:0}};
- const real=realizedMonth(mes),used=new Set(real.matchedTransactionIds),matches=[...real.matches];
+ const real=realizedMonth(mes,ledger),used=new Set(real.matchedTransactionIds),matches=[...real.matches];
  const normalized=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
  let total=0,paid=0,open=0,recorded=0,purchaseOpen=0,purchasePaid=0;
  for(const x of items){
@@ -1110,19 +1204,11 @@ function renderPlannedTotals(){
  const monthControl=el("dashboard-planned-month");
  const mes=monthControl.value||currentMonth();
  syncDashboardMonthOptions(monthControl,mes);
- const data=monthlyAccountOverview(mes),realized=realizedMonth(mes);
+ const data=monthlyAccountOverview(mes);
  renderDashboardVisuals(mes);
  setText("base-note",spaceTipo==="casal"?"Espaço Casal":"Espaço Pessoal");
- host.innerHTML='<div class="kpi" data-overview="realized"><div class="label">Gastos do mês</div><div class="value">'+brl(realized.total)+'</div></div>';
+ host.replaceChildren();
  renderOverviewBudget(host,mes);
- const primary=["income","realized","balance"].map(key=>host.querySelector('[data-overview="'+key+'"]')).filter(Boolean);
- host.replaceChildren(...primary);
- const income=host.querySelector('[data-overview="income"] .label');
- if(income)income.textContent="Entradas";
- const balance=host.querySelector('[data-overview="balance"] .label');
- if(balance)balance.textContent="Saldo previsto";
- const balanceSub=host.querySelector('[data-overview="balance"] .sub');
- if(balanceSub)balanceSub.textContent="Após pagamentos e pendências. Não é saldo bancário.";
  const report=el("dashboard-open-report");
  if(report)report.href="relatorio.html?mes="+encodeURIComponent(mes);
 
@@ -1639,8 +1725,8 @@ function totalParcelasConta(c,pagamentos=contasPag){
  const paid=(pagamentos||[]).filter(p=>p.conta_id===c.id).length;
  return Math.max(1,Number(c.parcelas)+paid-(c.ativa===false?1:0));
 }
-function valorContaNoMes(c,mes){
- const n=totalParcelasConta(c),v=Number(c.valor_parcela),total=Number(c.valor_total);
+function valorContaNoMes(c,mes,pagamentos=contasPag){
+ const n=totalParcelasConta(c,pagamentos),v=Number(c.valor_parcela),total=Number(c.valor_total);
  if(c.categoria==="Parcelado"&&c.inicio_mes&&monthDiff(c.inicio_mes,mes)===n-1&&Math.abs(total-v*n)<=n*0.01+0.000001)return arredondar(total-v*(n-1));
  return v;
 }

@@ -173,16 +173,21 @@ function renderInvoices() {
     section.append(textElement('p', `Fecha dia ${card.fechamento_dia} · vence dia ${card.vencimento_dia}`, 'muted'));
     const totals = {};
     for (const transaction of expenseTx(allTx()).filter((item) => item.cartao === card.nome && ['Crédito','Cartão'].includes(item.pagamento))) {
-      const month = cardInvoiceMonth(transaction.data, Number(card.fechamento_dia));
-      totals[month] = (totals[month] || 0) + transaction.valor;
+      const cycle=typeof projectionInvoiceCycle==="function"?projectionInvoiceCycle(transaction.data,card):null;
+      if(typeof projectionInvoiceCycle==="function"&&!cycle)continue;
+      const month=cycle?.closeMonth||cardInvoiceMonth(transaction.data,Number(card.fechamento_dia));
+      const invoice=totals[month]||(totals[month]={amount:0,dueDate:cycle?.dueDate||null,estimated:false});
+      invoice.amount+=Number(transaction.valor);
+      invoice.estimated=invoice.estimated||Boolean(cycle?.atCutoff);
     }
     for (const month of Object.keys(totals).sort().reverse()) {
       const [year, number] = month.split('-').map(Number);
       const due = new Date(year, number-1 + (Number(card.vencimento_dia) <= Number(card.fechamento_dia) ? 1 : 0), 1);
       const dueMonth = `${due.getFullYear()}-${String(due.getMonth()+1).padStart(2,'0')}`;
       const row=textElement('div','','invoice-month-row');
-      const description=textElement('div','');description.append(textElement('strong',monthName(month)),textElement('small','Vencimento '+formatISODate(dueDateForMonth(dueMonth,Number(card.vencimento_dia)))));
-      row.append(description,textElement('strong',brl(totals[month])));section.append(row);
+      const entry=totals[month],description=textElement('div','');
+      description.append(textElement('strong',monthName(month)),textElement('small','Vencimento estimado '+formatISODate(entry.dueDate||dueDateForMonth(dueMonth,Number(card.vencimento_dia)))+(entry.estimated?' · confira as compras no fechamento':'')));
+      row.append(description,textElement('strong',brl(entry.amount)));section.append(row);
     }
     if (!Object.keys(totals).length) section.append(textElement('p','Nenhuma compra a crédito registrada neste cartão.','muted'));
     host.append(section);
