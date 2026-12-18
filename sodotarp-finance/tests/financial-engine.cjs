@@ -3,7 +3,7 @@ const src=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
 const c=vm.createContext({contasPag:[],currentMonth:()=>"2026-12",arredondar:x=>Math.round(x*100)/100,monthDiff:(a,b)=>(+b.slice(0,4)-+a.slice(0,4))*12+(+b.slice(5)-+a.slice(5)),addMonths:(m,n)=>{const d=new Date(+m.slice(0,4),+m.slice(5)-1+n,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}});
 vm.runInContext(src.slice(src.indexOf('const FORMAS_PAGAMENTO'),src.indexOf('function syncPaymentBank')),c);
 vm.runInContext(src.slice(src.indexOf("function categoriaEfetiva"),src.indexOf("// Minha parte (%)")),c);
-vm.runInContext(src.slice(src.indexOf("function buildRealizedExpenses"),src.indexOf("function realizedLedger")),c);
+vm.runInContext(src.slice(src.indexOf("function resolveExplicitPaidAmounts"),src.indexOf("function realizedLedger")),c);
 const bill={id:"b",descricao:"Conta",categoria:"Parcelado",classe:"Fixa",inicio_mes:"2027-01",parcelas:3,parcelas_total:3,valor_total:100,valor_parcela:33.33,ativa:true};
 assert(c.contaNoMes(bill,"2027-03",[],"2026-12").visivel);
 assert(!c.contaNoMes(bill,"2027-04",[],"2027-04").visivel);

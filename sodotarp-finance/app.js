@@ -692,6 +692,35 @@ function sortTxDesc(a, b) {
 
 
 
+function resolveExplicitPaidAmounts(transactions,accounts,payments,review=[]){
+ const cents=value=>Math.round(Number(value)*100);
+ const accountById=new Map(accounts.map(a=>[a.id,a]));
+ const txById=new Map(transactions.filter(t=>t.id&&(t.kind||"expense")==="expense").map(t=>[t.id,t]));
+ const linkedPurchases=new Set(accounts.map(c=>c.compra_lancamento_id).filter(Boolean));
+ const reviews=new Map(review.map(r=>[r.conta_id+":"+r.mes,r]));
+ const claims=new Map();
+ for(const payment of payments){
+  const key=payment.conta_id+":"+payment.mes, account=accountById.get(payment.conta_id),decision=reviews.get(key),tx=txById.get(decision?.lancamento_id);
+  if(!account?.workspace_id||!tx||account.workspace_id!==tx.workspace_id||(decision?.workspace_id&&decision.workspace_id!==account.workspace_id))continue;
+  if(tx.data?.slice(0,7)!==payment.mes||account.compra_lancamento_id||linkedPurchases.has(tx.id))continue;
+  if((decision.gastos_diferentes||[]).includes(tx.id)||(decision.manter_separado&&!(decision.gastos_diferentes||[]).length))continue;
+  const snapshot=cents(payment.valor_pago??account.valor_parcela),actual=cents(tx.valor);
+  if(!Number.isSafeInteger(snapshot)||snapshot<=0||!Number.isSafeInteger(actual)||actual<=0)continue;
+  const list=claims.get(tx.id)||[];
+  list.push({key,tx,snapshot,actual,canOverride:account.categoria!=="Parcelado"&&payment.valor_pago!=null});
+  claims.set(tx.id,list);
+ }
+ const links=new Map(), conflicts=new Set(), claimed=new Map(),adjustments=new Map();
+ for(const [id,list] of claims){
+  if(list.length!==1){conflicts.add(id);continue;}
+  const match=list[0];
+  if(match.snapshot!==match.actual&&!match.canOverride)continue;
+  links.set(match.key,match.tx.id);claimed.set(match.tx.id,match.key);
+  if(match.snapshot!==match.actual)adjustments.set(match.key,{snapshot:match.snapshot,actual:match.actual});
+ }
+ return {links,conflicts,claimed,adjustments};
+}
+
 function buildRealizedExpenses(transactions,accounts,payments,options={}){
  const norm=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
  const cents=value=>Math.round(Number(value)*100);
@@ -699,6 +728,7 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
  const used=new Set(),matches=[],added=[],decisions=new Map((options.decisions||[]).map(d=>[d.conta_id+":"+d.mes,d]));
  const isDifferent=(d,t)=>!!d && ((d.gastos_diferentes||[]).includes(t.id)||(d.manter_separado&&!(d.gastos_diferentes||[]).length&&(!d.lancamento_id||d.lancamento_id===t.id)));
  const originals=transactions.filter(t=>(t.kind||"expense")==="expense").map((t,i)=>({...t,_movement_id:"tx:"+(t.id||i)}));
+ const confirmed=resolveExplicitPaidAmounts(originals,accounts,payments,options.decisions||[]);
  const classFor=t=>{
   if(t._expenseClass)return t._expenseClass;
   const c=accounts.find(c=>!isDifferent(decisions.get(c.id+":"+t.data?.slice(0,7)),t) && (t.conta_id===c.id || norm(t.local)===norm(c.descricao)) && cents(t.valor)===cents(options.valueForMonth?options.valueForMonth(c,t.data?.slice(0,7)):c.valor_parcela));
@@ -719,12 +749,15 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
   const key=p.conta_id+":"+p.mes,name=p.descricao_paga||c.descricao;
   const linkedModel=(options.fixed||[]).find(f=>f.conta_id===c.id);
   const decision=decisions.get(key);
-  const candidates=originals.filter(t=>!used.has(t._movement_id) && (t.data?.slice(0,7)===p.mes||decision?.lancamento_id===t.id) && cents(t.valor)===value &&
-    (t.conta_id===c.id || (linkedModel&&t.despesa_fixa_id===linkedModel.id)||norm(t.local)===norm(name)||norm(t.local)===norm(c.descricao)||decision?.lancamento_id===t.id));
+  const explicitId=confirmed.links.get(key);
+  const candidates=originals.filter(t=>!used.has(t._movement_id)&&!confirmed.conflicts.has(t.id)&&
+    (!confirmed.claimed.has(t.id)||confirmed.claimed.get(t.id)===key)&&
+    ((explicitId&&t.id===explicitId)||((t.data?.slice(0,7)===p.mes||decision?.lancamento_id===t.id)&&cents(t.valor)===value&&
+      (t.conta_id===c.id||(linkedModel&&t.despesa_fixa_id===linkedModel.id)||norm(t.local)===norm(name)||norm(t.local)===norm(c.descricao)||decision?.lancamento_id===t.id))));
   for(const t of candidates.filter(t=>isDifferent(decision,t)))matches.push({key,payment:p,account:c,transaction:t,separate:true});
-  const match=candidates.find(t=>t.id===decision?.lancamento_id&&!isDifferent(decision,t))||candidates.find(t=>!isDifferent(decision,t)),separate=false;
+  const match=candidates.find(t=>explicitId&&t.id===explicitId&&!isDifferent(decision,t))||candidates.find(t=>t.id===decision?.lancamento_id&&!isDifferent(decision,t))||candidates.find(t=>!isDifferent(decision,t)),separate=false;
   if(match){
-   matches.push({key,payment:p,account:c,transaction:match,separate});
+   matches.push({key,payment:p,account:c,transaction:match,separate,amountAdjustment:confirmed.adjustments.get(key)||null});
    if(!separate){
     used.add(match._movement_id);
     match._expenseClass=p.classe_paga||c.classe;
@@ -750,7 +783,8 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
    if(other)added.push({...base,id:base.id+":partner",pessoa:options.partnerName||"Outra pessoa",valor:other/100});
   }else added.push(base);
  }
- return {transactions:[...originals,...added],matches,added,matchedTransactionIds:[...used]};
+ return {transactions:[...originals,...added],matches,added,matchedTransactionIds:[...used],
+  paymentAdjustments:new Map(matches.filter(m=>m.amountAdjustment&&!m.separate).map(m=>[m.key,m.amountAdjustment]))};
 }
 function realizedLedger(){
  const uid=Store.uid,partner=(membrosCasal||[]).find(m=>m.user_id!==uid)?.nome||nomesDoEspaco.find(n=>n!==nomePessoal())||"Outra pessoa";
@@ -779,8 +813,19 @@ async function saveAccountDecision(contaId,mes,separate,transactionId){
 }
 function reconciliationNeedsAction(match){return !!match.pending&&!match.separate;}
 function renderReconciliation(host,mes){
- const matches=monthlyAccountOverview(mes).matches;if(!matches.length)return;
+ const matches=monthlyAccountOverview(mes).matches;
  const pending=matches.filter(reconciliationNeedsAction);
+ const adjustments=matches.filter(m=>m.amountAdjustment&&!m.separate);
+ if(adjustments.length){
+  const details=document.createElement("details");details.dataset.reconciledAmount="true";
+  const summary=document.createElement("summary");summary.textContent="Valores conferidos com o lançamento pago";details.append(summary);
+  for(const m of adjustments){
+   const row=document.createElement("p");
+   row.textContent=m.account.descricao+": baixa original "+brl(m.amountAdjustment.snapshot/100)+"; lançamento confirmado "+brl(m.amountAdjustment.actual/100)+". A projeção usa o valor confirmado, sem alterar o histórico.";
+   details.append(row);
+  }
+  host.append(details);
+ }
  if(!pending.length)return;
  const buildSection=list=>{
   const details=document.createElement("details");details.style.marginTop="14px";
@@ -866,7 +911,8 @@ function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,mem
  for(const c of bundle.accounts||[]){
   if(!contaNoMes(c,month,payments,baseMonth).visivel)continue;
   const p=paid.get(c.id);
-  const amount=projectionCents(p?.valor_pago??valorContaNoMes(c,month,payments));
+  const adjusted=bundle.adjustments?.get(c.id+":"+month);
+  const amount=adjusted?.actual??projectionCents(p?.valor_pago??valorContaNoMes(c,month,payments));
   if(!share){value+=amount;continue;}
   // Snapshot com titular nulo e percentual preenchido significa que a
   // baixa foi feita sem titular específico (rateio padrão à época).
@@ -880,7 +926,7 @@ function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,mem
 }
 function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],uid=null,memberIds=[],ledger,covered=[]}){
  const nextMonth=addMonths(period,1), coveredIds=new Set(covered.map(t=>t._movement_id));
- const amountFor=month=>projectionAccountCents(bundle,month,baseMonth)+(shared?projectionAccountCents(shared,month,baseMonth,{share:true,uid,memberIds}):0);
+ const amountFor=month=>projectionAccountCents({...bundle,adjustments:ledger.paymentAdjustments},month,baseMonth)+(shared?projectionAccountCents(shared,month,baseMonth,{share:true,uid,memberIds}):0);
  const result={month:{cents:amountFor(period),unknownCount:0,cutoffCount:0},next:{cents:amountFor(nextMonth),unknownCount:0,cutoffCount:0},nextMonth};
  for(const t of ledger.transactions){
   // Parcelas e contas já aparecem no mês cadastrado. A baixa não é outro gasto.
@@ -905,6 +951,24 @@ function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],
  return result;
 }
 
+// Consulta somente lançamentos já vinculados a baixas do Casal autorizado.
+async function loadSharedPaidMatches(bundle,workspace,months){
+ const known=new Map((bundle.accounts||[]).filter(a=>a.workspace_id===workspace).map(a=>[a.id,a]));
+ const due=(bundle.payments||[]).filter(p=>months.includes(p.mes)&&known.has(p.conta_id));
+ const keys=new Set(due.map(p=>p.conta_id+":"+p.mes));
+ const decisions=(bundle.decisions||[]).filter(d=>keys.has(d.conta_id+":"+d.mes)&&d.lancamento_id);
+ const ids=[...new Set(decisions.map(d=>d.lancamento_id))];
+ if(!ids.length)return new Map();
+ const client=await Auth.client(),transactions=[];
+ for(let offset=0;offset<ids.length;offset+=50){
+  const batch=ids.slice(offset,offset+50);
+  const result=await client.from("lancamentos").select("id,workspace_id,data,valor,kind").eq("workspace_id",workspace).in("id",batch);
+  if(result.error||!Array.isArray(result.data))throw Error("Vínculos do Casal indisponíveis");
+  transactions.push(...result.data.filter(t=>t.workspace_id===workspace&&batch.includes(t.id)));
+ }
+ return resolveExplicitPaidAmounts(transactions,[...known.values()],due,decisions).adjustments;
+}
+
 let overviewBudgetSequence=0;
 const overviewBudgetPending=new Map();
 function renderOverviewBudget(host,mes){
@@ -925,8 +989,9 @@ function renderOverviewBudget(host,mes){
    if(match.pending&&!match.separate)covered.push(match.transaction);
   }
  }
- const shared=personal&&uid?{accounts:contasOutro.contas||[],payments:contasOutro.pagamentos||[]}:null;
- const p=buildDashboardProjection({period:mes,baseMonth:currentMonth(),bundle:{accounts:contas,payments:contasPag},shared,cards:cartoes,uid,memberIds,ledger,covered});
+ const shared=personal&&uid?{accounts:contasOutro.contas||[],payments:contasOutro.pagamentos||[],decisions:contasOutro.reconciliacoes||[]}:null;
+ const input={period:mes,baseMonth:currentMonth(),bundle:{accounts:contas,payments:contasPag},shared,cards:cartoes,uid,memberIds,ledger,covered};
+ const p=buildDashboardProjection(input);
  const estimate=x=>[
   x.unknownCount?"Projeção parcial: crédito sem ciclo definido ficou fora.":"",
   x.cutoffCount?"Compras no dia do fechamento: confira a fatura.":""
@@ -941,9 +1006,30 @@ function renderOverviewBudget(host,mes){
  if(!personal)committed.sub.textContent+=" Só despesas do Casal.";
  if(Store.status==="offline"){out.sub.textContent+=" Dados offline; atualize quando conectar.";committed.sub.textContent+=" Dados offline.";}
  if(personal){
-  const incoming=entradas.reduce((n,e)=>n+projectionCents(e.valor),0),result=(incoming-p.month.cents)/100;
-  balance.amount.textContent=brl(result);if(result<0)balance.amount.style.color="var(--danger)";
-  if(p.month.unknownCount)balance.sub.textContent+=" Projeção parcial.";
+  const incoming=entradas.reduce((n,e)=>n+projectionCents(e.valor),0),balanceNote=balance.sub.textContent;
+  const apply=projected=>{
+   out.amount.textContent=brl(projected.month.cents/100);
+   committed.amount.textContent=brl(projected.next.cents/100);
+   const result=(incoming-projected.month.cents)/100;
+   balance.amount.textContent=brl(result);balance.amount.style.color=result<0?"var(--danger)":"";
+   balance.sub.textContent=balanceNote+(projected.month.unknownCount?" Projeção parcial.":"");
+  };
+  apply(p);
+  const selectedWs=Store.space?.workspaceId;
+  const sharedWs=(Store.spaces||[]).find(space=>space.tipo==="casal"&&space.workspaceId!==selectedWs)?.workspaceId;
+  if(sharedWs&&shared?.decisions.some(d=>d.lancamento_id&&[mes,next].includes(d.mes))&&HAS_AUTH&&Auth.isEnabled()){
+   const note=out.sub.textContent,stillCurrent=()=>host.dataset.budgetRequest===token&&spaceTipo==="pessoal"&&Store.uid===uid&&Store.space?.workspaceId===selectedWs&&(Store.spaces||[]).some(space=>space.tipo==="casal"&&space.workspaceId===sharedWs);
+   out.sub.textContent=note+" Conferindo baixas vinculadas do Casal…";
+   loadSharedPaidMatches(shared,sharedWs,[mes,next]).then(adjustments=>{
+    if(!stillCurrent())return;
+    out.sub.textContent=note;
+    if(adjustments.size)apply(buildDashboardProjection({...input,shared:{...shared,adjustments}}));
+   }).catch(()=>{
+    if(!stillCurrent())return;
+    out.sub.textContent=note+" Projeção parcial: não foi possível conferir as baixas vinculadas do Casal.";
+    balance.sub.textContent+=" Projeção parcial.";
+   });
+  }
   return;
  }
  const ws=Store.space?.workspaceId,key=uid+":"+ws+":"+mes;

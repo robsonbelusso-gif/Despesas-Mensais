@@ -8,7 +8,7 @@ for(const [start,end] of [
  ['const FORMAS_PAGAMENTO','function syncPaymentBank'],
  ['function monthDiff','// Parcelado'],
  ['function categoriaEfetiva','// Minha parte (%)'],
- ['function buildRealizedExpenses','function realizedLedger'],
+ ['function resolveExplicitPaidAmounts','function realizedLedger'],
  ['function projectionInvoiceCycle','let overviewBudgetSequence']
 ])vm.runInContext(src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start))),c);
 const cycle=c.projectionInvoiceCycle;
@@ -73,4 +73,47 @@ assert.equal(c.projectionAccountCents(oldDefault,'2026-12','2026-12',{share:true
 assert.equal(c.projectionAccountCents(oldDefault,'2026-12','2026-12',{share:true,uid:'memberB',memberIds:['memberB','memberA']}),1);
 const imported={...installments,id:"imported",parcelas_total:null,parcelas:1,valor_total:20.01,valor_parcela:10,compra_lancamento_id:null};
 assert.equal(c.projectionAccountCents({accounts:[imported],payments:[{conta_id:"imported",mes:"2027-01",valor_pago:10}]},'2027-02','2026-12'),1001);
+
+ // Baixa histórica imutável, valor apurado só se o vínculo for explícito e inequívoco.
+ const ws="casal-ficticio";
+ const tv={...recurring,id:"tv",workspace_id:ws,descricao:"TV recorrente",valor_parcela:64.90,split_user_id:"a",split_pct:65};
+ const audit={conta_id:"tv",mes:"2026-12",valor_pago:64.90,split_user_id_pago:"a",split_pct_pago:37.5};
+ const movement={...tx("tv-real","2026-12-04",65.40,{local:"TV recorrente",pagamento:"Crédito",cartao:"Sem ciclo"}),workspace_id:ws};
+ const otherMonth={...movement,data:"2027-01-04"};
+ const decision={conta_id:"tv",mes:"2026-12",lancamento_id:"tv-real",workspace_id:ws,manter_separado:false,gastos_diferentes:[]};
+ const ledgerFor=(transactions=[movement],bills=[tv],payments=[audit],decisions=[decision])=>c.buildRealizedExpenses(transactions,bills,payments,{decisions,valueForMonth:c.valorContaNoMes});
+ const actual=ledgerFor();
+ assert.equal(actual.transactions.length,1);
+ assert.equal(actual.transactions[0].valor,65.40);
+ assert.equal(actual.transactions[0]._reconciledPayment,"tv:2026-12");
+ assert.equal(actual.paymentAdjustments.get("tv:2026-12").snapshot,6490);
+ assert.equal(actual.paymentAdjustments.get("tv:2026-12").actual,6540);
+ assert.equal(ledgerFor([movement],[tv],[audit],[]).transactions.length,2);
+ assert.equal(ledgerFor([movement],[tv],[audit],[{...decision,gastos_diferentes:["tv-real"]}]).transactions.length,2);
+ assert.equal(ledgerFor([movement],[tv],[audit],[{...decision,manter_separado:true}]).transactions.length,2);
+ assert.equal(ledgerFor([otherMonth]).paymentAdjustments.size,0);
+ assert.equal(ledgerFor([{...movement,workspace_id:"outro"}]).paymentAdjustments.size,0);
+ assert.equal(ledgerFor([movement],[tv],[audit],[{...decision,workspace_id:"outro"}]).paymentAdjustments.size,0);
+ assert.equal(ledgerFor([movement],[{...tv,categoria:"Parcelado"}]).paymentAdjustments.size,0);
+ const second={...tv,id:"tv-other",descricao:"TV segunda"};
+ const matches=ledgerFor([movement],[tv,second],[audit,{...audit,conta_id:second.id}],[decision,{...decision,conta_id:second.id}]);
+ assert.equal(matches.paymentAdjustments.size,0);
+ assert.equal(matches.transactions.length,3);
+ const projection=c.buildDashboardProjection({...input,bundle:{accounts:[tv],payments:[audit]},ledger:actual,cards:[],shared:null,covered:[]});
+ assert.equal(projection.month.cents,6540);assert.equal(projection.month.unknownCount,0);
+ assert.equal(projection.next.cents,6490); // manter previsão futura da assinatura
+ const splitShare={accounts:[tv],payments:[audit],adjustments:actual.paymentAdjustments};
+ assert.equal(c.projectionAccountCents(splitShare,"2026-12","2026-12",{share:true,uid:"a",memberIds:["a","b"]}),2453);
+ assert.equal(c.projectionAccountCents(splitShare,"2026-12","2026-12",{share:true,uid:"b",memberIds:["a","b"]}),4087);
+ assert.equal(audit.valor_pago,64.90);
+ const amazon={...installments,id:"amazon",workspace_id:ws,valor_total:137.40,valor_parcela:34.35,parcelas_total:4,compra_lancamento_id:"amazon-real"};
+ const amazonTx={...tx("amazon-real","2026-12-05",137.40,{pagamento:"Crédito"}),workspace_id:ws};
+ const aPago={conta_id:"amazon",mes:"2027-01",valor_pago:34.35};
+ const ledAmazon=ledgerFor([amazonTx],[amazon],[aPago],[{conta_id:"amazon",mes:"2027-01",lancamento_id:"amazon-real",workspace_id:ws}]);
+ const projectedAmazon=c.buildDashboardProjection({...input,bundle:{accounts:[amazon],payments:[aPago]},ledger:ledAmazon,cards:[],shared:null,covered:[]});
+ assert.equal(ledAmazon.transactions[0].valor,137.40);
+ assert.equal(projectedAmazon.month.cents,0);
+ assert.equal(projectedAmazon.next.cents,3435);
+ assert.equal(ledAmazon.paymentAdjustments.size,0);
+
 console.log("PASS: caixa por vencimento, conciliação, parcelas, créditos sem ciclo, fechamento, mudança de ano, rateio histórico e nenhum dado alterado.");

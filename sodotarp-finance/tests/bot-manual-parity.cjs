@@ -224,7 +224,7 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  assert.doesNotMatch(readMessage(f).text,/64,00/);assert.match(readMessage(f).text,/Casal autorizado/);
  assert.deepEqual(f.db.telegram_pendentes.map(x=>JSON.stringify(x)),[before]);
  assert(!f.calls.some(c=>c.method!=='GET'&&!c.table.startsWith('rpc/')),'Natural language queries cannot mutate the draft or finance');
- const appEngine=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');assert.equal(source.slice(source.indexOf('function buildRealizedExpenses('),source.indexOf('// Consultas somente de leitura')).trim(),appEngine.slice(appEngine.indexOf('function buildRealizedExpenses('),appEngine.indexOf('function realizedLedger()')).trim(),'Bot and app must share the same consolidation algorithm');
+ const appEngine=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');assert.equal(source.slice(source.indexOf('function resolveExplicitPaidAmounts('),source.indexOf('// Consultas somente de leitura')).trim(),appEngine.slice(appEngine.indexOf('function resolveExplicitPaidAmounts('),appEngine.indexOf('function realizedLedger()')).trim(),'Bot and app must share the same consolidation algorithm');
  assert.equal(f.c.parseTexto('500 financiamento veicular').categoria,'Financiamento Veicular');
 
  for(const cmd of ['cancelar',' CANCELAR! ','/cancelar','/cancelar@SodotarpBot']){
