@@ -1245,6 +1245,24 @@ function renderDashboardInvoiceReview(notice,rows,{workspace,period}){
  details.replaceChildren(summary,help,list);
 }
 
+// Só muda como a projeção agregada é apresentada. Se as somas não
+// puderem ser decompostas com segurança, mantém o total do Casal.
+function dashboardJointCredit(next,projected,input,workspaceId,decisions){
+ if(!workspaceId||!Number.isSafeInteger(projected.credit)||projected.credit<0)return null;
+ const allowed=input.cards.filter(c=>!c.workspace_id||c.workspace_id===workspaceId);
+ const joint=allowed.filter(c=>normDesc(c.nome)==="sicoob conjunta");
+ if(joint.length!==1)return null;
+ const forecast=buildCardInvoiceForecast({...input.bundle,cards:allowed,ledger:input.ledger,decisions,baseMonth:next,workspaceId});
+ const groups=forecast.cards.map(group=>({group,cents:group.months.get(next)?.cents??0}));
+ const primary=groups.find(item=>item.group.card===joint[0]);
+ if(!primary)return null;
+ const others=groups.filter(x=>x!==primary&&x.cents>0);
+ const otherCents=others.reduce((sum,x)=>sum+x.cents,0);
+ const unallocated=projected.credit-primary.cents-otherCents;
+ if(!Number.isSafeInteger(unallocated)||unallocated<0)return null;
+ return {primary:primary.cents,otherCents,unallocated,otherCard:others.length===1?others[0].group.card.nome:null};
+}
+
 let overviewBudgetSequence=0;
 const overviewBudgetPending=new Map();
 function renderOverviewBudget(host,mes,{compact=false}={}){
@@ -1287,8 +1305,9 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   compact?"Soma os gastos já registrados como pagos por Pix, dinheiro, débito (inclusive automático em conta) e boleto. Lançamentos avulsos entram pela data do gasto; contas entram pela data da baixa. Não soma crédito, contas ainda não pagas ou transferências. Considera somente o espaço selecionado, não é um extrato do banco.":null);
  const standardBalance=coupleSummary?null:add("balance",compact?"Sobra prevista":"Saldo projetado",personal?"":"Consultando…",compact?"Já desconta o que falta pagar.":"Entradas menos as saídas previstas. Não é saldo bancário.",
   compact?("Soma as entradas e desconta os gastos e vencimentos do mês, inclusive faturas de crédito e contas ainda previstas. "+(personal?"Inclui tua parte das contas do Casal. ":"Inclui os totais pessoais autorizados. ")+"Por isso não é apenas Entrada menos Saiu da conta. Não é saldo bancário e não traz a sobra do mês anterior."):null);
- const committed=add("committed",compact?"Crédito no próximo mês":"Já comprometido pro próximo mês","", "",
-  compact?(personal?"Mostra as compras e parcelas no crédito previstas para as próximas faturas no teu espaço, incluindo tua parte das contas do Casal programadas no crédito. ":"Mostra as compras e parcelas no crédito previstas para as próximas faturas do Casal. Não inclui gastos pessoais. ")+"O mês considera o fechamento e o vencimento do cartão. Pix, dinheiro, débito e despesas sem forma definida não entram. Confira o valor final no banco.":null);
+ const joint=coupleSummary?dashboardJointCredit(next,p.next,input,Store.space?.workspaceId,Store.reconciliacoes||[]):null;
+ const committed=add("committed",joint?"Sicoob Conjunta no próximo mês":compact?"Crédito no próximo mês":"Já comprometido pro próximo mês","", "",
+  compact?(joint?"Destaca a fatura estimada da Sicoob Conjunta. Abaixo aparecem os outros cartões e, quando houver, estimativas ainda sem atribuição. A soma continua no total do Casal. ":personal?"Mostra as compras e parcelas no crédito previstas para as próximas faturas no teu espaço, incluindo tua parte das contas do Casal programadas no crédito. ":"Mostra as compras e parcelas no crédito previstas para as próximas faturas do Casal. Não inclui gastos pessoais. ")+"O mês considera o fechamento e o vencimento do cartão. Pix, dinheiro, débito e despesas sem forma definida não entram. Confira o valor final no banco.":null);
  const before=coupleSummary?add("before-personal","Sobra só do Casal","Consultando…","Antes das contas pessoais.",
   "Entradas autorizadas dos dois menos as despesas do Casal previstas para o mês, inclusive faturas e valores ainda a pagar. Não desconta contas pessoais. Não é saldo bancário."):null;
  const balance=standardBalance||add("balance","Sobra com contas pessoais","Consultando…","Desconta também as contas pessoais.",
@@ -1298,8 +1317,16 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    "Soma a tua parte nas contas do Casal do mês, conforme o percentual de cada conta. Inclui o que já foi pago e o que ainda vence. Gastos avulsos do Casal sem rateio ficam no Casal e não são divididos automaticamente. Esse valor já entra na Sobra prevista; não some outra vez.")
   :null;
  const drawCommitted=projected=>{
-  committed.amount.textContent=brl((compact?projected.credit:projected.cents)/100);
-  committed.sub.textContent=monthName(next)+(compact?(coupleSummary?" · só cartões do Casal":" · só crédito"):" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":""));
+  committed.amount.textContent=brl((joint?joint.primary:compact?projected.credit:projected.cents)/100);
+  committed.sub.textContent=monthName(next)+(compact?(joint?" · fatura estimada":coupleSummary?" · só cartões do Casal":" · só crédito"):" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":""));
+  if(joint){
+   const line=(label,cents)=>{
+    const br=document.createElement("br"),value=document.createElement("strong");
+    value.textContent=brl(cents/100);committed.sub.append(br,label+": ",value);
+   };
+   if(joint.otherCents)line(joint.otherCard?"Outros cartões ("+joint.otherCard+")":"Outros cartões",joint.otherCents);
+   if(joint.unallocated)line("Crédito previsto sem detalhar",joint.unallocated);
+  }
   if(compact){
    const notice=el("dashboard-projection-note");
    if(notice){
