@@ -71,7 +71,8 @@
           <option value="Parcelado">Parcelada</option>
         </select></div>
       </div>
-      <p id="conta-cobranca-ajuda" class="monthly-form-hint">Sem parcelas: a fixa se repete; as variáveis e extras são lançadas uma vez.</p>
+      <p id="conta-cobranca-ajuda" class="monthly-form-hint">Fixas mantêm o valor. Variáveis e extras podem se repetir com valor a confirmar.</p>
+      <div class="monthly-form-hint" id="conta-recorrente-row" hidden><label class="purchase-choice"><input id="f-conta-recorrente" type="checkbox" aria-describedby="conta-recorrente-nota"> Repetir todo mês com valor a confirmar</label><p id="conta-recorrente-nota" class="muted"></p></div>
       <div><label for="f-conta-gasto-categoria">Categoria do gasto</label><select id="f-conta-gasto-categoria"></select></div>
       <div class="row" id="f-conta-parcelas-row" hidden>
         <div><label for="f-conta-parcelas">Número de parcelas</label><input id="f-conta-parcelas" type="number" min="1" max="600" value="1"></div>
@@ -127,12 +128,12 @@
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=20261216-mover-gasto"></script>
+<script src="store.js?v=20261218-variavel-mensal1"></script>
 <script src="auth.js?v=20261218-origem1"></script>
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-cartoes-novos1"></script>
+<script src="app.js?v=20261218-variavel-mensal1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>

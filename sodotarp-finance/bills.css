@@ -59,3 +59,8 @@ body[data-page="contas"] #contas-pagas-list .bill-actions button {
     grid-column:2; grid-row:1; margin:0; justify-content:flex-end;
   }
 }
+
+.bill-month-value{align-items:end;gap:8px;flex-wrap:wrap;margin:10px 0}
+.bill-month-value label{flex:1 1 160px;min-width:0}
+.bill-month-value input{margin:4px 0 0;width:100%}
+.bill-month-value button{min-height:44px;white-space:normal}
