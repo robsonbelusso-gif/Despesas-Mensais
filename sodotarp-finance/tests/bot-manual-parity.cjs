@@ -5,7 +5,7 @@ const frozen=Date.parse('2026-12-14T01:00:00Z');
 class Clock extends Date{constructor(...args){super(...(args.length?args:[frozen]));}static now(){return frozen;}}
 function fixture(){
  let handler,counter=0,failAccount=false,failExpense=false;
- const db={finance_account_reconciliation:[],despesas_fixas:[],telegram_pendentes:[],contas:[],lancamentos:[],contas_pagamentos:[],cartoes:[{workspace_id:'actor',nome:'Conta exemplo',banco:'Sicoob'}],telegram_links:[{chat_id:7,user_id:'actor'}],workspace_members:[{user_id:'actor',workspace_id:'couple',nome:'Pessoa A'},{user_id:'partner',workspace_id:'couple',nome:'Pessoa B'}]};
+ const db={finance_account_reconciliation:[],despesas_fixas:[],telegram_pendentes:[],contas:[],lancamentos:[],contas_pagamentos:[],cartoes:[{id:'own-card',workspace_id:'actor',nome:'Conta exemplo',banco:'Banco teste',fechamento_dia:13,vencimento_dia:20},{id:'shared-card',workspace_id:'couple',nome:'Conta exemplo',banco:'Banco teste',fechamento_dia:8,vencimento_dia:15}],telegram_links:[{chat_id:7,user_id:'actor'}],workspace_members:[{user_id:'actor',workspace_id:'couple',nome:'Pessoa A'},{user_id:'partner',workspace_id:'couple',nome:'Pessoa B'}]};
  const messages=[],calls=[];
  const response=(data,status=200)=>new Response(JSON.stringify(data),{status});
  const fetch=async(url,opts={})=>{
@@ -57,11 +57,11 @@ function fixture(){
   seed(data,id=crypto.randomUUID()){const row={id,user_id:'actor',chat_id:7,dados:data,expira:new Date(frozen+3600000).toISOString(),_sequence:++counter};db.telegram_pendentes.push(row);return row;},
   failAccount(){failAccount=true;},failExpense(){failExpense=true;}};
 }
-async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'}={}){
+async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo',method='Pix'}={}){
  for(let n=0;n<15;n++){
   const row=f.latest();assert(row);const step=row.dados.step;
   if(step==='confirmar')return row;
-  const answers={descricao:'Compra exemplo',valor:'180',parcelas:'3',inicio:'10/01/2027',dia:'10',espaco:space,registrar:register,pagamento:payment,forma:'Pix',categoria:'Outros'};
+  const answers={descricao:'Compra exemplo',valor:'180',parcelas:'3',inicio:'10/01/2027',dia:'10',espaco:space,registrar:register,pagamento:payment,forma:method,categoria:'Outros'};
   assert(answers[step],'Unexpected step '+step);await f.say(answers[step]);
  }
  throw Error('Wizard loop');
@@ -151,7 +151,7 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  assert.equal(fast.c.parseQuickAccount('3x de 60'),null,'Per-installment text must not become total');
  await fast.webhook({message:{chat:{id:7},text:'180 C&A Jeans, 3x, começa em janeiro'}});
  assert.equal(fast.latest().dados.step,'dia','Quick text skips total, description, count and month');
- await advance(fast);await fast.say('confirmar');assert.equal(fast.db.contas[0].valor_total,180);assert.equal(fast.db.contas[0].forma_pagamento,'Crédito');assert.equal(fast.db.contas[0].inicio_mes,'2027-01');
+ await advance(fast);await fast.say('confirmar');assert.equal(fast.db.contas[0].valor_total,180);assert.equal(fast.db.contas[0].forma_pagamento,'Pix');assert.equal(fast.db.contas[0].inicio_mes,'2027-01');
  const complete=fast.c.parseQuickAccount('/parcelada 180 C&A Jeans, 3x, começa em 10/01/2027');assert.equal(complete.dia,10);
  let f=fixture();assert.equal(f.c.testToday(),'2026-12-13');assert.equal(f.c.parseTexto('180 Compra').data,'2026-12-13');
  assert.equal(f.c.botMonth('janeiro'),'2027-01');assert.equal(f.c.botMonth('próximo mês'),'2027-01');assert.equal(f.c.botMonth('02/2027'),'2027-02');assert.equal(f.c.botExpenseDate('31/02/2026'),null);
@@ -159,7 +159,7 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  const first=f.latest(),oldToken=first.dados.wizardRevision+'.0';assert(f.c.wizardChoice(first.dados,oldToken));
  await advance(f);assert.equal(f.c.wizardChoice(f.latest().dados,oldToken),null,'Old button cannot confirm another step');
  const id=f.latest().id;await f.say('confirmar');
- assert.equal(f.db.contas.length,1);const a=f.db.contas[0];assert.equal(a.id,id);assert.equal(a.valor_total,180);assert.equal(a.valor_parcela,60);assert.equal(a.parcelas_total,3);assert.equal(a.inicio_mes,'2027-01');assert.equal(a.dia_vencimento,10);assert.equal(a.data_gasto,'2026-12-13');assert.equal(a.banco,'Sicoob');assert.equal(f.db.lancamentos.length,1);assert.equal(f.db.lancamentos[0].valor,180);assert.equal(f.db.contas_pagamentos.length,0);assert(!f.calls.some(c=>c.table==='despesas_fixas'));
+ assert.equal(f.db.contas.length,1);const a=f.db.contas[0];assert.equal(a.id,id);assert.equal(a.valor_total,180);assert.equal(a.valor_parcela,60);assert.equal(a.parcelas_total,3);assert.equal(a.inicio_mes,'2027-01');assert.equal(a.dia_vencimento,10);assert.equal(a.data_gasto,'2026-12-13');assert.equal(a.banco,'Banco teste');assert.equal(f.db.lancamentos.length,1);assert.equal(f.db.lancamentos[0].valor,180);assert.equal(f.db.contas_pagamentos.length,0);assert(!f.calls.some(c=>c.table==='despesas_fixas'));
  const payload=f.c.wizardAccount({id:'x',user_id:'actor'},{...a,total:100,parcelada:true,parcelas:3,workspace:'actor',espaco:'pessoal',descricao:'Centavos',categoria:'Outros',dia:10,inicio:'2027-01'});assert.equal(payload.valor_parcela,33.33);assert.equal(payload.valor_total-2*payload.valor_parcela,33.34);
  f=fixture();await f.say('/parcelada 180 Compra');await advance(f,{register:'não'});await f.say('confirmar');assert.equal(f.db.lancamentos.length,0);assert.equal(f.db.contas[0].data_gasto,null);
  f=fixture();await f.say('/fixa 2500 aluguel');await advance(f);await f.say('confirmar');assert.equal(f.db.contas[0].valor_parcela,2500);assert.equal(f.db.contas[0].classe,'Fixa');assert.equal(f.db.contas[0].categoria,'Única');assert.equal(f.db.lancamentos.length,0);
@@ -392,5 +392,95 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
   assert(!f.calls.slice(calls).some(c=>c.table==='lancamentos'));
   assert.equal(f.latest().id,draft.id);
  }
- console.log('PASS: perguntas e negativas, meses inequívocos; '+' consultas naturais compatíveis com o app; '+' interpretação de valor/dia e negativas; '+' cancelamento contextual, pistas em ordem invertida, texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
+
+ // Strict entry: no guessed payment/card, names only in the already chosen space,
+ // rechecked at confirmation, with a distinct explicit no-account debit path.
+ {
+  const f=fixture();
+  f.db.cartoes=[
+   {id:'personal',workspace_id:'actor',nome:'Cartão particular A',banco:'Banco test'},
+   {id:'shared',workspace_id:'couple',nome:'Cartão do grupo',banco:'Banco test'},
+   {id:'other',workspace_id:'partner',nome:'Privado de outro membro',banco:'Banco test'}
+  ];
+  await type(f,'45 mercado no cartão, Casal',910);
+  assert.match(readMessage(f).text,/Foi Crédito ou Débito/);
+  assert.equal(button(f,'📱 Pix'),undefined);
+  assert.equal(f.latest().dados.pagamento,null);
+  await tap(f,'pag:'+f.latest().id+':Pix');assert(f.latest().dados.awaitingPayment);noWrites(f);
+  await pick(f,'💳 Crédito');
+  assert(button(f,'Cartão do grupo'));
+  assert.equal(button(f,'Cartão particular A'),undefined);
+  assert.equal(button(f,'Privado de outro membro'),undefined);
+  assert(!f.calls.some(c=>c.table==='cartoes'&&/[?&]workspace_id=eq\.(actor|partner)/.test(c.query)));
+  await tap(f,'car:'+f.latest().id+':999.0');assert(f.latest().dados.awaitingCard);noWrites(f);
+  await pick(f,'Cartão do grupo');
+  assert.match(readMessage(f).text,/Crédito · Cartão do grupo[\s\S]*Casal[\s\S]*projeção parcial/);
+  const saved=button(f,'Confirmar lançamento');noWrites(f);
+  f.db.cartoes=f.db.cartoes.filter(c=>c.id!=='shared');
+  await tap(f,saved,'stale-card');
+  assert.match(readMessage(f).text,/Nenhum cartão.*neste espaço/);noWrites(f);
+  assert(f.messages.some(m=>/cartão não está mais disponível/i.test(m.text||'')));
+ }
+ {
+  const f=fixture();
+  f.db.cartoes.push({id:'other',workspace_id:'partner',nome:'Outra base'});
+  await type(f,'120 mercado via crédito',911);
+  assert.match(readMessage(f).text,/Em qual espaço/);assert(!f.calls.some(c=>c.table==='cartoes'));
+  await pick(f,'Pessoal');await pick(f,'Conta exemplo');await pick(f,'Confirmar lançamento');
+  assert.equal(f.db.lancamentos.length,1);assert.equal(f.db.lancamentos[0].workspace_id,'actor');
+  const requests=f.calls.filter(c=>c.table==='cartoes');
+  assert(requests.length>=2);assert(requests.every(r=>r.query.includes('workspace_id=eq.actor')));
+ }
+ {
+  const f=fixture();
+  f.db.cartoes.push({id:'shared-duplicate',workspace_id:'couple',nome:'Conta Exemplo'});
+  await type(f,'120 mercado crédito casal',912);
+  assert.match(readMessage(f).text,/Nenhum cartão com nome único/);noWrites(f);
+  assert.equal(button(f,'Confirmar lançamento'),undefined);
+ }
+ {
+  const f=fixture();f.db.cartoes=[];
+  await type(f,'120 mercado cartão',908);assert.match(readMessage(f).text,/Foi Crédito ou Débito/);
+  await type(f,'cancelar',909);
+  await type(f,'120 mercado no débito, Pessoal',913);
+  assert.match(readMessage(f).text,/Débito · sem conta informada/);noWrites(f);
+  await pick(f,'Confirmar lançamento');
+  assert.equal(f.db.lancamentos[0].pagamento,'Débito');
+  assert.equal(f.db.lancamentos[0].cartao,'Não informado');
+ }
+ for(const [text,expected] of [
+  ['35 farmácia no boleto, Pessoal','Boleto'],
+  ['50 mercado no débito automático, Pessoal','Débito automático'],
+  ['15 mercado em dinheiro, Pessoal','Dinheiro'],
+ ]){
+  const f=fixture();await type(f,text,914);
+  assert.match(readMessage(f).text,/Confira antes de salvar/);assert(readMessage(f).text.includes(expected));noWrites(f);
+  await pick(f,'Confirmar lançamento');assert.equal(f.db.lancamentos[0].pagamento,expected);assert.equal(f.db.lancamentos[0].cartao,'Não se aplica');
+ }
+ for(const [text,error] of [
+  ['18 mercado no Pix ou crédito, Pessoal',/mais de uma forma/],
+  ['18 mercado no crédito e no débito, Pessoal',/mais de uma forma/],
+  ['18 mercado no cartão e no Pix, Pessoal',/mais de uma forma/],
+  ['18 mercado via Pix pessoal casal',/Pessoal e Casal/],
+  ['18 mercado via Pix pro Casal ou Pessoal',/Pessoal e Casal/],
+  ['18 mercado pro Casal no Pix no Pessoal',/Pessoal e Casal/],
+  ['1.000.000.000 mercado no Pix, Pessoal',/valor precisa/],
+  ['0 mercado no Pix, Casal',/Não achei um valor/]
+ ]){
+  const f=fixture();await type(f,text,915);assert.match(readMessage(f).text,error,text);assert.equal(f.db.telegram_pendentes.length,0,text);noWrites(f);
+ }
+ {
+  const f=fixture();await type(f,'18 no Pix, Pessoal',916);
+  await type(f,'mercado no crédito, Casal',917);assert.match(readMessage(f).text,/mais de uma forma/);
+  assert(f.latest().dados.aguardandoDescricao);assert.equal(f.latest().dados.pagamento,'Pix');noWrites(f);
+ }
+ {
+  const f=fixture();await f.say('/parcelada 180 Compra');
+  await advance(f,{register:'sim',method:'Crédito'});
+  f.db.cartoes=f.db.cartoes.filter(c=>c.workspace_id!=='actor');
+  await f.say('confirmar');
+  assert.equal(f.db.contas.length,0);assert.equal(f.db.lancamentos.length,0);
+  assert.match(f.messages.findLast(m=>/não está mais disponível/i.test(m.text||'')).text,/cartão/i);
+ }
+ console.log('PASS: validação de valor/método/espaço, cartão escolhido e revalidado; '+' perguntas e negativas, meses inequívocos; '+' consultas naturais compatíveis com o app; '+' interpretação de valor/dia e negativas; '+' cancelamento contextual, pistas em ordem invertida, texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
 })().catch(e=>{console.error(e);process.exitCode=1});
