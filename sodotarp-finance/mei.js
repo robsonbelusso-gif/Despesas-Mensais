@@ -3,6 +3,7 @@
   const keys=["entrada","das","assinaturas","reserva","percentual"];
   const cols=["entrada_cent","das_cent","assinaturas_cent","reserva_cent","percentual_bp"];
   const recordCols=["mes",...cols,"percentual_padrao_bp","percentual_excecao","das_pago_em","assinaturas_pago_em"].join(",");
+  const moneyInput=new Intl.NumberFormat("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
   function cents(raw){
     const s=raw.trim();
     if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(s))return null;
@@ -172,7 +173,7 @@
         excecao.disabled=false;
         cols.forEach((k,i)=>{
           const source=k==="percentual_bp"&&!saved?padrao:inherited?.[k];
-          if(source!=null&&(i!==0||saved))fields[i].value=(source/100).toFixed(2).replace(".",",");
+          if(source!=null&&(i!==0||saved))fields[i].value=i===0?moneyInput.format(source/100):(source/100).toFixed(2).replace(".",",");
           fields[i].disabled=false;
         });
         ajustes.open=!inherited;
@@ -181,6 +182,11 @@
       render();
     }
     fields.forEach(f=>f.addEventListener("input",()=>{dirty=true;render();}));
+    function formatEntrada(){
+      const value=cents(fields[0].value);
+      if(value!==null)fields[0].value=moneyInput.format(value/100);
+    }
+    fields[0].addEventListener("blur",formatEntrada);
     excecao.addEventListener("change",()=>{dirty=true;render();});
     for(const k of expenses)get(k+"-pago").addEventListener("click",async()=>{
       const btn=get(k+"-pago");
@@ -208,7 +214,7 @@
         row.percentual_padrao_bp=excecao.checked?padrao:vals[4];
         const {data,error}=await client.from("finance_mei_mensal").upsert(row,{onConflict:"user_id,mes"}).select(recordCols).single();
         if(error||!data)throw error||new Error("Registro indisponível");
-        saved=data;padrao=data.percentual_padrao_bp;dirty=false;status.textContent="Mês salvo.";
+        formatEntrada();saved=data;padrao=data.percentual_padrao_bp;dirty=false;status.textContent="Mês salvo.";
       }catch{status.textContent="Não consegui salvar. Teus valores continuam na tela; tente de novo.";}
       finally{writing=false;month.disabled=false;excecao.disabled=false;fields.forEach(f=>f.disabled=false);render();}
     });

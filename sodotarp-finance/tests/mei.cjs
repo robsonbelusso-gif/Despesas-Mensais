@@ -6,6 +6,8 @@ assert.equal(shiftMonth("2027-01",-1),"2026-12");
 assert.equal(shiftMonth("1900-01",-1),"1900-01");
 assert.equal(shiftMonth("2199-12",1),"2199-12");
 assert.equal(cents("6.800,00"),680000);
+for(const x of ["8000","8.000","8.000,00"])assert.equal(cents(x),800000);
+assert.equal(cents("8000,50"),800050);
 assert.equal(cents("0,01"),1);
 for(const x of ["", "-1", "1.23", "1,000", "1e2","10000000,01"])assert.equal(cents(x),null);
 assert.deepEqual(calc(680000,8555,9150,0,3200),{lucro:217600,despesas:17705,caixa:0,retirada:444695});
@@ -42,12 +44,20 @@ async function run(){
  assert.equal(el("mei-entrada").value,"");
  assert.equal(el("mei-mes-visivel").value,"01");
  assert.equal(el("mei-ano").value,"2027");
- el("mei-entrada").value="6.800,00";el("mei-entrada").handlers.input();
+ const entrada=el("mei-entrada");
+ entrada.handlers.blur();assert.equal(entrada.value,"");
+ entrada.value="1.23";entrada.handlers.input();entrada.handlers.blur();assert.equal(entrada.value,"1.23");
+ entrada.value="8000";entrada.handlers.input();entrada.handlers.blur();assert.equal(entrada.value,"8.000,00");
+ assert.equal(rows.length,0);
+ entrada.value="8000,50";entrada.handlers.input();entrada.handlers.blur();assert.equal(entrada.value,"8.000,50");
+ entrada.value="6800";entrada.handlers.input();
  assert.equal(el("mei-save").disabled,true);
  for(const [k,v] of [["das","85,55"],["assinaturas","91,50"],["reserva","0"],["percentual","32"]]){el("mei-"+k).value=v;el("mei-"+k).handlers.input();}
  assert.match(el("mei-retirada").textContent,/4\.446,95/);
  await el("mei-form").handlers.submit({preventDefault(){}});
  assert.equal(rows[0].user_id,user);
+ assert.equal(rows[0].entrada_cent,680000);
+ assert.equal(entrada.value,"6.800,00");
  assert.equal(rows[0].assinaturas_cent,9150);
  assert.equal(rows[0].percentual_bp,3200);
  assert.match(el("mei-ext-lucro").textContent,/-R.*2\.176,00/);
@@ -72,6 +82,7 @@ async function run(){
  assert.equal(m.value,"2027-02");
  await el("mei-anterior").handlers.click();
  assert.equal(m.value,"2027-01");
+ assert.equal(entrada.value,"6.800,00");
  el("mei-ano").value="2099";await el("mei-ano").handlers.change();
  assert.equal(el("mei-entrada").value,"");
  assert.equal(el("mei-assinaturas").value,"91,50");
