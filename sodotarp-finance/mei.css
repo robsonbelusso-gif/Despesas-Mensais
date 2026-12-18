@@ -70,3 +70,8 @@ html.mei-page{background:var(--bg)}
 .mei-summary-heading h3{margin:0}
 .mei-edit-percent{min-height:44px;background:none;border:0;padding:4px 2px;color:#903704;font:700 .82rem/1.25 system-ui,sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .mei-edit-percent:focus-visible{outline:2px solid #903704;outline-offset:2px}
+
+.mei-entrada-controles{grid-column:1/-1;display:grid;gap:4px;min-width:0}
+.mei-entrada-botoes{display:flex;flex-wrap:wrap;gap:0 16px;min-width:0}
+.mei-entrada-controles .mei-percentual-excecao{margin:4px 0;min-height:44px}
+.mei-entrada-controles .mei-edit-percent:disabled{opacity:.6;cursor:default}
