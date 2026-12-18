@@ -88,6 +88,12 @@
       <p class="muted">A conta identifica de onde sai o dinheiro; o banco identifica a instituição; a forma indica como você paga. Selecione uma conta cadastrada para preencher o banco.</p>
       </fieldset>
       <fieldset class="monthly-form-section"><legend>3. Datas e divisão</legend>
+      <div id="conta-data-gasto-field" hidden><label for="f-conta-data-gasto">Data da compra</label><input id="f-conta-data-gasto" type="date" aria-describedby="conta-ciclo-nota"></div>
+      <div id="conta-ciclo-cartao" hidden>
+        <p class="muted" id="conta-ciclo-nota" role="status"></p>
+        <button class="btn-ghost btn-mini" id="conta-recalcular-ciclo" type="button" hidden>Usar datas estimadas do cartão</button>
+        <label id="conta-confirmar-corte" class="purchase-choice" hidden><input id="f-conta-confirmar-corte" type="checkbox"> Conferi na fatura o primeiro mês de pagamento</label>
+      </div>
       <div class="row">
         <div><label for="f-conta-dia">Dia do vencimento</label><input id="f-conta-dia" type="number" min="1" max="31" placeholder="10" required></div>
         <div><label for="f-conta-inicio">Primeiro mês de pagamento</label><input id="f-conta-inicio" type="month" required></div>
@@ -95,7 +101,6 @@
       <fieldset id="conta-compra-fields" hidden>
         <legend>Registrar a compra no histórico</legend>
         <label class="purchase-choice"><input id="f-conta-registrar-gasto" type="checkbox"> Registrar o gasto no mês do lançamento</label>
-        <div id="conta-data-gasto-field" hidden><label for="f-conta-data-gasto">Data do gasto</label><input id="f-conta-data-gasto" type="date" aria-describedby="conta-compra-info"></div>
         <p class="muted" id="conta-compra-info">Opcional. Registra o valor total uma única vez no Histórico de gastos. As parcelas começam no primeiro mês de pagamento escolhido acima e suas baixas não geram outro gasto. Se já houver um gasto com mesmo nome, data e valor, você poderá confirmar o vínculo sem criar outro gasto.</p>
         <p class="muted" id="conta-compra-preview" role="status"></p>
       </fieldset>
@@ -121,7 +126,7 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-rotulos1"></script>
+<script src="app.js?v=20261218-ciclo-parcelas1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
