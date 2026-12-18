@@ -536,6 +536,13 @@ function nomeExibido(nome) {
   return node.innerHTML;
 }
 
+function reportNamedPurchases(list,names){
+ const normalized=name=>String(name||"").trim().toLocaleLowerCase("pt-BR");
+ const known=new Set(names.map(normalized).filter(Boolean));
+ // Baixas confirmam pagamentos, não atribuem o gasto a quem deu baixa.
+ // Um lançamento original, inclusive se conciliado, conserva seu nome.
+ return list.filter(t=>!t._paymentVirtual&&known.has(normalized(t.pessoa)));
+}
 function totaisPorPessoa(list) {
   const nomes = spaceTipo === "pessoal" ? [nomePessoal()] : nomesDoEspaco;
   if (spaceTipo === "pessoal") return [[nomes[0], list.reduce((s, t) => s + t.valor, 0)]];
@@ -3186,7 +3193,7 @@ function renderReport() {
   renderReportComparison(mesTx,antTx,total,totalAnt);
   if(el("report-people-period")){
     const peopleRange=periodRange(), reportRange=monthPeriodRange(reportMes);
-    const peopleTx=txNoPeriodo(all,peopleRange), peopleTotal=peopleTx.reduce((sum,t)=>sum+Number(t.valor||0),0);
+    const peopleTx=txNoPeriodo(reportNamedPurchases(all,nomesDoEspaco),peopleRange), peopleTotal=peopleTx.reduce((sum,t)=>sum+Number(t.valor||0),0);
     setText("report-people-period",peopleRange.rotulo+" · "+brl(peopleTotal));
     const notice=el("report-people-period-notice");
     if(notice)notice.hidden=peopleRange.inicio===reportRange.inicio&&peopleRange.fim===reportRange.fim;

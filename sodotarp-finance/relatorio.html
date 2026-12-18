@@ -23,7 +23,6 @@
 <link rel="stylesheet" href="insights.css?v=151">
 <style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><style>
 body[data-page="relatorio"]:not(:has(button[data-espaco="casal"].active)) :is(#periodo-card,.report-person-filter){display:none}
-body[data-page="relatorio"]:not(:has(button[data-espaco="casal"].active)) .report-clean-grid{grid-template-columns:minmax(0,1fr)}
 body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 </style>
 </head>
@@ -94,45 +93,9 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
       <div class="kpi report-change-kpi"><div class="label">Variação do mês</div><div class="value" id="report-change-value">—</div><div class="sub" id="report-change-note"></div></div>
     </div>
   </section>
-  <div class="report-clean-grid">
-    <section class="card" id="report-changes"><h2>O que mudou por categoria</h2><p class="muted">Maiores aumentos e reduções em relação ao mês anterior.</p><ul id="report-category-changes" class="report-changes-list"></ul></section>
-    <section class="card" id="periodo-card" aria-labelledby="report-people-title">
-      <h2 id="report-people-title">Gastos por pessoa</h2>
-      <p class="muted" id="report-people-period" tabindex="-1"></p>
-      <div id="rel-pessoa"></div>
-      <span class="muted" id="atualizado-em" role="status"></span>
-    </section>
-  </div>
   <section id="dashboard-visuals" class="dashboard-visual-grid" aria-label="Gráficos do relatório">
     <div class="dashboard-visual-column">
-      <section class="card dashboard-visual" data-dashboard-chart="classes" aria-labelledby="dashboard-title-classes">
-          <header class="dashboard-visual-header">
-            <h3 id="dashboard-title-classes">Gastos por classe</h3>
-            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Gastos por classe">
-              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-classes">Gráfico</button>
-              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-classes">Tabela</button>
-            </div>
-          </header>
-          <div class="dashboard-bars" id="dashboard-graph-classes"></div>
-          <div class="dashboard-visual-table" id="dashboard-table-classes" hidden>
-            <table aria-label="Gastos por classe"><thead><tr><th scope="col">Classe</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
-          </div>
-        </section>
-      <section class="card dashboard-visual" data-dashboard-chart="payment" aria-labelledby="dashboard-title-payment">
-          <header class="dashboard-visual-header">
-            <h3 id="dashboard-title-payment">Por pagamento</h3>
-            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por pagamento">
-              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-payment">Gráfico</button>
-              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-payment">Tabela</button>
-            </div>
-          </header>
-          <div class="dashboard-bars" id="dashboard-graph-payment"></div>
-          <div class="dashboard-visual-table" id="dashboard-table-payment" hidden>
-            <table aria-label="Por pagamento"><thead><tr><th scope="col">Pagamento</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
-          </div>
-        </section>
-    </div>
-    <div class="dashboard-visual-column">
+      <section class="card" id="report-changes"><h2>O que mudou por categoria</h2><p class="muted">Maiores aumentos e reduções em relação ao mês anterior.</p><ul id="report-category-changes" class="report-changes-list"></ul></section>
       <section class="card dashboard-visual" data-dashboard-chart="card" aria-labelledby="dashboard-title-card">
           <header class="dashboard-visual-header">
             <h3 id="dashboard-title-card">Por cartão ou conta</h3>
@@ -146,7 +109,41 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
             <table aria-label="Por cartão ou conta"><thead><tr><th scope="col">Cartão ou conta</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
           </div>
         </section>
-
+    </div>
+    <div class="dashboard-visual-column">
+      <section class="card" id="periodo-card" aria-labelledby="report-people-title">
+      <h2 id="report-people-title">Gastos por pessoa</h2>
+      <p class="muted">Só lançamentos com pessoa registrada. Baixas de contas não indicam quem pagou.</p>
+      <p class="muted" id="report-people-period" tabindex="-1"></p>
+      <div id="rel-pessoa"></div>
+      <span class="muted" id="atualizado-em" role="status"></span>
+    </section>
+      <section class="card dashboard-visual" data-dashboard-chart="payment" aria-labelledby="dashboard-title-payment">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-payment">Por pagamento</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por pagamento">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-payment">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-payment">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-payment"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-payment" hidden>
+            <table aria-label="Por pagamento"><thead><tr><th scope="col">Pagamento</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+      <section class="card dashboard-visual" data-dashboard-chart="classes" aria-labelledby="dashboard-title-classes">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-classes">Gastos por classe</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Gastos por classe">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-classes">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-classes">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-classes"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-classes" hidden>
+            <table aria-label="Gastos por classe"><thead><tr><th scope="col">Classe</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
     </div>
     <section class="card dashboard-visual" data-dashboard-chart="daily" aria-labelledby="dashboard-title-daily" style="grid-column:1/-1">
       <header class="dashboard-visual-header">
@@ -180,7 +177,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-rateio1"></script>
+<script src="app.js?v=20261218-rateio-rel1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
