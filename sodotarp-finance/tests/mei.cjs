@@ -52,6 +52,11 @@ async function run(){
  assert.equal(rows.length,0);
  entrada.value="8000,50";entrada.handlers.input();entrada.handlers.blur();assert.equal(entrada.value,"8.000,50");
  entrada.value="6800";entrada.handlers.input();
+ let prevented=false;
+ const navClick=target=>listen.click({target:{closest:()=>({target})},preventDefault:()=>{prevented=true;}});
+ navClick("_blank");assert.equal(prevented,false);assert.equal(entrada.value,"6800");
+ navClick("");assert.equal(prevented,true);assert.equal(entrada.value,"6800");
+
  assert.equal(el("mei-save").disabled,true);
  for(const [k,v] of [["das","85,55"],["assinaturas","91,50"],["reserva","0"],["percentual","32"]]){el("mei-"+k).value=v;el("mei-"+k).handlers.input();}
  assert.match(el("mei-retirada").textContent,/4\.446,95/);

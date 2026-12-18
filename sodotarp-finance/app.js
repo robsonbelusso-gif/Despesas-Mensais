@@ -4074,7 +4074,7 @@ function agruparMenuFinance(links,status) {
   group("Movimentações",["lancamentos","entradas","contas","fixas","cartoes"]);
   group("Planejamento",["metas","mei"]);
   const utilities=document.createElement("div");utilities.className="finance-nav-utilities";
-  take(utilities,["telegram","ajuda","suporte"]);
+  take(utilities,["telegram","ajuda","suporte","site"]);
   const logout=status?.querySelector(".nav-logout");if(logout)utilities.append(logout);
   links.append(utilities);
   group("Administração",["admin","admin-suporte"],"finance-nav-admin");
@@ -4133,7 +4133,7 @@ function initMobileMoreNav() {
     document.body.classList.remove("finance-more-open");if(space)top.prepend(space);
     if(mobile.matches)more.focus({preventScroll:true});
   });
-  content.addEventListener("click",event=>{if(event.target.closest("a[href]"))dismiss();});
+  content.addEventListener("click",event=>{if(!event.defaultPrevented&&event.target.closest("a[href]"))dismiss();});
   document.body.classList.add("finance-menu-ready");
 }
 

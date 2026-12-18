@@ -242,8 +242,9 @@
     next.addEventListener("click",()=>selectPeriod(shiftMonth(month.value,1)));
     current.addEventListener("click",()=>selectPeriod(currentMonth));
     document.addEventListener("click",event=>{
-      if(dirty&&event.target.closest('nav a[data-nav]')&&!root.confirm("Sair do MEI sem salvar as alterações?"))event.preventDefault();
-    });
+      const link=event.target.closest?.('nav a[data-nav], #mobile-more-dialog a[data-nav]');
+      if(dirty&&link&&link.target!=="_blank"&&!root.confirm("Sair do MEI sem salvar as alterações?"))event.preventDefault();
+    },true);
     const linkedMonth=new URLSearchParams(root.location?.search??"").get("mes");
     month.value=validMonth(linkedMonth)?linkedMonth:currentMonth;
     syncPeriod();
