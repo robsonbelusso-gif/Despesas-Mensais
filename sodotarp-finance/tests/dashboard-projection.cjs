@@ -154,3 +154,25 @@ const forecastConfirmed=c.buildCardInvoiceForecast({cards:[c6],accounts:[],payme
 assert.equal(forecastConfirmed.cards[0].months.get("2027-01").cents,10050);
 assert.equal(forecastConfirmed.cards[0].months.get("2026-12"),undefined);
 console.log("PASS: mês confirmado corrige o corte sem alterar a compra nem criar duplicata.");
+
+const billsStart=src.indexOf('function percentualParteCasal(');
+vm.runInContext(src.slice(billsStart,src.indexOf('function purchaseTimeline(',billsStart)),c);
+const sharedAccount={...recurring,id:"shared-exact",valor_parcela:80,split_user_id:"memberB",split_pct:100};
+const privateAccount={...recurring,id:"pessoal-only",valor_parcela:25};
+const sharedPayment={conta_id:sharedAccount.id,mes:"2026-12",valor_pago:64.90,split_user_id_pago:null,split_pct_pago:50};
+const correction=new Map([["shared-exact:2026-12",{actual:6540,snapshot:6490}]]);
+c.Store={uid:"memberA"};c.membrosCasal=[{user_id:"memberA"},{user_id:"memberB"}];c.spaceTipo="pessoal";
+c.contas=[privateAccount];c.contasPag=[];c.entradas=[];c.contasOutro={contas:[sharedAccount],pagamentos:[sharedPayment],entradas:[]};
+const pessoal=c.resumoContas("2026-12",{currentAdjustments:null,sharedAdjustments:correction});
+assert.equal(pessoal.parteEu,32.70);assert.equal(pessoal.despPessoal,25);
+assert.equal(pessoal.totalCasal,65.40);assert.equal(pessoal.pagasCasal,1);
+assert.equal(pessoal.partes.memberA+pessoal.partes.memberB,pessoal.totalCasal);
+c.contas=[sharedAccount];c.contasPag=[sharedPayment];c.contasOutro={contas:[privateAccount],pagamentos:[],entradas:[]};c.spaceTipo="casal";
+const casal=c.resumoContas("2026-12",{currentAdjustments:correction});
+assert.equal(casal.totalCasal,65.40);assert.equal(casal.parteEu,pessoal.parteEu);
+const receipt=c.billForPeriod(sharedAccount,sharedPayment,"2026-12",[sharedPayment],correction);
+assert.equal(receipt.valor_parcela,65.40);assert.equal(receipt.split_user_id,null);assert.equal(sharedPayment.valor_pago,64.90);
+const original=c.buildRealizedExpenses([],[sharedAccount],[sharedPayment],{space:"casal",uid:"memberA",memberIds:["memberA","memberB"]});
+assert.equal(original.transactions.find(t=>t.id.endsWith(':me')).valor,32.45);
+assert.equal(c.resumoContas("2027-01",{currentAdjustments:null}).parteEu,0);
+console.log("PASS: rateio do Casal bate no Pessoal, baixa histórica preservada e nenhum gasto pessoal levado ao Casal.");
