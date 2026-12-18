@@ -20,15 +20,36 @@
 .password-toggle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
 .password-toggle svg { width: 20px; height: 20px; }
 .password-toggle[aria-pressed="true"] .eye-slash { display: none; }
+body[data-page="login"] { min-height:100vh; background:#18191b; color:#f7f7f8; }
+body[data-page="login"] > header { background:#18191b; border-bottom:1px solid #3c3d40; }
+.login-top { max-width:1080px; margin:auto; display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; justify-content:space-between; }
+.login-top h1 { font-size:clamp(1rem,3vw,1.25rem); margin:0; letter-spacing:-.025em; }
+.login-back { min-height:44px; display:inline-flex; align-items:center; color:#ffbc84; text-underline-offset:.23em; }
+.login-back:focus-visible,.auth-card :focus-visible { outline:3px solid #ffad66; outline-offset:3px; }
+.login-main { width:100%; max-width:1080px; margin:0 auto; padding:clamp(1rem,5vw,3rem); display:grid; grid-template-columns:minmax(0,1fr) minmax(0,420px); gap:clamp(1rem,5vw,4rem); align-items:center; }
+.login-intro strong { color:#ffad66; font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; }
+.login-intro p { color:#c7c8cd; line-height:1.55; margin:.35rem 0 0; }
+.login-intro .login-pitch { color:#fafafa; font-weight:750; font-size:clamp(1.45rem,4vw,2.75rem); line-height:1.12; letter-spacing:-.035em; margin:.65rem 0; }
+.login-main .auth-card { width:100%; max-width:none; min-width:0; margin:0; border:1px solid #48423d; border-radius:1.25rem; padding:clamp(1rem,4vw,1.6rem); box-shadow:0 16px 38px #0003; }
+.login-main .auth-card h2 { font-size:1.4rem; margin:0 0 .5rem; }
+.login-main .auth-card .muted { line-height:1.5; }
+.login-main .auth-card input { min-height:48px; font-size:16px; }
+.login-main .auth-card button[type="submit"] { min-height:48px; background:#ff9a4e; color:#22170e; font-weight:750; }
+.login-main .auth-card button[type="button"] { min-height:44px; }
+body[data-page="login"] > footer { color:#b7b9bf; }
+.login-main .auth-card .password-toggle { color:#515966; }
+.login-main .auth-card #login-msg:empty { display:none; }
+@media (max-width:700px) { .login-main {grid-template-columns:minmax(0,1fr);} .login-intro .login-pitch {margin:.25rem 0;} }
 </style>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body data-page="login">
 <header>
-  <h1>💰 Sodotarp Finance</h1>
+  <div class="login-top"><h1>Sodotarp Finance</h1><a class="login-back" href="https://sodotarp.com.br/">← Voltar ao site Sodotarp</a></div>
 </header>
-<main>
+<main class="login-main">
+  <div class="login-intro"><strong>Suas finanças</strong><p class="login-pitch">Tenha o mês sob controle.</p><p>Reúna entradas, despesas e contas a pagar, no pessoal ou em casal.</p></div>
   <section class="card auth-card">
     <h2>Entrar no app</h2>
     <p class="muted" id="login-off" hidden>O login ainda não está ativado neste app — ele só passa a valer depois que o Supabase for configurado e o Auth ligado (ver SUPABASE_SETUP.md). Por enquanto o app funciona sem login: <a href="index.html">voltar ao Dashboard</a>.</p>
@@ -59,7 +80,6 @@
       <p id="login-msg" role="status"></p>
       <p class="muted">Consulte os <a href="termos.html">Termos de Uso e Privacidade</a>. Depois de entrar, você deverá lê-los e aceitá-los para usar o app.</p>
     </div>
-    <p class="muted"><a href="https://sodotarp.com.br/">Voltar ao site Sodotarp</a></p>
   </section>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
