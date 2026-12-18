@@ -302,5 +302,49 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
   await type(f,'Mercado pro casal',511);
   assert.match(readMessage(f).text,/12\/12\/2026/);assert.match(readMessage(f).text,/Espaço: Casal/);noWrites(f);
  }
- console.log('PASS: interpretação de valor/dia e negativas; '+' cancelamento contextual, pistas em ordem invertida, texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
+
+ // Natural read-only queries compared to the same consolidated app ledger.
+ {
+  const f=fixture();
+  const draft=f.seed({fastEntry:true,fastReady:true,valor:18});
+  f.db.lancamentos.push(
+   {id:'a',workspace_id:'couple',valor:83.02,data:'2026-12-10',local:'Mercado A',categoria:'Mercado',kind:'expense'},
+   {id:'b',workspace_id:'couple',valor:70.09,data:'2026-12-11',local:'Corrida',categoria:'Lazer',kind:'expense'},
+   {id:'c',workspace_id:'couple',valor:9999,data:'2026-11-11',local:'Outro mês',categoria:'Mercado',kind:'expense'},
+   {id:'d',workspace_id:'actor',valor:100.11,data:'2026-11-19',local:'Mercado passado',categoria:'Mercado',kind:'expense'},
+   {id:'e',workspace_id:'actor',valor:151.13,data:'2026-12-10',local:'Mercado atual',categoria:'Mercado',kind:'expense'},
+   {id:'future',workspace_id:'actor',valor:872.88,data:'2026-12-20',local:'Previsão futura',categoria:'Mercado',kind:'expense'},
+   {id:'other',workspace_id:'partner',valor:9050,data:'2026-12-10',local:'Privado de outra pessoa',categoria:'Mercado',kind:'expense'}
+  );
+  const common={classe:'Fixa',categoria:'Única',ativa:true,inicio_mes:'2026-12',parcelas_total:1};
+  f.db.contas.push(
+   {...common,id:'unique',workspace_id:'couple',descricao:'Uma conta já realizada',valor_parcela:83.02,dia_vencimento:11,categoria_gasto:'Mercado'},
+   {...common,id:'pendingbill',workspace_id:'actor',descricao:'Água prevista',valor_parcela:50.01,dia_vencimento:13},
+   {...common,id:'due19',workspace_id:'actor',descricao:'Telefone previsto',valor_parcela:31,dia_vencimento:19},
+   {...common,id:'due20',workspace_id:'actor',descricao:'Externo ao intervalo',valor_parcela:51,dia_vencimento:20},
+   {...common,id:'late',workspace_id:'actor',descricao:'Antiga em atraso',valor_parcela:70,dia_vencimento:12},
+   {...common,id:'paid',workspace_id:'actor',descricao:'Já baixada',valor_parcela:12,dia_vencimento:15},
+   {...common,id:'partner',workspace_id:'partner',descricao:'Conta de outra pessoa',valor_parcela:111,dia_vencimento:14}
+  );
+  f.db.contas_pagamentos.push({conta_id:'paid',mes:'2026-12',valor_pago:12},{conta_id:'unique',mes:'2026-12',valor_pago:83.02,descricao_paga:'Mercado A'});
+  await type(f,'quanto gastei no mercado mês passado?',610);assert.match(readMessage(f).text,/11\/2026 · Mercado[\s\S]*100,11/);
+  await type(f,'maiores gastos do casal este mês?',611);let text=readMessage(f).text;
+  assert.match(text,/Maiores gastos realizados · Casal[\s\S]*83,02[\s\S]*Mercado A[\s\S]*70,09[\s\S]*153,11/);
+  assert.doesNotMatch(text,/Privado|Outro mês|Uma conta já realizada|9\.999,00/);
+  await type(f,'comparar este mês com o anterior',612);text=readMessage(f).text;
+  assert.match(text,/Comparação de gastos · Pessoal[\s\S]*163,13[\s\S]*100,11[\s\S]*63,02/);
+  assert.doesNotMatch(text,/872,88|9\.050,00/);
+  await type(f,'quais contas vencem nos próximos 7 dias?',613);text=readMessage(f).text;
+  assert.match(text,/13\/12\/2026 a 19\/12\/2026[\s\S]*81,01[\s\S]*Água prevista[\s\S]*Telefone previsto/);
+  assert.doesNotMatch(text,/Externo|Antiga|Já baixada|outra pessoa/);
+  await type(f,'quais contas vencem nos próximos 30 dias?',614);assert.match(readMessage(f).text,/13\/12\/2026 a 11\/01\/2027/);
+  assert.equal(f.c.botShiftDay('2026-12-31',2),'2027-01-02');
+  await type(f,'quais contas vencem nos próximos 40 dias?',615);assert.match(readMessage(f).text,/1 a 31 dias/);
+  await type(f,'comparar dezembro com março',616);assert.match(readMessage(f).text,/Por enquanto comparo/);
+  assert.equal(f.latest().id,draft.id);assert.equal(draft.dados.valor,18);
+  assert(!f.calls.some(c=>c.table!=='rpc/finance_service_access'&&c.method!=='GET'));
+  f.db.workspace_members=[];
+  await type(f,'maiores gastos do casal este mês?',617);assert.match(readMessage(f).text,/Casal autorizado/);assert.doesNotMatch(readMessage(f).text,/83,02/);
+ }
+ console.log('PASS: consultas naturais compatíveis com o app; '+' interpretação de valor/dia e negativas; '+' cancelamento contextual, pistas em ordem invertida, texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
 })().catch(e=>{console.error(e);process.exitCode=1});
