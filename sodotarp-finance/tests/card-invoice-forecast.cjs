@@ -70,4 +70,44 @@ assert.equal(unknownCycle.months.get("2027-01").cents,3435,"only a known install
 const otherAccount={...onlyPayment,id:"banco-sem-cartao",conta_pagamento:c1.nome};
 const of=forecast({moves:[],bills:[otherAccount],got:[{conta_id:otherAccount.id,mes:"2026-12",valor_pago:50,forma_registrada:credit}],review:[]}).invoice;
 assert.equal(of.cards[0].months.size,0,"a card cannot be guessed from the current account when the paid snapshot did not name it");
+
+{
+ const jan="2027-01",feb="2027-02",old="2026-11";
+ const fixed={...template,id:"programada-fixa",descricao:"Serviço fictício",classe:"Fixa",categoria:"Única",inicio_mes:jan,valor_parcela:32.10,forma_pagamento:credit,conta_pagamento:c1.nome};
+ const installment={...template,id:"somente-parcelas",descricao:"Item fictício",categoria:"Parcelado",inicio_mes:jan,parcelas_total:2,valor_parcela:29.99,valor_total:59.99,forma_pagamento:credit,conta_pagamento:c1.nome};
+ const oldPlan={...fixed,id:"anterior-sem-baixa",inicio_mes:old,ativa:false};
+ const noCredit={...fixed,id:"pix-no-banco",forma_pagamento:"Pix",valor_parcela:720};
+ const noLink={...installment,id:"parcelado-incerto",forma_pagamento:"",valor_parcela:999};
+ const scheduled=forecast({moves:[],bills:[fixed,installment,oldPlan,noCredit,noLink],got:[],review:[]}).invoice.cards[0];
+ assert.equal(scheduled.months.get(jan).cents,6209);
+ assert.equal(scheduled.months.get(feb).cents,6210);
+ assert.equal(scheduled.months.get("2027-03").cents,3210);
+ assert.equal(scheduled.months.get("2027-12"),undefined,"recurring preview is bounded to 12 months including current");
+ assert.equal(scheduled.months.get(old),undefined);
+ assert.equal(scheduled.months.get(jan).programmed,2);
+ assert(scheduled.omitted.has("parcelado-incerto"));
+
+ // One raw purchase already assigned to January could be the same monthly service.
+ const actual={...tx("avulso","2026-12-20",32.10),local:"Serviço fictício"};
+ const apparent=forecast({moves:[actual],bills:[fixed,installment],got:[],review:[]}).invoice.cards[0];
+ assert.equal(apparent.months.get(jan).cents,6209);
+ assert(apparent.overlaps.has("programada-fixa:2027-01"));
+ const distinct={conta_id:fixed.id,mes:jan,workspace_id:ws,gastos_diferentes:[actual.id],manter_separado:true};
+ const separate=forecast({moves:[actual],bills:[fixed,installment],got:[],review:[distinct]}).invoice.cards[0];
+ assert.equal(separate.months.get(jan).cents,9419);
+ assert.equal(separate.overlaps.size,0);
+
+ const p={conta_id:installment.id,mes:jan,valor_pago:28.75,forma_registrada:credit,conta_registrada:c1.nome,descricao_paga:"Item fictício"};
+ const pOnly=forecast({moves:[],bills:[installment],got:[p],review:[]}).invoice.cards[0];
+ assert.equal(pOnly.months.get(jan).cents,2875);
+ assert.equal(pOnly.months.get(feb).cents,3000);
+ const matching={...tx("parte","2026-12-19",28.75),local:"Item fictício"};
+ const pPossibly=forecast({moves:[matching],bills:[installment],got:[p],review:[]}).invoice.cards[0];
+ assert.equal(pPossibly.months.get(jan).cents,2875);
+ assert(pPossibly.overlaps.has(installment.id+":"+jan));
+ const previousPayment={...p,mes:old};
+ const knownOld=forecast({moves:[],bills:[{...installment,ativa:false}],got:[previousPayment],review:[]}).invoice.cards[0];
+ assert.equal(knownOld.months.get(old).cents,2875,"past month only via paid evidence");
+}
+
 console.log("PASS: faturas por vencimento/cartão/espaço, parcelas vinculadas, baixa, rateio sem duplicação, valores ambíguos e calendário.");
