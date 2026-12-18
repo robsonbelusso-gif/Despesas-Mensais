@@ -2,7 +2,8 @@
   "use strict";
   const keys=["entrada","das","assinaturas","reserva","percentual"];
   const cols=["entrada_cent","das_cent","assinaturas_cent","reserva_cent","percentual_bp"];
-  const recordCols=["mes",...cols,"percentual_padrao_bp","percentual_excecao","das_pago_em","assinaturas_pago_em"].join(",");
+  const incomeCols=["entrada_estado","entrada_regra","entrada_repetir_cent","entrada_anterior","entrada_revisao"];
+  const recordCols=["mes",...cols,...incomeCols,"percentual_padrao_bp","percentual_excecao","das_pago_em","assinaturas_pago_em"].join(",");
   const moneyInput=new Intl.NumberFormat("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
   function cents(raw){
     const s=raw.trim();
@@ -31,16 +32,41 @@
     const next=Math.floor(index/12)+"-"+String(index%12+1).padStart(2,"0");
     return validMonth(next)?next:value;
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={calc,cents,percent,extrato,shiftMonth};return;}
+  function incomeState(row){
+    return {entrada_cent:row?.entrada_cent??0,entrada_estado:row?.entrada_estado??"vazia",
+      entrada_regra:row?.entrada_regra??false,entrada_repetir_cent:row?.entrada_repetir_cent??null};
+  }
+  function incomeView(row,previousRule,allowForecast){
+    const state=incomeState(row), prior=previousRule?.entrada_repetir_cent??null;
+    return {active:(state.entrada_regra?state.entrada_repetir_cent:prior)!==null,
+      manual:state.entrada_estado==="salva", projected:allowForecast&&state.entrada_estado==="vazia"?prior:null};
+  }
+  function incomeChange(row,{kind,amount,repeat,repeatChanged,repeatAmount=amount}){
+    const before=incomeState(row),next={...before};
+    if(kind==="undo")return row?.entrada_anterior?{...incomeState(row.entrada_anterior),entrada_anterior:null}:null;
+    if(kind==="delete"){next.entrada_cent=0;next.entrada_estado="excluida";}
+    if(kind==="save"){
+      if(amount!==null){next.entrada_cent=amount;next.entrada_estado="salva";}
+      if(repeatChanged||(repeat&&before.entrada_regra&&before.entrada_repetir_cent!==null&&amount>0)){
+        next.entrada_regra=true;next.entrada_repetir_cent=repeat?repeatAmount:null;
+      }
+    }
+    return Object.keys(before).some(k=>before[k]!==next[k])
+      ? {...next,entrada_anterior:before}:null;
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={calc,cents,percent,extrato,shiftMonth,incomeState,incomeView,incomeChange};return;}
   root.FinanceMei={async init(){
     const get=id=>document.getElementById("mei-"+id);
     const form=get("form"), fields=keys.map(get), month=get("mes"), status=get("status");
     const save=get("save"), ajustes=get("ajustes"), excecao=get("excecao"), historico=get("historico");
+    const repeat=get("repetir"), editIncome=get("editar-entrada"), deleteIncome=get("excluir-entrada"), undoIncome=get("desfazer-entrada");
+    const acceptProjected=get("confirmar-prevista");
     const content=get("conteudo"), loading=get("carregando");
     const expenses=["das","assinaturas"];
     const monthSelect=get("mes-visivel"), yearSelect=get("ano"), prev=get("anterior"), next=get("proximo"), current=get("atual");
     const fmt=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
     let loaded="",serial=0,writing=false,dirty=false,saved=null,padrao=null;
+    let rule=null, incomeDirty=false, editing=false;
     const dataHoje=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
     const currentMonth=dataHoje().slice(0,7);
     const option=(value,name)=>{
@@ -73,8 +99,21 @@
     }
     const render=()=>{
       syncPeriod();
+      const view=incomeView(saved,rule,loaded>=currentMonth), repeatChanged=repeat.checked!==view.active;
+      const ready=!!loaded&&loaded===month.value, canRepeat=ready&&loaded>=currentMonth;
+      editIncome.hidden=!view.manual||editing;
+      deleteIncome.hidden=!view.manual&&view.projected===null;
+      undoIncome.hidden=!saved?.entrada_anterior;
+      editIncome.disabled=writing;
+      deleteIncome.disabled=undoIncome.disabled=writing||dirty;
+      repeat.disabled=writing||!canRepeat;
+      fields[0].readOnly=view.manual&&!editing;
+      const hint=!ready?"":incomeDirty?"Valor alterado, ainda não salvo.":view.manual?"Entrada salva neste mês.":view.projected!==null?
+        "Previsão recorrente, ainda não salva neste mês.":saved?.entrada_estado==="excluida"?"Entrada excluída neste mês.":"Sem entrada salva neste mês.";
+      get("entrada-situacao").textContent=hint;
+      acceptProjected.hidden=view.manual||view.projected===null||incomeDirty;
       const vals=fields.map((f,i)=>(i===4?percent:cents)(f.value));
-      const out=vals.every(v=>v!==null)&&loaded===month.value&&loaded?calc(...vals):null;
+      const out=vals.slice(1).every(v=>v!==null)&&vals[0]!==null&&loaded===month.value&&loaded?calc(...vals):null;
       for(const k of ["lucro","retirada","despesas","caixa"])get(k).textContent=out&&(k!=="retirada"||out[k]>=0)?fmt.format(out[k]/100):"—";
       get("lucro-label").textContent=vals[4]===null?"Distribuição estimada":"Distribuição estimada ("+(vals[4]/100).toLocaleString("pt-BR")+"%)";
       const ledger=out?extrato(...vals.slice(0,4),out):null;
@@ -97,9 +136,11 @@
         btn.textContent=pago?"Desfazer":"Marcar como pago";
         btn.setAttribute("aria-label",(pago?"Desfazer pagamento de ":"Marcar como pago: ")+(k==="das"?"DAS":"Assinaturas"));
         btn.hidden=!pago&&!(valor>0);
-        btn.disabled=writing||!saved||(!pago&&dirty);
+        btn.disabled=writing||!saved||dirty;
       }
-      save.disabled=!out||!dirty||writing||precisaDesfazer;
+      const validSave=vals.slice(1).every(v=>v!==null)&&(vals[0]!==null||!fields[0].value.trim()&&!incomeDirty);
+      save.disabled=!ready||!validSave||!dirty||writing||precisaDesfazer||(repeatChanged&&repeat.checked&&!(vals[0]>0));
+      acceptProjected.disabled=!ready||writing||!validSave||precisaDesfazer;
       return vals;
     };
     function renderHistorico(data){
@@ -158,16 +199,17 @@
       content.style.minHeight=content.offsetHeight+"px";
       content.setAttribute("aria-busy","true");
       loading.hidden=false;
-      historico.hidden=true;form.hidden=true;loaded="";dirty=false;saved=null;padrao=null;excecao.checked=false;excecao.disabled=true;fields.forEach(f=>{f.value="";f.disabled=true;});render();
+      historico.hidden=true;form.hidden=true;loaded="";dirty=false;saved=null;padrao=null;rule=null;repeat.checked=false;incomeDirty=false;editing=false;excecao.checked=false;excecao.disabled=true;fields.forEach(f=>{f.value="";f.disabled=true;});render();
       status.textContent="Carregando mês…";
       try{
         const date=selected+"-01";
-        const [{data,error},{data:archive,error:archiveError}]=await Promise.all([
+        const [{data,error},{data:archive,error:archiveError},{data:ruleRow,error:ruleError}]=await Promise.all([
           client.from("finance_mei_mensal").select(recordCols).eq("user_id",uid).lte("mes",date).order("mes",{ascending:false}).limit(1).maybeSingle(),
           client.from("finance_mei_historico").select("mes,conteudo").eq("user_id",uid).lte("mes",date).order("mes",{ascending:false}).limit(1).maybeSingle(),
+          client.from("finance_mei_mensal").select("mes,entrada_repetir_cent").eq("user_id",uid).eq("entrada_regra",true).lt("mes",date).order("mes",{ascending:false}).limit(1).maybeSingle(),
         ]);
         if(seq!==serial)return;
-        if(error||archiveError)throw error||archiveError;
+        if(error||archiveError||ruleError)throw error||archiveError||ruleError;
         if(archive?.mes===date){
           loaded=selected;renderHistorico(archive.conteudo);
           status.textContent="Mês importado. Os valores originais foram preservados.";
@@ -176,17 +218,20 @@
         form.hidden=false;
         loaded=selected;
         saved=data?.mes===selected+"-01"?data:null;
+        rule=ruleRow;
+        const income=incomeView(saved,rule,selected>=currentMonth);
+        repeat.checked=income.active&&selected>=currentMonth;
         const inherited=archive&&(!data||archive.mes>data.mes)?archive.conteudo?.ajustes??null:data??null;
         padrao=inherited?.percentual_padrao_bp??null;
         excecao.checked=!!saved?.percentual_excecao;
         excecao.disabled=false;
         cols.forEach((k,i)=>{
-          const source=k==="percentual_bp"&&!saved?padrao:inherited?.[k];
-          if(source!=null&&(i!==0||saved))fields[i].value=i===0?moneyInput.format(source/100):(source/100).toFixed(2).replace(".",",");
+          const source=i===0?(income.manual?saved.entrada_cent:income.projected):k==="percentual_bp"&&!saved?padrao:inherited?.[k];
+          if(source!=null)fields[i].value=i===0?moneyInput.format(source/100):(source/100).toFixed(2).replace(".",",");
           fields[i].disabled=false;
         });
         ajustes.open=!inherited;
-        status.textContent=data?.mes===selected+"-01"?"Mês salvo.":inherited?"Ajustes sugeridos do último mês. Informe a entrada.":"Primeiro mês: confira os ajustes e informe o percentual.";
+        status.textContent=saved&&income.manual?"Mês salvo.":inherited?"Ajustes sugeridos do último mês. Informe a entrada.":"Primeiro mês: confira os ajustes e informe o percentual.";
       }catch{
         if(seq===serial)status.textContent="Não consegui carregar o mês. Verifique a conexão e atualize a página.";
       }finally{
@@ -198,7 +243,9 @@
       }
       render();
     }
-    fields.forEach(f=>f.addEventListener("input",()=>{dirty=true;render();}));
+    fields.forEach((f,i)=>f.addEventListener("input",()=>{if(i===0)incomeDirty=true;dirty=true;render();}));
+    repeat.addEventListener("change",()=>{dirty=true;render();});
+    editIncome.addEventListener("click",()=>{editing=true;render();fields[0].focus();fields[0].select();});
     function formatEntrada(){
       const value=cents(fields[0].value);
       if(value!==null)fields[0].value=moneyInput.format(value/100);
@@ -213,27 +260,70 @@
       try{
         let update=client.from("finance_mei_mensal").update({[prop]:next}).eq("user_id",uid).eq("mes",loaded+"-01").eq(k+"_cent",saved[k+"_cent"]);
         update=previous?update.eq(prop,previous):update.is(prop,null);
-        const {data,error}=await update.select(prop).maybeSingle();
+        const {data,error}=await update.select(recordCols).maybeSingle();
         if(error||!data)throw error||new Error("Registro mudou");
-        saved[prop]=data[prop];
+        saved=data;
         status.textContent=next?"Pagamento registrado.":"Marcação de pagamento desfeita.";
       }catch{status.textContent="Não consegui atualizar o pagamento. Confere a conexão ou atualiza a página.";}
       finally{writing=false;month.disabled=false;excecao.disabled=false;fields.forEach(f=>f.disabled=false);render();}
     });
+    function lock(active){
+      writing=active;month.disabled=active;excecao.disabled=active;fields.forEach(f=>f.disabled=active);render();
+    }
+    async function writeMonth(patch){
+      const query=saved
+        ?client.from("finance_mei_mensal").update({...patch,entrada_revisao:null}).eq("user_id",uid).eq("mes",saved.mes).eq("entrada_revisao",saved.entrada_revisao)
+        :client.from("finance_mei_mensal").insert({user_id:uid,mes:loaded+"-01",...patch});
+      const {data,error}=await query.select(recordCols).maybeSingle();
+      if(error||!data)throw error||new Error("Mês mudou em outra aba");
+      return data;
+    }
+    async function changeIncome(kind){
+      const btn=kind==="delete"?deleteIncome:undoIncome;
+      if(btn.disabled||btn.hidden)return;
+      if(kind==="delete"&&!root.confirm("Excluir só a entrada deste mês? As despesas, os pagamentos e a regra para os próximos meses serão mantidos."))return;
+      const vals=render(), patch=incomeChange(saved,{kind});
+      if(!patch)return;
+      if(!saved&&vals.slice(1).some(v=>v===null)){
+        status.textContent="Preencha e salve os ajustes do mês antes de excluir a previsão.";return;
+      }
+      if(!saved){
+        cols.slice(1).forEach((key,i)=>{patch[key]=vals[i+1];});
+        patch.percentual_excecao=excecao.checked;
+        patch.percentual_padrao_bp=excecao.checked?padrao:vals[4];
+      }
+      lock(true);
+      try{
+        await writeMonth(patch);
+        await load();
+        status.textContent=kind==="delete"?"Entrada excluída só neste mês.":"Última alteração de entrada desfeita.";
+      }catch{status.textContent="Não alterei a entrada. Atualize a página para conferir se o mês mudou em outra aba.";}
+      finally{lock(false);}
+    }
+    deleteIncome.addEventListener("click",()=>changeIncome("delete"));
+    undoIncome.addEventListener("click",()=>changeIncome("undo"));
     form.addEventListener("submit",async e=>{
       e.preventDefault();
-      const vals=render();if(save.disabled)return;
-      const selected=loaded;writing=true;month.disabled=true;excecao.disabled=true;fields.forEach(f=>f.disabled=true);render();
+      const vals=render();
+      const accept=e.submitter===acceptProjected&&!acceptProjected.hidden&&!acceptProjected.disabled;
+      if(save.disabled&&!accept)return;
+      const view=incomeView(saved,rule,loaded>=currentMonth);
+      const mayRepeat=loaded>=currentMonth;
+      const repeatChanged=mayRepeat&&repeat.checked!==view.active;
+      // Alterar ajustes ou desmarcar a repetição não converte uma previsão em entrada salva.
+      const amount=incomeDirty||accept||view.manual?vals[0]:null;
+      const patch=incomeChange(saved,{kind:"save",amount,repeat:mayRepeat&&repeat.checked,repeatChanged,repeatAmount:vals[0]});
+      const row={...(!saved?incomeState(null):{}),...patch};
+      cols.slice(1).forEach((key,i)=>{row[key]=vals[i+1];});
+      row.percentual_excecao=excecao.checked;
+      row.percentual_padrao_bp=excecao.checked?padrao:vals[4];
+      lock(true);
       try{
-        const row={user_id:uid,mes:selected+"-01"};
-        cols.forEach((k,i)=>{row[k]=vals[i];});
-        row.percentual_excecao=excecao.checked;
-        row.percentual_padrao_bp=excecao.checked?padrao:vals[4];
-        const {data,error}=await client.from("finance_mei_mensal").upsert(row,{onConflict:"user_id,mes"}).select(recordCols).single();
-        if(error||!data)throw error||new Error("Registro indisponível");
-        formatEntrada();saved=data;padrao=data.percentual_padrao_bp;dirty=false;status.textContent="Mês salvo.";
-      }catch{status.textContent="Não consegui salvar. Teus valores continuam na tela; tente de novo.";}
-      finally{writing=false;month.disabled=false;excecao.disabled=false;fields.forEach(f=>f.disabled=false);render();}
+        await writeMonth(row);
+        await load();
+        status.textContent=repeatChanged?(repeat.checked?"Repetição salva a partir do próximo mês.":"Repetição interrompida a partir do próximo mês."):"Mês salvo.";
+      }catch{status.textContent="Não consegui salvar. Teus valores continuam na tela; confira se esse mês mudou em outra aba.";}
+      finally{lock(false);}
     });
     month.addEventListener("change",()=>selectPeriod(month.value));
     monthSelect.addEventListener("change",()=>selectPeriod(yearSelect.value+"-"+monthSelect.value));
