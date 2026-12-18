@@ -1911,8 +1911,13 @@ function buildPaymentSuggestions(accounts,cards,current={}){
 function renderPaymentSuggestions(){
  if(!document.querySelector("#conta-pagamento-list,#conta-banco-list,#bancos-list,#f-cartao,#f-cartao-f"))return;
  const values=buildPaymentSuggestions([...paymentSuggestionAccounts,...contas],[...paymentSuggestionCards,...cartoes],{type:spaceTipo,accounts:contas,cards:cartoes});
- const credit=el("f-conta-forma")?.value==="Crédito";
- const paymentOptions=credit?entryCardsInCurrentSpace().filter(c=>entryCardByLabel(c.nome)===c).map(c=>c.nome):values.payments;
+ const method=el("f-conta-forma")?.value,credit=method==="Crédito",cardMethod=credit||method==="Débito";
+ const edit=el("f-conta-edit-id")?.value;
+ const createsExpense=Boolean(el("f-conta-registrar-gasto")?.checked)&&!contas.some(c=>c.id===edit&&c.compra_lancamento_id);
+ const policy=createsExpense&&cardMethod?entryCardPolicySnapshot():{mode:"legacy"};
+ const paymentOptions=credit||createsExpense&&cardMethod&&policy.mode!=="legacy"
+  ?entryCardsInCurrentSpace().filter(c=>entryCardByLabel(c.nome)===c&&entryCardForPolicy(policy,c)).map(c=>c.nome)
+  :values.payments;
  for(const [id,list] of [["conta-pagamento-list",paymentOptions],["conta-banco-list",values.banks],["bancos-list",values.banks]]){
   const host=el(id);if(host)host.replaceChildren(...list.map(value=>new Option(value,value)));
  }
@@ -2577,10 +2582,10 @@ function initContas() {
    syncPaymentBank();atualizarFormConta();
   });
   el("f-conta-pagamento")?.addEventListener("input",atualizarFormConta);
-  const onCat = () => atualizarFormConta();
+  const onCat = () => { atualizarFormConta(); renderPaymentSuggestions(); };
   for(const id of ["f-conta-categoria","f-conta-data-gasto"])
     el(id)?.addEventListener("change",onCat);
-  el("f-conta-forma")?.addEventListener("change",()=>{syncPaymentBank();renderPaymentSuggestions();onCat();});
+  el("f-conta-forma")?.addEventListener("change",()=>{syncPaymentBank();onCat();});
   el("f-conta-registrar-gasto")?.addEventListener("change",()=>{
    if(purchaseScheduleState)purchaseScheduleState.manualRegistration=true;
    onCat();
@@ -2710,6 +2715,10 @@ function initContas() {
           }
           dados.compra_lancamento_id=matches[0].id;
         }
+      }
+      const createsLinkedExpense=registerPurchase&&!dados.compra_lancamento_id;
+      if(createsLinkedExpense){
+       await assertNewExpenseCard(pickedCard,forma,Boolean(cardLabel),entryCardPolicyScope());
       }
       if(Store.space.workspaceId!==workspace)throw new Error("O espaço mudou. Revise o cadastro novamente.");
       if(editId){await persistContaUpdate(editId,dados);setText("conta-msg","Despesa mensal atualizada. Os pagamentos anteriores foram preservados.");}
@@ -3994,6 +4003,64 @@ function manualEntryAmount(input){
  const number=parseValor(input);
  return Number.isFinite(number)&&Number.isSafeInteger(Math.round(number*100))&&Math.round(number*100)>0?number:NaN;
 }
+// Preferência de escolha para novos gastos. Editar/visualizar registros antigos não passa por esta função.
+const ENTRY_CARD_POLICY_UNAVAILABLE="Não consegui conferir os cartões autorizados. Tente novamente antes de salvar.";
+let entryCardPolicyState=null;
+function entryCardPolicyScope(){
+ const workspace=HAS_STORE?String(Store.space?.workspaceId||""):"", user=HAS_STORE?String(Store.uid||""):"";
+ return user&&workspace&&!workspace.startsWith("local-")?{workspace,key:user+":"+workspace}:null;
+}
+function decodeEntryCardPolicy(data){
+ if(data?.mode==="legacy")return {mode:"legacy"};
+ if(data?.mode==="restricted"&&Array.isArray(data.cards)&&data.cards.every(c=>typeof c.id==="string"&&typeof c.nome==="string")){
+  const ids=new Map(data.cards.map(c=>[c.id,c.nome]));
+  if(ids.size===data.cards.length)return {mode:"restricted",ids};
+ }
+ throw new Error(ENTRY_CARD_POLICY_UNAVAILABLE);
+}
+async function readEntryCardPolicy(scope=entryCardPolicyScope()){
+ if(!scope)return {mode:"legacy"};
+ if(!Store._isRemote())throw new Error(ENTRY_CARD_POLICY_UNAVAILABLE);
+ try{
+  const client=await Store._ensureClient();
+  const {data,error}=await client.rpc("finance_expense_cards",{p_destination:scope.workspace});
+  if(error||entryCardPolicyScope()?.key!==scope.key)throw new Error(ENTRY_CARD_POLICY_UNAVAILABLE);
+  return decodeEntryCardPolicy(data);
+ }catch{throw new Error(ENTRY_CARD_POLICY_UNAVAILABLE);}
+}
+function entryCardPolicySnapshot(retry=false){
+ const scope=entryCardPolicyScope();
+ if(!scope)return {mode:"legacy"};
+ if(entryCardPolicyState?.key===scope.key&&(!retry||entryCardPolicyState.mode==="pending"))return entryCardPolicyState;
+ const state=entryCardPolicyState={key:scope.key,mode:"pending"};
+ readEntryCardPolicy(scope).then(result=>{
+  if(entryCardPolicyState!==state||entryCardPolicyScope()?.key!==scope.key)return;
+  Object.assign(state,result);syncManualExpenseChoices();renderPaymentSuggestions();
+ }).catch(()=>{
+  if(entryCardPolicyState!==state||entryCardPolicyScope()?.key!==scope.key)return;
+  state.mode="unavailable";syncManualExpenseChoices();renderPaymentSuggestions();
+ });
+ return state;
+}
+function entryCardForPolicy(policy,card){
+ return policy.mode==="legacy"||policy.mode==="restricted"&&Boolean(card&&policy.ids.get(card.id)===card.nome);
+}
+async function assertNewExpenseCard(card,method,wantsCard,scope){
+ if(method!=="Crédito"&&!(method==="Débito"&&wantsCard))return;
+ const refresh=policy=>{
+  if(scope&&entryCardPolicyScope()?.key===scope.key){
+   entryCardPolicyState={key:scope.key,...policy};
+   syncManualExpenseChoices();renderPaymentSuggestions();
+  }
+ };
+ let resolved;
+ try{resolved=await readEntryCardPolicy(scope);}
+ catch(error){refresh({mode:"unavailable"});throw error;}
+ if(!entryCardForPolicy(resolved,card)){
+  refresh(resolved);
+  throw new Error("Este cartão já não está entre as opções deste espaço. Escolha novamente.");
+ }
+}
 function entryCardsInCurrentSpace(){
  const workspace=HAS_STORE?Store.space?.workspaceId:null;
  return (cartoes||[]).filter(c=>(
@@ -4004,7 +4071,7 @@ function entryCardByLabel(label){
  const key=normDesc(label),cards=key?entryCardsInCurrentSpace().filter(c=>normDesc(c.nome)===key):[];
  return cards.length===1?cards[0]:null;
 }
-function syncManualExpenseChoices(){
+function syncManualExpenseChoices(event){
  const form=el("gasto-form"),method=el("f-pagamento"),select=el("f-cartao");
  if(!form||form._readOnlyManualExpense||!method||!select)return {};
  const old=form._manualExpenseEdit||null,value=method.value;
@@ -4018,20 +4085,25 @@ function syncManualExpenseChoices(){
  select.disabled=!show;
  select.required=value==="Crédito";
  el("gasto-cartao-cadastro").hidden=!show;
- const allowed=entryCardsInCurrentSpace().filter(c=>entryCardByLabel(c.nome)===c);
+ const gateNew=!old&&show;
+ const policy=gateNew?entryCardPolicySnapshot(event?.type==="change"&&event.target===method):{mode:"legacy"};
+ const allowed=entryCardsInCurrentSpace().filter(c=>entryCardByLabel(c.nome)===c&&entryCardForPolicy(policy,c));
  select.replaceChildren(new Option(value==="Débito"?"Sem conta indicada":"Escolha o cartão / conta",""),...allowed.map(c=>new Option(c.nome,c.nome)));
  if(old&&old.pagamento===value&&old.cartao&&!Array.from(select.options).some(o=>o.value===old.cartao)){
    select.add(new Option("Salvo anteriormente: "+old.cartao,old.cartao));
  }
  if(show&&Array.from(select.options).some(o=>o.value===selected))select.value=selected;
- const card=entryCardByLabel(select.value);
+ const card=allowed.find(c=>c.nome===select.value)||null;
  const date=el("f-data").value,unchanged=Boolean(old&&old.data===date&&old.pagamento===value&&old.cartao===select.value);
  const cutoff=value==="Crédito"&&!unchanged&&Boolean(card&&projectionInvoiceCycle(date,card)?.atCutoff);
  const confirm=el("f-gasto-confirma-corte"),row=el("gasto-confirma-corte"),hint=el("gasto-ciclo-aviso");
  const signature=[scope,value,select.value,card?.id,card?.fechamento_dia,card?.vencimento_dia,date].join("|");
  if(form._manualExpenseConfirmation!==signature){confirm.checked=false;form._manualExpenseConfirmation=signature;}
  row.hidden=!cutoff;confirm.disabled=!cutoff;confirm.required=cutoff;
- hint.textContent=cutoff?"A compra foi no dia do fechamento estimado. Confira em qual fatura entrou. O Finance não consulta o banco.":
+ hint.textContent=gateNew&&policy.mode==="pending"?"Conferindo os cartões deste espaço…":
+   gateNew&&policy.mode==="unavailable"?ENTRY_CARD_POLICY_UNAVAILABLE+" Troque a forma de pagamento para tentar novamente.":
+   gateNew&&policy.mode==="restricted"&&!allowed.length?"Não há cartão autorizado para este novo gasto. Escolha outra forma de pagamento.":
+   cutoff?"A compra foi no dia do fechamento estimado. Confira em qual fatura entrou. O Finance não consulta o banco.":
    value==="Crédito"&&!card?"Escolha um cartão cadastrado neste espaço. Para adicionar um, abra Cartões.":
    value==="Crédito"&&!projectionInvoiceCycle(date,card)&&manualEntryDate(date)?"Cartão sem ciclo configurado: o gasto será salvo, mas não entra na projeção de faturas até configurar o ciclo.":
    legacyMethod?"Forma antiga preservada neste lançamento. Se quiser corrigi-la, escolha Crédito, Débito, Pix ou Dinheiro.":"";
@@ -4215,6 +4287,7 @@ function initForm() {
       setText("form-msg","Para transferência interna entre contas, confirme a forma Pix; não registre cartão como transferência.");return;
     }
     const checkedCard=entryCardByLabel(chosenCard);
+    const cardPolicyScope=entryCardPolicyScope();
     const keepOldCard=unchangedPayment&&data===editTx.data;
     if((pagamento==="Crédito"||pagamento==="Débito"&&chosenCard)&&!checkedCard&&!keepOldCard){
       setText("form-msg",pagamento==="Crédito"?"Crédito precisa de um cartão cadastrado neste espaço. Confira a opção em Cartões.":"Escolha uma conta deste espaço ou deixe Sem conta indicada.");return;
@@ -4251,6 +4324,9 @@ function initForm() {
       submit.textContent = "Salvando…";
       try {
         if(!editTx){
+         try{await assertNewExpenseCard(checkedCard,pagamento,Boolean(chosenCard),cardPolicyScope);}
+         catch(error){setText("form-msg",error.message);return null;}
+         if(spaceTipo!==expectedType||HAS_STORE&&Store.space?.workspaceId!==submitWorkspace)throw new Error("O espaço mudou. Revise o lançamento antes de salvar.");
          const signature=JSON.stringify({...dados,id:null,hora:null,workspace:Store.space.workspaceId});
          if(form._retryExpense?.signature===signature){dados.id=form._retryExpense.id;tx.id=dados.id;}else form._retryExpense={signature,id:dados.id};
         }
@@ -4283,7 +4359,8 @@ function initForm() {
       setText("form-msg", `Não lancei de novo: já existe "${dup.local}" de ${brl(dup.valor)} em ${formatISODate(dup.data)}.`);
       return;
     }
-    novos = await salvar(patch);
+    const result=await salvar(patch);if(!result)return;
+    novos=result;
     if (editTx) { setText("form-msg", "Lançamento atualizado."); location.href = "lancamentos.html"; return; }
     render();
     // O usuário confirma se o gasto paga uma conta; nunca dá baixa por semelhança.
