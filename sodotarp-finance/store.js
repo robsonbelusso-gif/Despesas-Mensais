@@ -310,6 +310,8 @@ const Store = {
       split_user_id: c.split_user_id || null,
       split_pct: Number.isFinite(Number(c.split_pct))&&c.split_pct!=null?Math.min(100,Math.max(0,Number(c.split_pct))):50,
       inicio_mes: c.inicio_mes || null,
+      recorrencia_variavel_desde: c.recorrencia_variavel_desde || null,
+      valores_mensais: c.valores_mensais&&typeof c.valores_mensais==="object"&&!Array.isArray(c.valores_mensais)?c.valores_mensais:{},
       data_gasto: c.data_gasto || null,
       compra_lancamento_id: c.compra_lancamento_id || null,
       ativa: c.ativa !== false,
@@ -641,7 +643,7 @@ const Store = {
         valor_total: Number(r.valor_total), parcelas: Number(r.parcelas),
         valor_parcela: Number(r.valor_parcela),
         split_user_id: r.split_user_id, split_pct: Number(r.split_pct),
-        inicio_mes: r.inicio_mes, data_gasto:r.data_gasto, compra_lancamento_id:r.compra_lancamento_id, ativa: r.ativa !== false,
+        inicio_mes: r.inicio_mes, recorrencia_variavel_desde:r.recorrencia_variavel_desde, valores_mensais:r.valores_mensais, data_gasto:r.data_gasto, compra_lancamento_id:r.compra_lancamento_id, ativa: r.ativa !== false,
       }));
       this._preserveUnconfirmed("contas",space,local,remote);
       this.saveLocalContas([...localAll.filter(c=>(c.espaco||"casal")!==space.tipo),...remote]);
@@ -696,6 +698,7 @@ const Store = {
       split_user_id: c.split_user_id || null,
       split_pct: c.split_pct,
       inicio_mes: c.inicio_mes || null,
+      ...(c.recorrencia_variavel_desde?{recorrencia_variavel_desde:c.recorrencia_variavel_desde}:{}),
       data_gasto: c.data_gasto || null,
       compra_lancamento_id: c.compra_lancamento_id || null,
       ativa: c.ativa !== false,
@@ -1056,6 +1059,17 @@ const Store = {
   // (nunca duplica com os gastos). "Parcelas" = quantas FALTAM: a baixa
   // consome 1; quando chega a 0, a conta vira Quitada (ativa=false) e
   // sai das próximas listas.
+  async definirValorContaMes(contaId,mes,valor){
+    const space=this.space,uid=this.uid,c=this.contas.find(item=>item.id===contaId);
+    if(!c||c.workspace_id!==space.workspaceId||!this._isRemote())throw new Error("Conecte-se e confira o espaço da despesa.");
+    const client=await this._ensureClient();
+    const {data,error}=await client.rpc("finance_definir_valor_conta_mes",{p_conta:contaId,p_mes:mes,p_valor:valor});
+    if(error)throw error;
+    if(data==null||!Number.isFinite(Number(data)))throw new Error("O valor não foi confirmado.");
+    if(this.uid!==uid||this.space?.workspaceId!==space.workspaceId)return;
+    this.contas=this.contas.map(item=>item.id===contaId?{...item,valores_mensais:{...item.valores_mensais,[mes]:Number(data)}}:item);
+    this._saveContasLocal();this._setStatus("sync");
+  },
   async _alterarBaixa(contaId,mes,desfazer){
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes))throw new Error("Mês inválido.");
     const space={...this.space};
@@ -1117,7 +1131,7 @@ const Store = {
 /* Status de gravação acompanha a operação real, inclusive quando o formulário trata o erro. */
 (function(){
  let active=0,failed=false;
- for(const name of ["add","update","remove","clear","setMeta","saveFixa","removeFixa","addCartao","editCartao","removeCartao","addConta","updateConta","removeConta","_alterarBaixa","addEntrada","updateEntrada","removeEntrada"]){
+ for(const name of ["add","update","remove","clear","setMeta","saveFixa","removeFixa","addCartao","editCartao","removeCartao","addConta","updateConta","removeConta","_alterarBaixa","definirValorContaMes","addEntrada","updateEntrada","removeEntrada"]){
   const original=Store[name];if(typeof original!=="function")continue;
   Store[name]=async function(...args){
    if(!active)failed=false;active++;this._pendingWrites=active;this._setStatus("saving");
