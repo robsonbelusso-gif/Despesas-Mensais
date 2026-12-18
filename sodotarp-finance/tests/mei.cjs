@@ -22,14 +22,15 @@ out=calc(100,500,250,300,3200);
 assert.equal(extrato(100,500,250,300,out).livre,-982);
 const script=fs.readFileSync(require.resolve("../mei.js"),"utf8");
 async function run(){
- const dom={},listen={};let exported=null;const el=id=>dom[id]??={hidden:true,value:"",handlers:{},setAttribute(){},replaceChildren(){},addEventListener(k,f){this.handlers[k]=f}};
+ const dom={},listen={};let exported=null,focused=null;const el=id=>dom[id]??={hidden:true,value:"",handlers:{},attributes:{},offsetHeight:720,style:{},focus(){focused=id},setAttribute(k,v){this.attributes[k]=v},replaceChildren(){},addEventListener(k,f){this.handlers[k]=f}};
  const user="example-account-A",rows=[],filters=[];
+ let gate=null;
  const client={from(table){
    if(table==="finance_mei_historico")return {select(){return this},eq(){return this},lte(){return this},order(){return this},limit(){return this},async maybeSingle(){return {data:null}},async range(){return {data:[{mes:"2026-12-01",conteudo:{linhas:[]}}]}}};
    assert.equal(table,"finance_mei_mensal");
    let patch=null;
    return {select(){return this},eq(key,val){if(!patch)filters.push([key,val]);return this},is(){return this},lte(){return this},order(){return this},limit(){return this},
-     async maybeSingle(){if(patch)Object.assign(rows.at(-1),patch);return {data:rows.at(-1)}},
+     async maybeSingle(){if(gate)await gate;if(patch)Object.assign(rows.at(-1),patch);return {data:rows.at(-1)}},
      update(changes){patch=changes;return this},
      upsert(row,{onConflict}){assert.equal(onConflict,"user_id,mes");rows.push(row);return this},
      async single(){return {data:rows.at(-1)}},async range(){return {data:[rows.at(-1)]}}}
@@ -73,14 +74,27 @@ async function run(){
  await el("mei-das-pago").handlers.click();
  assert.equal(rows[0].das_pago_em,null);
  el("mei-das").value="85,55";el("mei-das").handlers.input();
- el("mei-percentual").value="25";el("mei-percentual").handlers.input();
+ el("mei-ajustes").open=false;el("mei-editar-percentual").handlers.click();
+ assert.equal(el("mei-ajustes").open,true);
+ assert.equal(focused,"mei-percentual");
+ el("mei-percentual").value="27";el("mei-percentual").handlers.input();
  el("mei-excecao").checked=true;el("mei-excecao").handlers.change();
  await el("mei-form").handlers.submit({preventDefault(){}});
- assert.equal(rows.at(-1).percentual_bp,2500);
+ assert.equal(rows.at(-1).percentual_bp,2700);
  assert.equal(rows.at(-1).percentual_padrao_bp,3200);
- await el("mei-proximo").handlers.click();
+ let resume;gate=new Promise(resolve=>{resume=resolve;});
+ const forward=el("mei-proximo").handlers.click();
  assert.equal(m.value,"2027-02");
- await el("mei-anterior").handlers.click();
+ assert.equal(el("mei-form").hidden,true);
+ assert.equal(el("mei-carregando").hidden,false);
+ assert.equal(el("mei-conteudo").style.minHeight,"720px");
+ assert.equal(el("mei-conteudo").attributes["aria-busy"],"true");
+ const back=el("mei-anterior").handlers.click();
+ gate=null;resume();await Promise.all([forward,back]);
+ assert.equal(el("mei-form").hidden,false);
+ assert.equal(el("mei-carregando").hidden,true);
+ assert.equal(el("mei-conteudo").style.minHeight,"");
+ assert.equal(el("mei-conteudo").attributes["aria-busy"],"false");
  assert.equal(m.value,"2027-01");
  assert.equal(entrada.value,"6.800,00");
  el("mei-ano").value="2099";await el("mei-ano").handlers.change();
@@ -90,7 +104,7 @@ async function run(){
  assert.equal(el("mei-excecao").checked,false);
  await el("mei-exportar").handlers.click();
  assert.equal(exported.historico[0].mes,"2026-12-01");
- assert.equal(exported.meses[0].percentual_bp,2500);
+ assert.equal(exported.meses[0].percentual_bp,2700);
  console.log("MEI: valores, login obrigatório, gravação por competência e reaproveitamento de ajustes OK (dados fictícios).");
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

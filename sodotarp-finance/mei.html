@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="mei-page">
 <head>
 <script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MEI — Sodotarp Finance</title>
 <link rel="stylesheet" href="styles.css?v=20261217-mei-menu">
-<link rel="stylesheet" href="mei.css?v=20261217-painel2">
+<link rel="stylesheet" href="mei.css?v=20261217-transicao">
 <link rel="icon" href="icons/sodotarp-orange-192.png?v=family-1">
 </head>
 <body data-page="mei">
@@ -55,6 +55,10 @@
     </div>
     <p id="mei-status" class="mei-status" role="status">Verificando acesso…</p>
   </section>
+  <div id="mei-conteudo" aria-busy="false">
+  <div id="mei-carregando" class="card mei-loading" aria-hidden="true" hidden>
+    <span></span><span></span><span></span>
+  </div>
   <section class="card" id="mei-historico" hidden></section>
   <form id="mei-form" hidden>
     <section class="card mei-capture" aria-labelledby="mei-entrada-titulo">
@@ -65,7 +69,10 @@
       </div>
     </section>
     <section class="card mei-summary" aria-labelledby="mei-resumo-titulo">
-      <h3 id="mei-resumo-titulo">Resumo do mês</h3>
+      <div class="mei-summary-heading">
+        <h3 id="mei-resumo-titulo">Resumo do mês</h3>
+        <button id="mei-editar-percentual" class="mei-edit-percent" type="button" aria-controls="mei-ajustes">Alterar percentual</button>
+      </div>
       <dl class="mei-fields" aria-live="polite">
         <div><dt id="mei-lucro-label">Distribuição estimada</dt><dd id="mei-lucro">—</dd></div>
         <div><dt>Retirada estimada</dt><dd id="mei-retirada">—</dd></div>
@@ -102,12 +109,13 @@
     </section>
 
   </form>
+  </div>
 </main>
 <script src="config.js"></script>
 <script src="auth.js?v=20261217-mei-mes"></script>
 <script src="trust.js?v=150"></script>
 <script src="app.js?v=20261217-mei-menu"></script>
-<script src="mei.js?v=20261217-valor"></script>
+<script src="mei.js?v=20261217-transicao"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
