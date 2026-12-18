@@ -176,3 +176,14 @@ const original=c.buildRealizedExpenses([],[sharedAccount],[sharedPayment],{space
 assert.equal(original.transactions.find(t=>t.id.endsWith(':me')).valor,32.45);
 assert.equal(c.resumoContas("2027-01",{currentAdjustments:null}).parteEu,0);
 console.log("PASS: rateio do Casal bate no Pessoal, baixa histórica preservada e nenhum gasto pessoal levado ao Casal.");
+
+const namedStart=src.indexOf('function reportNamedPurchases(');
+vm.runInContext(src.slice(namedStart,src.indexOf('function totaisPorPessoa(',namedStart)),c);
+const named=c.reportNamedPurchases([
+ {pessoa:" Pessoa A ",valor:100},{pessoa:"Pessoa A",valor:20,_paymentVirtual:true},
+ {pessoa:"Pessoa B",valor:40,_reconciledPayment:"confirmed:2026-12"},{pessoa:"Importado",valor:15}
+],["Pessoa A","Pessoa B"]);
+assert.equal(named.length,2);
+assert.equal(named.reduce((sum,item)=>sum+item.valor,0),140);
+assert.equal(named[1]._reconciledPayment,"confirmed:2026-12");
+console.log("PASS: resumo por pessoa usa lançamentos com nome, sem atribuir despesas pela baixa.");
