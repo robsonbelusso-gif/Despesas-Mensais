@@ -721,6 +721,13 @@ function resolveExplicitPaidAmounts(transactions,accounts,payments,review=[]){
  return {links,conflicts,claimed,adjustments};
 }
 
+// Uma baixa com percentual e titular nulo congela o 50/50. Só baixas
+// antigas sem os dois campos reaproveitam o rateio cadastrado hoje.
+function billSplitSnapshot(account,payment){
+ const saved=payment&&(payment.split_user_id_pago!=null||payment.split_pct_pago!=null);
+ return {split_user_id:saved?payment.split_user_id_pago:account.split_user_id,
+   split_pct:saved?(payment.split_pct_pago??50):(account.split_pct??50)};
+}
 function buildRealizedExpenses(transactions,accounts,payments,options={}){
  const norm=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
  const cents=value=>Math.round(Number(value)*100);
@@ -774,7 +781,7 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
     pagamento:p.forma_registrada!=null?(p.forma_registrada||"Não informado"):(paymentFields({banco:p.banco_registrado,conta_pagamento:p.pagamento_registrado}).forma_pagamento||"Não informado"),cartao:p.conta_registrada??p.pagamento_registrado??c.conta_pagamento??"",
     categoria:category,kind:"expense",historico:false};
   if(options.space==="casal"){
-   const splitUser=p.split_user_id_pago??c.split_user_id,pct=Number(p.split_pct_pago??c.split_pct??50);
+   const snapshot=billSplitSnapshot(c,p),splitUser=snapshot.split_user_id,pct=Number(snapshot.split_pct);
    const minePct=splitUser&&splitUser!==options.uid?100-pct:pct;
    const anchor=splitUser||(options.memberIds||[]).slice().sort()[0]||options.uid;
    const anchorPct=splitUser?pct:50,anchorValue=Math.round(value*anchorPct/100);
@@ -1069,9 +1076,9 @@ function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,mem
   if(!share){totals.cents+=amount;totals[kind]+=amount;continue;}
   // Snapshot com titular nulo e percentual preenchido significa que a
   // baixa foi feita sem titular específico (rateio padrão à época).
-  const hasSnapshot=p&&(p.split_user_id_pago!=null||p.split_pct_pago!=null);
-  const splitUser=hasSnapshot?p.split_user_id_pago:c.split_user_id,anchor=splitUser||first||uid;
-  const pct=Number(splitUser?(hasSnapshot?p.split_pct_pago??50:c.split_pct??50):50);
+  const snapshot=billSplitSnapshot(c,p);
+  const splitUser=snapshot.split_user_id,anchor=splitUser||first||uid;
+  const pct=Number(splitUser?snapshot.split_pct:50);
   const anchorPart=Math.round(amount*(Number.isFinite(pct)?Math.min(100,Math.max(0,pct)):50)/100);
   const shareAmount=uid===anchor?anchorPart:amount-anchorPart;
   totals.cents+=shareAmount;totals[kind]+=shareAmount;
@@ -2143,19 +2150,32 @@ function valorParteCasal(conta,uid){
  const total=Math.round(Number(conta.valor_parcela)*100);
  const members=(membrosCasal||[]).map(m=>m.user_id).filter(Boolean).sort();
  const anchor=conta.split_user_id||members[0]||uid;
- const percent=conta.split_user_id?Number(conta.split_pct??50):50;
+ const percent=conta.split_user_id?percentualParteCasal(conta,anchor):50;
  const anchorValue=Math.round(total*percent/100);
  return (uid===anchor?anchorValue:total-anchorValue)/100;
 }
 
-function resumoContas(mes) {
-  const pessoal = spaceTipo === "pessoal" ? { contas, pagamentos: contasPag, entradas } : contasOutro;
-  const casal = spaceTipo === "casal" ? { contas, pagamentos: contasPag, entradas } : contasOutro;
+// A projeção, o resumo e o cartão exibem o mesmo valor confirmado, sem
+// alterar o valor original da baixa nem incluir o lançamento duas vezes.
+function billForPeriod(c,p,mes,payments,adjustments){
+ const expected=valorContaNoMes(c,mes,payments);
+ if(!p)return {...c,valor_parcela:expected};
+ const confirmed=adjustments?.get(c.id+":"+mes)?.actual;
+ return {...c,...billSplitSnapshot(c,p),descricao:p.descricao_paga||c.descricao,
+   classe:p.classe_paga||c.classe,valor_parcela:confirmed==null?Number(p.valor_pago??expected):confirmed/100,
+   pago_em:p.pago_em||null,forma_pagamento:p.forma_registrada??c.forma_pagamento,
+   conta_pagamento:p.conta_registrada??p.pagamento_registrado??c.conta_pagamento,
+   banco:p.banco_registrado??c.banco};
+}
+
+function resumoContas(mes,{currentAdjustments=realizedLedger().paymentAdjustments,sharedAdjustments=null}={}) {
+  const same={contas,pagamentos:contasPag,entradas,adjustments:currentAdjustments};
+  const pessoal=spaceTipo==="pessoal"?same:contasOutro;
+  const casal=spaceTipo==="casal"?same:{...contasOutro,adjustments:sharedAdjustments};
   const somaVisivel = (bundle) => (bundle.contas || [])
     .map(c=>{
-      const p=(bundle.pagamentos||[]).find(p=>p.conta_id===c.id&&p.mes===mes);
-      const conta=p?{...c,valor_parcela:Number(p.valor_pago??valorContaNoMes(c,mes)),split_user_id:p.split_user_id_pago??c.split_user_id,split_pct:p.split_pct_pago??c.split_pct}:c;
-      return {conta:{...conta,valor_parcela:p?conta.valor_parcela:valorContaNoMes(c,mes)},st:contaNoMes(c,mes,bundle.pagamentos||[],currentMonth())};
+      const payments=bundle.pagamentos||[],p=payments.find(p=>p.conta_id===c.id&&p.mes===mes);
+      return {conta:billForPeriod(c,p,mes,payments,bundle.adjustments),st:contaNoMes(c,mes,payments,currentMonth())};
     })
     .filter((x) => x.st.visivel);
   const pess = somaVisivel(pessoal);
@@ -2266,6 +2286,8 @@ function renderEarlierUnpaidBills(){
  }
 }
 
+let billsSummarySequence=0;
+const billsSummaryPending=new Map();
 function renderContas() {
   if (!el("contas-vencidas-list") && !el("contas-fixas-list")) return;
   if (HAS_STORE && !Store.contasPorEspaco) {
@@ -2280,46 +2302,43 @@ function renderContas() {
    review.hidden=!review.childElementCount;
   }
   const mesAtual = currentMonth();
-  const r = resumoContas(contasMes);
-  const ehCasal = spaceTipo === "casal";
-  // No Casal não há entradas nem caixa final: só as contas, o rateio e o
-  // pagamento. Entradas (salários) só existem no espaço Pessoal.
-  const kpiContasPessoais = el("kpi-contas-pessoais");
-  if (kpiContasPessoais) kpiContasPessoais.hidden = ehCasal;
-  const kpiEntradas = el("kpi-entradas");
-  if (kpiEntradas) kpiEntradas.hidden = ehCasal;
-  const kpiCaixa = el("kpi-caixa");
-  if (kpiCaixa) kpiCaixa.hidden = ehCasal;
-  const entradasCard = el("entradas-card");
-  if (entradasCard) entradasCard.hidden = ehCasal;
-  if (ehCasal) {
-    setText("ct-despesas-label", "Minha parte das contas");
-    setText("ct-despesas", brl(r.parteEu));
-    setText("ct-despesas-sub", "sua parte das contas conjuntas");
-  } else {
-    setText("ct-contas-pessoais", brl(r.despPessoal));
-    setText("ct-contas-pessoais-sub", `${monthName(contasMes)} · ${r.pagasPess} de ${r.totalPess} pagas`);
-    setText("ct-despesas-label", "Previsão completa do mês");
-    setText("ct-entradas", brl(r.entradasEu));
-    setText("ct-entradas-sub", r.entradasEu ? "salários e entradas no Pessoal" : "nenhuma entrada cadastrada");
-    const realizado=realizedMonth(contasMes).total,pendente=monthlyAccountOverview(contasMes).open;
-    const previsaoCompleta=realizado+pendente+r.parteEu,saldoCompleto=r.entradasEu-previsaoCompleta;
-    setText("ct-despesas",brl(previsaoCompleta));
-    setText("ct-despesas-sub",`realizado ${brl(realizado)} + pendente ${brl(pendente)} + sua parte do Casal ${brl(r.parteEu)}`);
-    setText("ct-caixa",brl(saldoCompleto));
-    const caixaEl = el("ct-caixa");
-    if (caixaEl) caixaEl.style.color = saldoCompleto < 0 ? "var(--danger)" : "";
-    setText("ct-caixa-sub",saldoCompleto>=0?"sobra prevista após gastos e pendências":"falta prevista após gastos e pendências");
+  const ehCasal = spaceTipo === "casal", selectedMonth=contasMes;
+  const currentAdjustments=realizedLedger().paymentAdjustments;
+  const writeSummary=(sharedAdjustments=null)=>{
+    const r=resumoContas(selectedMonth,{currentAdjustments,sharedAdjustments});
+    const kpiContasPessoais=el("kpi-contas-pessoais");
+    if(kpiContasPessoais)kpiContasPessoais.hidden=ehCasal;
+    const entradasCard=el("entradas-card");if(entradasCard)entradasCard.hidden=ehCasal;
+    setText("ct-contas-pessoais",brl(r.despPessoal));
+    setText("ct-contas-pessoais-sub",r.pagasPess+" de "+r.totalPess+" pagas");
+    setText("ct-casal-total",brl(r.totalCasal));
+    const parts=Object.entries(r.partes).map(([uid,v])=>(uid==="__outro"?"Outra pessoa":nomeDeMembro(uid))+" "+brl(v));
+    setText("ct-casal-sub",!r.totalCasalN?"Sem contas no Casal neste mês":ehCasal?(parts.join(" · ")||"Sem divisão disponível neste mês"):"Sua parte: "+brl(r.parteEu));
+    const suffix=selectedMonth<mesAtual?" · mês passado":selectedMonth>mesAtual?" · mês futuro":"";
+    setText("ct-resumo",(ehCasal?"":"Pessoal: "+r.pagasPess+"/"+r.totalPess+" paga(s) · ")+"Casal: "+r.pagasCasal+"/"+r.totalCasalN+" paga(s)"+suffix);
+  };
+  writeSummary();
+  const token=++billsSummarySequence,viewer=Store.uid,workspace=Store.space?.workspaceId;
+  const sharedSpace=(Store.spaces||[]).find(s=>s.tipo==="casal"&&s.workspaceId!==workspace)?.workspaceId;
+  const shared=contasOutro;
+  const hasDecisions=(shared.reconciliacoes||[]).some(d=>d.mes===selectedMonth&&d.lancamento_id&&!d.manter_separado);
+  if(!ehCasal&&viewer&&sharedSpace&&hasDecisions&&HAS_AUTH&&Auth.isEnabled()){
+    const stillCurrent=()=>token===billsSummarySequence&&contasMes===selectedMonth&&spaceTipo==="pessoal"&&Store.uid===viewer&&Store.space?.workspaceId===workspace&&(Store.spaces||[]).some(s=>s.tipo==="casal"&&s.workspaceId===sharedSpace);
+    const key=JSON.stringify([viewer,sharedSpace,selectedMonth,(shared.reconciliacoes||[]).filter(d=>d.mes===selectedMonth),(shared.pagamentos||[]).filter(p=>p.mes===selectedMonth)]);
+    if(!billsSummaryPending.has(key)){
+      const request=loadSharedPaidMatches({accounts:shared.contas,payments:shared.pagamentos,decisions:shared.reconciliacoes},sharedSpace,[selectedMonth]);
+      billsSummaryPending.set(key,request);
+      request.finally(()=>{if(billsSummaryPending.get(key)===request)billsSummaryPending.delete(key);}).catch(()=>{});
+    }
+    billsSummaryPending.get(key).then(adjustments=>{
+      if(stillCurrent())writeSummary(adjustments);
+    }).catch(()=>{
+      if(stillCurrent()){
+        const status=el("ct-resumo");
+        if(status)status.textContent+=" · Não foi possível conferir os valores conciliados do Casal.";
+      }
+    });
   }
-  setText("ct-casal-total", brl(r.totalCasal));
-  const partesTxt = Object.keys(r.partes).length
-    ? Object.entries(r.partes).map(([uid, v]) => `${uid === "__metade" ? "cada um" : uid === "__outro" ? "outra pessoa" : nomeDeMembro(uid)} ${brl(v)}`).join(" · ")
-    : "sem contas no Casal neste mês";
-  setText("ct-casal-sub", partesTxt);
-  const sufixoMes = contasMes < mesAtual ? " · mês passado" : contasMes > mesAtual ? " · mês futuro" : "";
-  setText("ct-resumo", ehCasal
-    ? `Casal: ${r.pagasCasal}/${r.totalCasalN} paga(s)${sufixoMes}`
-    : `Pessoal: ${r.pagasPess}/${r.totalPess} paga(s) · Casal: ${r.pagasCasal}/${r.totalCasalN} paga(s)${sufixoMes}`);
 
   const renderLista = (hostId, lista, vazioTxt) => {
     const host = el(hostId);
@@ -2328,10 +2347,7 @@ function renderContas() {
       host.innerHTML = `<p class="muted">${vazioTxt}</p>`;
       return;
     }
-    host.innerHTML = lista.map(({conta:c,st})=>{
-      const p=st.paga?contasPag.find(p=>p.conta_id===c.id&&p.mes===contasMes):null;
-      return renderBillCard(p?{...c,descricao:p.descricao_paga||c.descricao,valor_parcela:Number(p.valor_pago??c.valor_parcela),classe:p.classe_paga||c.classe,split_user_id:p.split_user_id_pago??c.split_user_id,split_pct:p.split_pct_pago??c.split_pct}:c,st);
-    }).join("");
+    host.innerHTML = lista.map(({conta,st})=>renderBillCard(conta,st)).join("");
     host.querySelectorAll("[data-dar-baixa]").forEach((btn) => {
       btn.addEventListener("click", guardBillAction(btn,async () => {
         const paidId = btn.dataset.darBaixa;
@@ -2373,7 +2389,7 @@ function renderContas() {
   const visiveis = contas
     .map(c=>{
       const st=contaNoMes(c,contasMes,contasPag,mesAtual),p=st.paga?contasPag.find(p=>p.conta_id===c.id&&p.mes===contasMes):null;
-      return {conta:p?{...c,valor_parcela:Number(p.valor_pago??valorContaNoMes(c,contasMes)),descricao:p.descricao_paga||c.descricao,classe:p.classe_paga||c.classe}:{...c,valor_parcela:valorContaNoMes(c,contasMes)},st};
+      return {conta:billForPeriod(c,p,contasMes,contasPag,currentAdjustments),st};
     })
     .filter((x) => x.st.visivel);
   const estaVencida = (item) => !item.st.paga && (item.st.vencida || contasMes < mesAtual || (contasMes === mesAtual && Number(item.conta.dia) < Number(todayISO().slice(8,10))));
