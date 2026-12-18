@@ -1100,18 +1100,20 @@ function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],
  for(const m of [...(ledger.matches||[]),...covered])if(m.key&&m.transaction&&!m.separate)links.set(m.key,normDesc(m.transaction.pagamento));
  const amountFor=month=>{
   const own=projectionAccountCents({...bundle,adjustments:ledger.paymentAdjustments},month,baseMonth,{purchaseMethods,linkedMethods:links});
+  const ownCreditCents=own.credit;
   let sharedCents=0;
   if(shared){
    const couple=projectionAccountCents(shared,month,baseMonth,{share:true,uid,memberIds});
    for(const key of Object.keys(own))own[key]+=couple[key];
    sharedCents=couple.cents;
   }
-  return {...own,sharedCents,unknownCount:0,cutoffCount:0,invoiceReview:[]};
+  return {...own,ownCreditCents,sharedCents,unknownCount:0,cutoffCount:0,invoiceReview:[]};
  };
  const result={month:amountFor(period),next:amountFor(nextMonth),nextMonth};
  const addMovement=(target,value,method)=>{
-  const cents=projectionCents(value);
-  target.cents+=cents;target[dashboardPaymentBucket(method)]+=cents;
+  const cents=projectionCents(value),bucket=dashboardPaymentBucket(method);
+  target.cents+=cents;target[bucket]+=cents;
+  if(bucket==="credit")target.ownCreditCents+=cents;
  };
  for(const t of ledger.transactions){
   // Parcelas e contas já aparecem no mês cadastrado. A baixa não é outro gasto.
@@ -1311,15 +1313,15 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   ?add("couple-share","Minha parte do Casal",brl(p.month.sharedCents/100),"Contas pagas ou previstas",
    "Soma a tua parte nas contas do Casal do mês, conforme o percentual de cada conta. Inclui o que já foi pago e o que ainda vence. Gastos avulsos do Casal sem rateio ficam no Casal e não são divididos automaticamente. Esse valor já entra na Sobra prevista; não some outra vez.")
   :null;
- const creditHelp=(personal?"Mostra as compras e parcelas previstas no crédito do teu espaço, incluindo tua parte das contas do Casal programadas no crédito. ":"Mostra as compras e parcelas previstas no crédito do Casal. Não inclui gastos pessoais. ")+
+ const creditHelp=(personal?"Mostra só compras e parcelas no crédito do teu espaço Pessoal. O rateio aparece em Minha parte do Casal e continua incluído na Sobra prevista. ":"Mostra as compras e parcelas previstas no crédito do Casal. Não inclui gastos pessoais. ")+
   "O mês considera o fechamento e o vencimento do cartão. Pix, dinheiro, débito e despesas sem forma definida não entram. Confira o valor final no banco.";
  const currentCredit=compact?add("credit-current","Crédito deste mês","","",creditHelp):null;
  const upcomingCredit=add("committed",compact?"Crédito do próximo mês":"Já comprometido pro próximo mês","","",compact?creditHelp:null);
  if(compact)host.dataset.creditPair=shareCard?"with-share":"standard";
  const renderCredit=(card,month,projected)=>{
   const joint=coupleSummary?dashboardJointCredit(month,projected,input,Store.space?.workspaceId,Store.reconciliacoes||[]):null;
-  card.amount.textContent=brl((compact?projected.credit:projected.cents)/100);
-  card.sub.textContent=monthName(month)+(compact?(joint?" · estimativa":coupleSummary?" · só cartões do Casal":" · só crédito"):" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":""));
+  card.amount.textContent=brl((compact?(personal?projected.ownCreditCents:projected.credit):projected.cents)/100);
+  card.sub.textContent=monthName(month)+(compact?(personal?" · Só Pessoal · rateio separado":" · Só crédito do Casal"):" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":""));
   if(joint){
    const items=["Sicoob Conjunta: "+brl(joint.primary/100),"Outros cartões: "+brl(joint.otherCents/100)];
    if(joint.unallocated)items.push("Sem detalhe: "+brl(joint.unallocated/100));
