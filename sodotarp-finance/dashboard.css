@@ -240,3 +240,17 @@ body[data-page="dashboard"] [data-overview="committed"]{background:#fff5e9}
 @media(min-width:1050px){body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals:has([data-overview="couple-share"]){grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:1049px){body[data-page="dashboard"] #dashboard-planned-totals>[data-overview="couple-share"]{grid-column:1/-1}}
 
+
+/* Filtro dos gráficos sempre à vista, fora do resumo do mês. */
+body[data-page="dashboard"] .dashboard-analysis-controls{display:grid}
+.dashboard-chart-filter{min-width:0}
+.dashboard-chart-filter label{display:block;margin-bottom:4px}
+.dashboard-chart-filter select{width:100%;min-height:44px}
+.dashboard-credit-switch{display:flex;flex-wrap:wrap;align-items:center;gap:3px;width:100%;margin:5px 0 0}
+body[data-page="dashboard"] .dashboard-credit-switch>button{
+ flex:1 0 auto;min-width:0;min-height:32px;max-width:100%;padding:3px 4px;border:1px solid var(--line);border-radius:7px;
+ background:var(--bg);color:var(--ink);font:inherit;font-size:.69rem;line-height:1.15;cursor:pointer;
+}
+body[data-page="dashboard"] .dashboard-credit-switch>button[aria-pressed="true"]{background:var(--accent);border-color:var(--green);font-weight:700}
+body[data-page="dashboard"] .dashboard-credit-switch>button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+@media(pointer:coarse){body[data-page="dashboard"] .dashboard-credit-switch>button{min-height:44px}}
