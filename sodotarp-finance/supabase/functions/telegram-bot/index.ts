@@ -256,6 +256,9 @@ const SINONIMOS: Record<string, string[]> = {
 
 function expenseHints(text:string){
  let clean=text.normalize("NFC").trim(),space:string|null=null,payment:string|null=null;
+ // Conectores coloquiais entre pagamento e espaço; só altere os finais explícitos.
+ clean=clean.replace(/\b(?:pelo|pela)\s+(?=(?:pix|dinheiro|cr[eé]dito|d[eé]bito)\b)/iu,"via ")
+  .replace(/\b(pix|dinheiro|cr[eé]dito|d[eé]bito)\s+d[oae]\s+(casal|pessoal)\s*([.!?]*)$/iu,"$1 pro $2$3");
  const prefix=/(?:\s*[,;]\s*(?:(?:no\s+)?espa[cç]o\s+|(?:para\s+(?:o\s+)?|pro\s+))?|\s+(?:(?:no\s+)?espa[cç]o\s+|para\s+(?:o\s+)?|pro\s+))/i.source;
  const payWord=/(pix|dinheiro|cr[eé]dito|d[eé]bito)/i.source;
  const explicitSpace=clean.match(new RegExp(prefix+/(casal|pessoal)\s*[.!?]*$/i.source,"i"));
@@ -303,6 +306,54 @@ async function reviewQuickExpense(opts:any){
  const text=`Confira antes de salvar:\n<b>${escHtml(d.loja)}</b> — ${Number(d.valor).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}\nData: ${d.data.split("-").reverse().join("/")}${d.hora?" às "+escHtml(d.hora):""}\nCategoria: ${escHtml(d.categoria)}\nPagamento: ${escHtml(d.pagamento)}${d.cartao&&!/Não se aplica|Não identificado/i.test(d.cartao)?" · "+escHtml(d.cartao):""}\nEspaço: ${d.fastSpace==="casal"?"Casal":"Pessoal"}\n\nPara corrigir o valor, envie só o valor certo. /novo inicia outro rascunho.`;
  const keyboard={inline_keyboard:[[{text:"Confirmar lançamento",callback_data:`fst:${opts.pendId}:${revision}`}],[{text:"Descrição",callback_data:"fnm:"+opts.pendId+":"+revision},{text:"Categoria",callback_data:"fca:"+opts.pendId+":"+revision}],[{text:"Cancelar",callback_data:`cancel:${opts.pendId}`}]]};
  if(opts.messageId)await tg("editMessageText",{chat_id:opts.chatId,message_id:opts.messageId,text,parse_mode:"HTML",reply_markup:keyboard});else await send(opts.chatId,text,keyboard);
+}
+
+function naturalExpenseDate(text:string):{text:string,date:string|null,error?:string}{
+ const today=botToday();
+ const dateHint=/\b(?:(?:no\s+dia\s+|dia\s+|em\s+)?(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)|(?:no\s+)?dia\s+\d{1,2}|anteontem|ontem|hoje|amanh[ãa]|n[ao]\s+(?:[uú]ltim[ao]\s+)?(?:segunda(?:-feira)?|ter[çc]a(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|s[áa]bado|domingo)(?:\s+passad[ao])?)(?![\p{L}\p{N}/-])/giu;
+ const matches=[...text.matchAll(dateHint)];
+ const retry="Me diga a data do gasto com dia, mês e ano, por exemplo: 45,90 mercado em 10/12/2026. Não salvei nada.";
+ if(matches.length>1)return {text,date:null,error:"Encontrei mais de uma data. "+retry};
+ if(!matches.length)return {text,date:null};
+ const match=matches[0],hint=match[0].toLowerCase(), norm=normalizar(hint);
+ const shift=(days:number)=>{const d=new Date(today+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);};
+ let date:string|null=null;
+ if(norm==="amanha")return {text,date:null,error:"Esse dia ainda não chegou. Gastos realizados precisam de uma data de hoje ou anterior. Não salvei nada."};
+ if(["hoje","ontem","anteontem"].includes(norm))date=shift(norm==="hoje"?0:norm==="ontem"?-1:-2);
+ else if(/^(?:no )?dia [0-9]+$/.test(norm))date=botExpenseDate(today.slice(0,7)+"-"+norm.split(" ").at(-1)!.padStart(2,"0"));
+ else if(/^(?:na|no) /.test(norm)&&!/\d/.test(norm)){
+  const names=["domingo","segunda","terca","quarta","quinta","sexta","sabado"];
+  const idx=names.findIndex(day=>norm.split(" ").includes(day));
+  const weekday=new Date(today+"T12:00:00Z").getUTCDay();
+  if(idx>=0){
+   const ago=(weekday-idx+7)%7;
+   if(ago===0&&!/\b(ultim[ao]|passad[ao])\b/.test(norm))return {text,date:null,error:"Esse dia da semana também é hoje. "+retry};
+   date=shift(-(ago||7));
+  }
+ }else{
+  const numeric=hint.replace(/^(?:no\s+dia|dia|em)\s+/iu,"");
+  const slash=numeric.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+  date=slash?botExpenseDate((slash[3]||today.slice(0,4))+"-"+slash[2].padStart(2,"0")+"-"+slash[1].padStart(2,"0")):botExpenseDate(numeric);
+ }
+ if(!date)return {text,date:null,error:retry};
+ const pos=match.index!;
+ return {text:(text.slice(0,pos)+" "+text.slice(pos+match[0].length)).replace(/\s*[,;]\s*$/u,"").replace(/\s+/gu," ").trim(),date};
+}
+
+function directionOrInstallmentHint(text:string):string|null{
+ const t=normalizar(text);
+ if(/^(?:(?:ontem|hoje|anteontem) )?(?:(?:eu )?recebi|(?:me )?pagaram|entrou|caiu|(?:cadastrar|registrar|lancar) (?:a )?(?:entrada|receita))\b/.test(t))
+  return "Entendi que é uma entrada, não um gasto. O Telegram ainda não registra recebimentos avulsos, e Entradas no app é a base mensal. Não salvei nada.";
+ if(/^\s*(?!\/).*?\b\d+\s*x\s*(?:de\s*)?(?:R\$\s*)?\d/iu.test(text)||/\b\d+\s*parcelas?\s*de\s*(?:R\$\s*)?\d/iu.test(text)||/^\s*\/parcelada(?:@\w+)?\b.*?\b\d+\s*x\s*de\s*(?:R\$\s*)?\d/iu.test(text))
+  return "Esse valor parece ser de cada parcela. Envie o valor TOTAL da compra e o número de parcelas, por exemplo: 240 mercado, 3x. Não salvei nada.";
+ if(/^(?:(?:ontem|hoje|anteontem) )?(?:transfer[ií]|estornaram|estorno|reembolso|fiz (?:uma )?transfer[eê]ncia)\b/iu.test(text.trim()))
+  return "Parece uma transferência, um estorno ou um reembolso, não um gasto comum. Confira no app. Não salvei nada.";
+ return null;
+}
+function amountAmbiguity(text:string):string|null{
+ const tokens=text.match(/-?\d[\d.,]*/gu)||[];
+ if(tokens.length>1)return "Encontrei mais de um número. Envie um gasto por mensagem, só com o valor total e a descrição. Ex.: 45,90 mercado. Não salvei nada.";
+ return null;
 }
 
 function parseTexto(texto: string) {
@@ -790,7 +841,7 @@ async function cancelCurrentDraft(chatId:number,userId:string,sourceDate?:number
  return "Rascunho cancelado. O que já foi salvo foi preservado.";
 }
 async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:string):Promise<boolean>{
- const quick=parseQuickAccount(text);
+ const quick=directionOrInstallmentHint(text)?null:parseQuickAccount(text);
  const starting=text.match(/^\/(fixa|parcelada)(?:@\w+)?(?:\s+([\s\S]+))?$/i);
  const found=await sb(`telegram_pendentes?chat_id=eq.${chatId}&user_id=eq.${userId}&order=created_at.desc&limit=1&select=*`);
  if(!found.ok)return false;
@@ -1056,7 +1107,7 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
 }
 
 function botHelpText(){
- return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto o casal gastou este mês? Quais contas faltam pagar este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\nDigite cancelar ou /cancelar para encerrar só o rascunho atual.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+ return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto o casal gastou este mês? Quais contas faltam pagar este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição. Você pode dizer ontem ou uma data completa. Envie só um gasto por vez.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\nDigite cancelar ou /cancelar para encerrar só o rascunho atual.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
 }
 
 const nativeCommands=[{command:"resumo",description:"Resumo de gastos por mês e espaço"},{command:"gastos",description:"Consultar gasto por categoria"},{command:"pendentes",description:"Consultar contas sem baixa"},{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
@@ -1141,6 +1192,13 @@ serve(async (req) => {
         await send(msg.chat.id,await cancelCurrentDraft(msg.chat.id,uid,msg.date));return new Response("ok");
       }
       if(consultationRequest(msg.text)){if(!uid){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app para consultar seus dados.");return new Response("ok");}await handleConsultation(msg.chat.id,uid,msg.text,msg.chat.type);return new Response("ok");}
+      const actionHint=directionOrInstallmentHint(msg.text);
+      if(actionHint){await send(msg.chat.id,actionHint);return new Response("ok");}
+      // Outras perguntas não podem virar rascunhos (ex.: "como foi dia 12?").
+      if(!msg.text.trim().startsWith("/")&&/^(?:quanto|qual|quais|como|quando|por que|onde|quem)\b/iu.test(msg.text.trim())){
+        await send(msg.chat.id,"Não encontrei uma consulta que eu possa responder. Tente: Quanto gastei no mercado mês passado? Nenhum gasto foi criado.");
+        return new Response("ok");
+      }
       if(uid && await handleNameConversation(msg.chat.id,uid,msg.text))return new Response("ok");
       if(uid && await requestDescriptionCorrection(msg.chat.id,uid,msg.text))return new Response("ok");
       if(!uid && (descriptionCorrection(msg.text)!==null||msg.text.trim()==="Corrigir nome do último gasto")){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
@@ -1202,13 +1260,15 @@ serve(async (req) => {
           await send(chatId, `Entendi ${valorFmt} — e qual foi o gasto? Responda só com a descrição, ex.: <b>aluguel</b>.\n<i>Se o valor estiver errado, mande só o valor certo.</i>`);
           return new Response("ok");
         }
-         const descriptionHints=expenseHints(msg.text);
+         const replyDate=naturalExpenseDate(msg.text);
+        if(replyDate.error){await send(chatId,replyDate.error);return new Response("ok");}
+        const descriptionHints=expenseHints(replyDate.text);
         const combinado = parseTexto(`${Number(drow.dados.valorPendente).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} ${descriptionHints.text}`);
         if (!combinado || !combinado.valor || combinado.semDescricao) {
           await send(chatId, `Ainda não entendi a descrição. Responda só com o que foi, ex.: <b>aluguel</b> — ou <b>cancelar</b> para desistir.`);
           return new Response("ok");
         }
-        const dados = { valor:combinado.valor,data:combinado.data,loja:combinado.loja,categoria:combinado.categoria,pagamento:descriptionHints.payment||drow.dados.pagamento||"Cartão",pagamentoCerto:!!descriptionHints.payment||!!drow.dados.pagamentoCerto,fastEntry:true,fastSpace:descriptionHints.space||drow.dados.fastSpace,expenseIntent:"gasto" };
+        const dados = { valor:combinado.valor,data:replyDate.date||drow.dados.pendingDate||combinado.data,loja:combinado.loja,categoria:combinado.categoria,pagamento:descriptionHints.payment||drow.dados.pagamento||"Cartão",pagamentoCerto:!!descriptionHints.payment||!!drow.dados.pagamentoCerto,fastEntry:true,fastSpace:descriptionHints.space||drow.dados.fastSpace,expenseIntent:"gasto" };
         const saved=await sb("telegram_pendentes?id=eq."+drow.id+"&user_id=eq."+userId,"PATCH",{dados});
         if(!saved.ok||!saved.data?.length){await send(chatId,"Não consegui atualizar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
         if (combinado.categoria) {
@@ -1244,8 +1304,13 @@ serve(async (req) => {
           return new Response("ok");
         }
       }
-      const hints=expenseHints(msg.text);
-      const p = parseTexto(hints.text);
+      const dated=naturalExpenseDate(msg.text);
+      if(dated.error){await send(chatId,dated.error);return new Response("ok");}
+      const hints=expenseHints(dated.text);
+      const ambiguous=amountAmbiguity(hints.text);
+      if(ambiguous){await send(chatId,ambiguous);return new Response("ok");}
+      const p = parseTexto(hints.text.replace(/(\d)[,.](?=\s+[^\d])/gu,"$1 "));
+      if(p&&dated.date)p.data=dated.date;
       if (!p || !p.valor) {
         await send(chatId, "Não achei um valor aí. Tente assim:\n⌨️ <code>45,90 Bono Mercado</code>\n⌨️ <code>gastei 30 reais no futebol</code>\n📸 Ou envie a foto da notinha.");
         return new Response("ok");
@@ -1253,7 +1318,7 @@ serve(async (req) => {
       if (p.semDescricao) {
         // Só o número, sem descrição: NÃO salva nada — guarda o valor e
         // pergunta o que foi. A descrição vem na próxima mensagem.
-        const pend = await sb("telegram_pendentes", "POST", [{ ...(typedId?{id:typedId}:{}), chat_id: chatId, user_id: userId, dados: { valorPendente:p.valor,aguardandoDescricao:true,fastEntry:true,fastSpace:hints.space,pagamento:hints.payment,pagamentoCerto:!!hints.payment,expenseIntent:"gasto" } }]);
+        const pend = await sb("telegram_pendentes", "POST", [{ ...(typedId?{id:typedId}:{}), chat_id: chatId, user_id: userId, dados: { valorPendente:p.valor,pendingDate:dated.date,aguardandoDescricao:true,fastEntry:true,fastSpace:hints.space,pagamento:hints.payment,pagamentoCerto:!!hints.payment,expenseIntent:"gasto" } }]);
         const pendId = pend.data?.[0]?.id;
         if(typedId&&pend.status===409&&pend.data?.code==="23505")return new Response("ok");
         if(!pend.ok||!pendId){await send(chatId,"Não consegui preparar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
