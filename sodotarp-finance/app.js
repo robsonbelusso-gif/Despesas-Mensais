@@ -893,6 +893,16 @@ function projectionInvoiceCycle(date, card){
  const dueDay=Math.min(due,daysInMonth(dueMonth));
  return {closeMonth,dueMonth,dueDate:dueMonth+"-"+String(dueDay).padStart(2,"0"),atCutoff:day===cutoff};
 }
+function confirmedInvoiceMonth(tx){
+ const month=String(tx?.fatura_confirmada_mes||""),buyMonth=String(tx?.data||"").slice(0,7);
+ return normDesc(tx?.pagamento)==="credito"&&
+  /^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&/^\d{4}-(0[1-9]|1[0-2])$/.test(buyMonth)&&
+  month>=buyMonth&&month<=addMonths(buyMonth,2)?month:null;
+}
+function effectiveInvoiceCycle(tx,card){
+ const realMonth=confirmedInvoiceMonth(tx);
+ return realMonth?{dueMonth:realMonth,atCutoff:false,confirmed:true}:projectionInvoiceCycle(tx.data,card);
+}
 function projectionCardFor(tx,cards){
  const label=normDesc(tx.cartao);
  if(!label||/^(nao identificado|nao se aplica|outro)$/.test(label))return null;
@@ -988,7 +998,7 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
    }
    continue;
   }
-  const cycle=projectionInvoiceCycle(t.data,card);
+  const cycle=effectiveInvoiceCycle(t,card);
   if(!cycle){unknown(id,card);continue;}
   const cents=projectionCents(t.valor);
   push(card,cycle.dueMonth,cents,id,{cutoff:cycle.atCutoff});
@@ -1097,7 +1107,7 @@ function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],
    if(target)addMovement(target,t.valor,method);
    continue;
   }
-  const card=projectionCardFor(t,cards),cycle=projectionInvoiceCycle(t.data,card);
+  const card=projectionCardFor(t,cards),cycle=effectiveInvoiceCycle(t,card);
   if(!cycle){
    // Sem ciclo, não adivinhamos: de uma compra podem resultar até dois
    // saltos mensais (fechamento e vencimento), então o recorte é parcial.
@@ -4211,7 +4221,19 @@ function syncManualExpenseChoices(event){
  if(show&&Array.from(select.options).some(o=>o.value===selected))select.value=selected;
  const card=allowed.find(c=>c.nome===select.value)||null;
  const date=el("f-data").value,unchanged=Boolean(old&&old.data===date&&old.pagamento===value&&old.cartao===select.value);
- const cutoff=value==="Crédito"&&!unchanged&&Boolean(card&&projectionInvoiceCycle(date,card)?.atCutoff);
+ const dateCycle=card&&projectionInvoiceCycle(date,card);
+ const override=el("f-fatura-confirmada"),overrideRow=el("gasto-fatura-confirmada");
+ if(override&&overrideRow){
+  const month=date.slice(0,7);
+  const context=[scope,value,select.value,date].join("|");
+  const isLinked=Boolean(old&&contas.some(c=>c.compra_lancamento_id===old.id));
+  const visible=value==="Crédito"&&Boolean(select.value)&&!isLinked&&Boolean(old||dateCycle?.atCutoff);
+  if(form._invoiceContext!==context){override.value=unchanged?(confirmedInvoiceMonth(old)||""):"";form._invoiceContext=context;}
+  overrideRow.hidden=!visible;override.disabled=!visible;
+  if(manualEntryDate(date)){override.min=month;override.max=addMonths(month,2);}
+  else{override.removeAttribute("min");override.removeAttribute("max");}
+ }
+ const cutoff=value==="Crédito"&&!unchanged&&Boolean(dateCycle?.atCutoff);
  const confirm=el("f-gasto-confirma-corte"),row=el("gasto-confirma-corte"),hint=el("gasto-ciclo-aviso");
  const signature=[scope,value,select.value,card?.id,card?.fechamento_dia,card?.vencimento_dia,date].join("|");
  if(form._manualExpenseConfirmation!==signature){confirm.checked=false;form._manualExpenseConfirmation=signature;}
@@ -4220,6 +4242,7 @@ function syncManualExpenseChoices(event){
    gateNew&&policy.mode==="unavailable"?ENTRY_CARD_POLICY_UNAVAILABLE+" Troque a forma de pagamento para tentar novamente.":
    gateNew&&policy.mode==="restricted"&&!allowed.length?"Não há cartão autorizado para este novo gasto. Escolha outra forma de pagamento.":
    cutoff?"A compra foi no dia do fechamento estimado. Confira em qual fatura entrou. O Finance não consulta o banco.":
+   override&&!override.disabled&&override.value?"O mês informado vale para a fatura. A data da compra no Histórico não muda.":
    value==="Crédito"&&!card?"Escolha um cartão cadastrado neste espaço. Para adicionar um, abra Cartões.":
    value==="Crédito"&&!projectionInvoiceCycle(date,card)&&manualEntryDate(date)?"Cartão sem ciclo configurado: o gasto será salvo, mas não entra na projeção de faturas até configurar o ciclo.":
    legacyMethod?"Forma antiga preservada neste lançamento. Se quiser corrigi-la, escolha Crédito, Débito, Pix ou Dinheiro.":"";
@@ -4371,7 +4394,7 @@ function initForm() {
     }else setText("form-msg","O gasto original não está disponível neste espaço. Preencha um novo lançamento; nenhum registro foi criado.");
   }
 
-  for(const id of ["f-pagamento","f-cartao","f-data","f-interna"])
+  for(const id of ["f-pagamento","f-cartao","f-data","f-interna","f-fatura-confirmada"])
     el(id)?.addEventListener("change",syncManualExpenseChoices);
   syncManualExpenseChoices();
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
@@ -4423,11 +4446,19 @@ function initForm() {
       cartao: pagamento==="Pix"||pagamento==="Dinheiro"||pagamento==="Débito"&&!chosenCard?"Não se aplica":checkedCard?.nome||chosenCard,
       categoria, kind, base: false,
     };
+    const invoiceInput=el("f-fatura-confirmada");
+    const invoiceMonth=invoiceInput&&!invoiceInput.disabled?invoiceInput.value:"";
+    if(invoiceMonth&&!confirmedInvoiceMonth({...tx,fatura_confirmada_mes:invoiceMonth})){
+      setText("form-msg","Informe um mês de fatura entre o mês da compra e os dois seguintes.");return;
+    }
+    if(invoiceMonth)tx.fatura_confirmada_mes=invoiceMonth;
     // Na edição, só os campos do formulário mudam: a hora original, a origem
     // (App/Telegram) e o id ficam como estavam.
     const patch = editTx
       ? { data: tx.data, hora: tx.hora, pessoa: tx.pessoa, pagamento: tx.pagamento, local: tx.local, valor: tx.valor, cartao: tx.cartao, categoria: tx.categoria, kind: tx.kind }
       : tx;
+    if(editTx&&(invoiceMonth||editTx.fatura_confirmada_mes)&&!contas.some(c=>c.compra_lancamento_id===editTx.id))
+      patch.fatura_confirmada_mes=invoiceMonth||null;
     const salvar = async (dados) => {
       if(spaceTipo!==expectedType||HAS_STORE&&Store.space?.workspaceId!==submitWorkspace){
         throw new Error("O espaço mudou. Revise o lançamento antes de salvar.");

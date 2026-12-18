@@ -136,3 +136,21 @@ assert.equal(c.dashboardPaidWithoutCredit("2027-01","2026-12-18",cashBundle,paid
 assert.equal(jan.month.sharedCents,2401);
 assert.equal(jan.next.sharedCents,3333);
 console.log("PASS: saídas pagas sem crédito, baixa na data local, nenhuma duplicação e rateio separado.");
+
+const confirmedCharge=tx("confirmed","2026-12-13",100.50,{pagamento:"Crédito",cartao:c6.nome,fatura_confirmada_mes:"2027-01"});
+const externalCard=tx("external","2026-12-08",55,{pagamento:"Crédito",cartao:"Cartão de outro espaço",fatura_confirmada_mes:"2026-12"});
+const confirmInput={...input,bundle:{accounts:[],payments:[]},shared:null,covered:[]};
+const confirmedLedger=c.buildRealizedExpenses([confirmedCharge,externalCard],[],[]);
+const confirmedProjection=c.buildDashboardProjection({...confirmInput,ledger:confirmedLedger});
+assert.equal(confirmedProjection.month.credit,5500);
+assert.equal(confirmedProjection.month.unknownCount,0);
+assert.equal(confirmedProjection.month.cutoffCount,0);
+assert.equal(confirmedProjection.next.credit,10050);
+assert.equal(confirmedProjection.next.invoiceReview.length,0);
+assert.equal(confirmedLedger.transactions[0].data,"2026-12-13");
+assert.equal(c.effectiveInvoiceCycle({...confirmedCharge,fatura_confirmada_mes:"2027-03"},c6).dueMonth,"2026-12");
+assert.equal(c.confirmedInvoiceMonth({...confirmedCharge,pagamento:"Pix"}),null);
+const forecastConfirmed=c.buildCardInvoiceForecast({cards:[c6],accounts:[],payments:[],ledger:confirmedLedger,baseMonth:"2026-12"});
+assert.equal(forecastConfirmed.cards[0].months.get("2027-01").cents,10050);
+assert.equal(forecastConfirmed.cards[0].months.get("2026-12"),undefined);
+console.log("PASS: mês confirmado corrige o corte sem alterar a compra nem criar duplicata.");
