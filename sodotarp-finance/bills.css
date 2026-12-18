@@ -1,66 +1,60 @@
-.bills-overview {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0;}
-.bills-state-summary {display:grid;gap:7px;padding:18px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-decoration:none;min-width:0;}
-.bills-state-summary strong {font-size:1.25rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
-.bills-state-summary span {font-weight:600;font-size:.9rem;}
-.bills-state-summary small {color:var(--muted);}
-.bills-state-summary[data-state="vencidas"] {border-top:3px solid var(--danger);}
-.bills-state-summary[data-state="proximas"] {border-top:3px solid var(--warn);}
-.bills-state-summary[data-state="pagas"] {border-top:3px solid #44745b;}
-.bills-section {scroll-margin-top:20px;}
-.bills-section-note {font-size:.85rem;line-height:1.5;color:var(--muted);}
-.bills-section > summary {cursor:pointer;font-weight:600;font-size:1.05rem;padding:4px 0;}
-.bill-card[data-bill-state="overdue"] {border-left:3px solid var(--danger);}
-.bill-card[data-bill-state="paid"] {border-left:3px solid #44745b;}
-.bill-due-hint {font-size:.82rem;color:var(--muted);margin:12px 0 0;}
-[data-bill-state="overdue"] .bill-due-hint {color:var(--danger);}
-.bill-pay-primary {min-width:120px;}
-body[data-page="contas"] .bill-actions {align-items:center;}
-body[data-page="contas"] .bill-actions button {min-height:44px;}
-@media(max-width:520px){.bills-overview {gap:7px;}.bills-state-summary {padding:12px 9px;}.bills-state-summary strong {font-size:1rem;}.bills-state-summary span {font-size:.78rem;}.bill-pay-primary {min-width:0;}body[data-page="contas"] .bill-actions .bill-pay-primary {grid-column:1/-1;}}
-
-/* Paid items share one compact list; pending and overdue cards keep their layout. */
-#bills-pagas > summary:focus-visible { outline:2px solid var(--green); outline-offset:4px; }
-#bills-pagas > summary::marker { color:var(--muted); }
-#contas-pagas-total { margin:8px 0 12px; font-size:.88rem; }
-#contas-pagas-list .bill-card[data-bill-state="paid"] {
-  margin:0; padding:14px 0; border:0; border-top:1px solid var(--line); border-radius:0; background:transparent;
+/* Contas a pagar: lista de vencimentos, sem repetir o resumo. */
+body[data-page="contas"] .bills-section[hidden],body[data-page="contas"] #bills-empty-month[hidden]{display:none!important}
+body[data-page="contas"] .finance-bills-head{padding:16px}
+.bills-intro{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.bills-intro h2{margin:0}
+.bills-intro p{margin:3px 0 0}
+.bills-manage{min-height:44px;display:inline-flex;align-items:center;text-decoration:none;white-space:normal}
+.bills-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:10px 14px;margin-top:12px}
+.bills-month{min-width:0}
+#contas-mes-periodo{display:block;font-weight:650;margin-bottom:4px}
+body[data-page="contas"] .bills-month .month-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:5px;margin:0}
+.bills-month button,.bills-payment-filter select{min-height:44px}
+.bills-payment-filter label{margin:0 0 4px}
+.bills-payment-filter select{width:100%;margin:0}
+#atualizado-em:empty,#contas-msg:empty{margin:0;padding:0}
+#contas-msg:not(:empty){padding:8px 0}
+.bills-section{scroll-margin-top:20px}
+.bills-section-heading{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.bills-section-heading>h2,.bills-section-heading>p{margin:0;padding:0}
+.bills-section-heading>p,#contas-pagas-total{font-size:.85rem;font-variant-numeric:tabular-nums}
+.bills-section-note{font-size:.85rem;margin:6px 0}
+.bills-section > summary{cursor:pointer;font-weight:650;font-size:1.05rem;min-height:44px;padding:10px 0}
+#bills-pagas>summary>span+span{margin-left:10px;font-weight:500}
+.bills-extra-section{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.bills-extra-section h3{margin:0 0 6px}
+.bills-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+body[data-page="contas"] .bill-card.bills-line{margin:0;padding:12px 0 8px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:4px 12px}
+body[data-page="contas"] .bills-line .bill-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:10px;align-items:start}
+.bills-line-name{min-width:0}
+.bills-line-name h3{font-size:1rem;margin:0;line-height:1.35;overflow-wrap:anywhere}
+.bills-line .bill-amount{text-align:right;max-width:100%;min-width:0}
+.bills-line .bill-amount strong{margin:0;font-variant-numeric:tabular-nums;font-size:1.03rem;overflow-wrap:anywhere}
+.bills-line[data-bill-state="unconfirmed"] .bill-amount strong{font-size:.88rem;color:var(--muted)}
+.bills-line-meta{display:flex;flex-wrap:wrap;gap:3px 7px;margin:4px 0 0;color:var(--muted);font-size:.8rem}
+.bills-line-meta span+span{border-radius:5px;padding:0 5px;background:var(--surface-muted);overflow-wrap:anywhere}
+.bills-line-meta [data-payment-mode="credit"]{color:var(--green);font-weight:650}
+.bills-line[data-bill-state="overdue"] .bills-line-meta>span:first-child{color:var(--danger)}
+body[data-page="contas"] .bills-line .bill-actions{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0}
+body[data-page="contas"] .bills-line .bill-actions button,.bill-month-value button,.bills-line-detail>summary{min-height:44px;white-space:normal}
+.bills-line .bill-pay-primary{min-width:0}
+.bills-line-detail>summary{font-size:.83rem;cursor:pointer;color:var(--green);padding:11px 0;width:max-content;max-width:100%}
+.bills-line-detail .bill-details,.bills-line-detail .bill-split{margin:4px 0 8px}
+.bills-line-detail .bill-details{gap:6px 12px}
+.bills-line-detail .bill-details dd{overflow-wrap:anywhere}
+.bill-month-value{align-items:end;gap:8px;flex-wrap:wrap;margin:6px 0}
+.bill-month-value label{flex:1 1 140px;min-width:0}
+.bill-month-value input{margin:4px 0 0;width:100%;min-height:44px}
+.bills-section summary:focus-visible,.bills-controls button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+@media(max-width:520px){
+ .bills-controls{grid-template-columns:minmax(0,1fr)}
+ .bills-line .bill-amount{max-width:100%}
 }
-#contas-pagas-list .bill-heading { flex-direction:row; align-items:flex-start; gap:10px; }
-#contas-pagas-list .bill-heading h3 { margin:0 0 5px; line-height:1.35; }
-#contas-pagas-list .bill-amount { text-align:right; max-width:46%; }
-#contas-pagas-list .bill-amount strong { margin-top:1px; font-size:1.12rem; overflow-wrap:anywhere; }
-#contas-pagas-list .bill-tags > span:not(.badge) { padding:0; color:var(--muted); background:transparent; }
-#contas-pagas-list .bill-due-hint { margin:7px 0 0; }
-#contas-pagas-list .bill-details { margin-top:9px; gap:7px 16px; }
-#contas-pagas-list .bill-details dt { margin-bottom:2px; }
-#contas-pagas-list .bill-details dd { font-size:.83rem; }
-#contas-pagas-list .bill-split,
-#contas-pagas-list .bill-installments {
-  display:flex; flex-wrap:wrap; gap:7px 18px; padding:0; margin-top:9px; background:transparent;
+@media(min-width:721px){
+ body[data-page="contas"] .bill-card.bills-line{grid-template-columns:minmax(0,1fr) auto;gap:3px 16px}
+ .bills-line>.bill-heading{grid-column:1/-1}
+ .bills-line>.bills-line-primary{grid-column:2;grid-row:2}
+ .bills-line>.bills-line-detail{grid-column:1;grid-row:2}
+ .bills-line[data-bill-state="unconfirmed"]>.bills-line-detail{grid-row:3}
+ .bills-line>.bill-month-value{grid-column:1/-1;max-width:480px}
 }
-#contas-pagas-list .bill-split > *,
-#contas-pagas-list .bill-installments > * { min-width:0; max-width:100%; }
-#contas-pagas-list .bill-split strong,
-#contas-pagas-list .bill-installments strong { margin-top:0; font-size:.85rem; }
-body[data-page="contas"] #contas-pagas-list .bill-actions {
-  display:flex; flex-wrap:wrap; justify-content:flex-start; gap:2px 10px; margin-top:5px; padding:0; border:0;
-}
-body[data-page="contas"] #contas-pagas-list .bill-actions button {
-  min-height:44px; padding:6px 2px; border:0; text-align:left; background:transparent;
-}
-#contas-pagas-list .bill-actions button:hover,
-#contas-pagas-list .bill-actions button:focus-visible { text-decoration:underline; }
-@media (min-width:721px) {
-  #contas-pagas-list .bill-card[data-bill-state="paid"] {
-    display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:20px; align-items:start;
-  }
-  #contas-pagas-list .bill-card > :not(.bill-actions) { grid-column:1; }
-  body[data-page="contas"] #contas-pagas-list .bill-actions {
-    grid-column:2; grid-row:1; margin:0; justify-content:flex-end;
-  }
-}
-
-.bill-month-value{align-items:end;gap:8px;flex-wrap:wrap;margin:10px 0}
-.bill-month-value label{flex:1 1 160px;min-width:0}
-.bill-month-value input{margin:4px 0 0;width:100%}
-.bill-month-value button{min-height:44px;white-space:normal}
