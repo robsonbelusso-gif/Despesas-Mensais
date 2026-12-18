@@ -58,6 +58,12 @@ body[data-page="login"] > footer { color:#b7b9bf; }
 .login-main .auth-card .install-app-instructions p { margin:0; line-height:1.5; }
 
 @media (max-width:700px) { .login-main {grid-template-columns:minmax(0,1fr);} .login-intro .login-pitch {margin:.25rem 0;} }
+
+.trial-request { margin: 1rem 0; border-top: 1px solid #d5dbe3; padding-top: .9rem; }
+.trial-request a { box-sizing: border-box; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border: 1px solid #64748b; border-radius: 9px; background: #f8fafc; color: #172536; font-weight: 700; line-height: 1.3; }
+.trial-request a:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
+.trial-request p { margin: .45rem 0 0; color: #475569; font-size: .875rem; line-height: 1.4; }
+#form-entrar[hidden] + .trial-request { display: none; }
 </style>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -88,6 +94,7 @@ body[data-page="login"] > footer { color:#b7b9bf; }
           <button class="login-secondary-link" id="reenviar-confirmacao" type="button">Reenviar confirmação</button>
         </div>
       </form>
+      <section class="trial-request" aria-label="Teste grátis"><a href="https://sodotarp.com.br/teste-gratis?app=finance" aria-describedby="trial-request-note">Solicitar teste grátis de 30 dias</a><p id="trial-request-note">Pedido sujeito à aprovação, sem cobrança.</p></section>
       <form id="form-recuperar" hidden>
         <div class="login-field">
           <label for="recuperar-email">E-mail da conta</label>
