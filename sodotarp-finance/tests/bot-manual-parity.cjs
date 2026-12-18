@@ -73,6 +73,40 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  const tap=(f,data,id='tap',chat=7)=>f.webhook({callback_query:{id,data,message:{chat:{id:chat,type:'private'},message_id:42}}});
  const button=(f,text)=>readMessage(f).reply_markup?.inline_keyboard?.flat().find(b=>b.text===text)?.callback_data;
  const pick=async(f,text)=>{const b=button(f,text);assert(b,'missing button '+text);await tap(f,b,text);};
+ for(const [text,shop,space] of [
+  ['120 mercado crédito casal','mercado','Casal'],
+  ['gastei 120 no mercado, no crédito, pro casal','mercado','Casal'],
+  ['PAGUEI 120 NO MERCADO CREDITO CASAL!','mercado','Casal'],
+  ['120 mercado no cartão de crédito pro casal','mercado','Casal'],
+  ['120 mercado, crédito; pessoal','mercado','Pessoal'],
+ ]){
+  const f=fixture();
+  await type(f,text);assert.match(readMessage(f).text,/Qual cartão\/conta/);
+  assert.equal(f.latest().dados.loja.toLowerCase(),shop);
+  assert.equal(f.latest().dados.pagamento,'Crédito');
+  assert.equal(f.latest().dados.fastSpace,space.toLowerCase());
+  assert(!f.messages.some(m=>/Como foi o pagamento|Em qual espaço/.test(m.text||'')));noWrites(f);
+  await pick(f,'Conta exemplo');
+  assert.match(readMessage(f).text,/Confira antes de salvar/);
+  assert(readMessage(f).text.includes('Pagamento: Crédito · Conta exemplo'));
+  assert(readMessage(f).text.includes('Espaço: '+space));noWrites(f);
+  await pick(f,'Confirmar lançamento');
+  assert.equal(f.db.lancamentos.length,1);
+  assert.equal(f.db.lancamentos[0].workspace_id,space==='Casal'?'couple':'actor');
+ }
+ for(const [text,payment,space] of [['120 mercado pix pessoal','Pix','Pessoal'],['120 mercado DINHEIRO CASAL','Dinheiro','Casal']]){
+  const f=fixture();await type(f,text);
+  assert.match(readMessage(f).text,/Confira antes de salvar/);
+  assert(readMessage(f).text.includes('Pagamento: '+payment));
+  assert(readMessage(f).text.includes('Espaço: '+space));
+  assert(!f.messages.some(m=>/Qual cartão|Como foi o pagamento|Em qual espaço/.test(m.text||'')));noWrites(f);
+ }
+ for(const shop of ['Mercado Crédito','Mercado Casal','Mercado Pix','Seguro Veicular Pessoal']){
+  const f=fixture();await type(f,'120 '+shop);
+  assert.match(readMessage(f).text,/Como foi o pagamento/);
+  assert.equal(f.latest().dados.loja,shop);
+  assert.equal(f.latest().dados.fastSpace,null);noWrites(f);
+ }
  let flow=fixture();
  await type(flow,'45,90 mercado'); assert.match(readMessage(flow).text,/Como foi o pagamento/);const firstDraft=flow.latest();
  await type(flow,'45,90 mercado');assert.equal(flow.db.telegram_pendentes.length,1);assert.equal(flow.latest().id,firstDraft.id);

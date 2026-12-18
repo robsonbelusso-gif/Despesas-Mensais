@@ -255,12 +255,24 @@ const SINONIMOS: Record<string, string[]> = {
 };
 
 function expenseHints(text:string){
- let clean=text.trim(),space:string|null=null,payment:string|null=null;
- const target=clean.match(/(?:[,;]\s*|\s+(?:no\s+)?espa[cç]o\s+|\s+para\s+(?:o\s+)?)(casal|pessoal)\s*[.!]?$/i);
- if(target){space=target[1].toLowerCase();clean=clean.slice(0,target.index).trim();}
- const method=clean.match(/\s+(?:no|via|por|em|com)\s+(pix|dinheiro|cr[eé]dito|d[eé]bito)\s*[,.!]?$/i);
- if(method){payment=/^pix$/i.test(method[1])?"Pix":/^dinheiro$/i.test(method[1])?"Dinheiro":/cr/i.test(method[1])?"Crédito":"Débito";clean=clean.slice(0,method.index).trim();}
- return {text:clean,space,payment,quick:!!(space||payment)};
+ let clean=text.normalize("NFC").trim(),space:string|null=null,payment:string|null=null;
+ const prefix=/(?:\s*[,;]\s*(?:(?:no\s+)?espa[cç]o\s+|(?:para\s+(?:o\s+)?|pro\s+))?|\s+(?:(?:no\s+)?espa[cç]o\s+|para\s+(?:o\s+)?|pro\s+))/i.source;
+ const payWord=/(pix|dinheiro|cr[eé]dito|d[eé]bito)/i.source;
+ const explicitSpace=clean.match(new RegExp(prefix+/(casal|pessoal)\s*[.!?]*$/i.source,"i"));
+ if(explicitSpace){space=explicitSpace[1].toLowerCase();clean=clean.slice(0,explicitSpace.index).trim();}
+ const payPrefix=/(?:\s*[,;]\s*(?:(?:no|via|por|em|com)\s+)?|\s+(?:no|via|por|em|com)\s+)(?:cart[aã]o\s+d[eé]\s+)?/i.source;
+ const explicitPayment=clean.match(new RegExp(payPrefix+payWord+/\s*[,.!?]*$/i.source,"i"));
+ const barePair=!explicitSpace&&!explicitPayment
+   ?clean.match(new RegExp(/\s+/.source+payWord+/\s+(casal|pessoal)\s*[.!?]*$/i.source,"i")):null;
+ // A palavra isolada pode ser parte da descrição (ex.: "Mercado Crédito"
+ // ou "Seguro Pessoal"). Sem marcador explícito, só aceitamos o par final.
+ const method=explicitPayment||barePair;
+ if(method){
+  payment=/^pix$/i.test(method[1])?"Pix":/^dinheiro$/i.test(method[1])?"Dinheiro":/^cr/i.test(method[1])?"Crédito":"Débito";
+  if(barePair)space=barePair[2].toLowerCase();
+  clean=clean.slice(0,method.index).trim();
+ }
+ return {text:clean,space,payment};
 }
 // A retry of the same Telegram update must not create a second draft (or expense).
 async function typedExpenseId(updateId:unknown,chatId:number,messageId:unknown,userId:string):Promise<string|null>{
