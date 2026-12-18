@@ -941,7 +941,7 @@ function dashboardPaymentBucket(raw,recorded=""){
 }
 // Fatura do cartão: somente cobranças já identificadas como crédito no
 // espaço atual. O Dashboard soma também as outras formas e contas.
-function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decisions=[],baseMonth,workspaceId=null}){
+function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decisions=[],baseMonth,workspaceId=null,detailMonth=null}){
  const inScope=row=>!workspaceId||!row.workspace_id||row.workspace_id===workspaceId;
  cards=cards.filter(inScope);accounts=accounts.filter(inScope);
  const invoiceByCard=new Map(cards.map(c=>[c,{card:c,months:new Map(),omitted:new Set(),overlaps:new Set()}]));
@@ -964,10 +964,11 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
   const day=Number(card.vencimento_dia);
   return Number.isInteger(day)&&day>=1&&day<=31?month+"-"+String(Math.min(day,daysInMonth(month))).padStart(2,"0"):null;
  };
- const push=(card,month,cents,id,{cutoff=false,part=false,paid=false,programmed=false}={})=>{
+ const push=(card,month,cents,id,{cutoff=false,part=false,paid=false,programmed=false,description=""}={})=>{
   if(!validMonth(month)||!Number.isSafeInteger(cents)||cents<=0){unknown(id,card);return;}
   const group=invoiceByCard.get(card),prev=group.months.get(month)||{cents:0,dueDate:dueDate(month,card),cutoff:0,parts:0,paid:0,programmed:0};
   prev.cents+=cents;if(cutoff)prev.cutoff++;if(part)prev.parts++;if(paid)prev.paid++;if(programmed)prev.programmed++;
+  if(month===detailMonth)(prev.details??=[]).push({description:String(description||"").trim(),cents,part,programmed});
   group.months.set(month,prev);
  };
  const matchesByTx=new Map(ledger.matches.filter(m=>!m.separate&&!m.pending&&inScope(m.transaction)&&inScope(m.account)).map(m=>[m.transaction.id,m]));
@@ -996,7 +997,7 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
   if(!card||isForeign(c,t)||plans.length>1){unknown(id,card);continue;}
   if(match){
    handledPaid.add(match.key);
-   push(card,p.mes,match.amountAdjustment?.actual??projectionCents(t.valor),id,{paid:true,programmed:true});
+   push(card,p.mes,match.amountAdjustment?.actual??projectionCents(t.valor),id,{paid:true,programmed:true,description:t.local||c?.descricao});
    continue;
   }
   if(plans.length===1){
@@ -1009,14 +1010,14 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
     const key=paymentKey(c.id,month),payment=payByKey.get(key);
     handledPaid.add(key);
     const cents=projectionCents(payment?.valor_pago??valorContaNoMes(c,month,ownPayments));
-    push(card,month,cents,id+":"+month,{part:true,paid:Boolean(payment)});
+    push(card,month,cents,id+":"+month,{part:true,paid:Boolean(payment),description:c.descricao||t.local});
    }
    continue;
   }
   const cycle=effectiveInvoiceCycle(t,card);
   if(!cycle){unknown(id,card);continue;}
   const cents=projectionCents(t.valor);
-  push(card,cycle.dueMonth,cents,id,{cutoff:cycle.atCutoff});
+  push(card,cycle.dueMonth,cents,id,{cutoff:cycle.atCutoff,description:t.local});
   if(cents>0)standalone.push({card,month:cycle.dueMonth,cents,t});
  }
  // Uma despesa programada sem compra vinculada entra só pelo valor
@@ -1037,7 +1038,7 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
   if(decision?.lancamento_id&&!distinct(decision.lancamento_id)){
    unknown(key,card);return;
   }
-  push(card,month,cents,key,{paid:Boolean(payment),programmed:true});
+  push(card,month,cents,key,{paid:Boolean(payment),programmed:true,description:payment?.descricao_paga||account.descricao});
  };
  // Baixa de competência anterior só vale com forma e cartão no snapshot,
  // ou com o lançamento conciliado já contado acima.
@@ -1436,6 +1437,12 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
     amount.textContent=brl(cents/100);
     card.sub.append((i?" · ":"")+label+": ",amount);
    });
+  }
+  if(compact){
+   const link=document.createElement("a");link.textContent="Ver faturas do mês";
+   link.href="cartoes.html?fatura="+encodeURIComponent(month)+"#invoice-list";
+   link.setAttribute("aria-label","Ver faturas do mês: "+monthName(month));
+   card.sub.append(document.createElement("br"),link);
   }
  };
  const drawCommitted=projection=>{
