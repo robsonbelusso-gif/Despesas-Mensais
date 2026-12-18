@@ -9,7 +9,7 @@
   <meta property="og:description" content="Organize entradas, despesas e contas a pagar no espaço Pessoal ou Casal.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/">
-<link rel="stylesheet" href="styles.css?v=20261218-sair1">
+<link rel="stylesheet" href="styles.css?v=20261218-clean1">
 <link rel="stylesheet" href="tools.css?v=147">
 <link rel="stylesheet" href="dashboard.css?v=20261218-inicio2">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=family-1">
@@ -66,7 +66,7 @@
     <p id="casal-setup-msg" role="status"></p>
   </section>
 
-  <section class="card dashboard-monthly" id="dashboard-monthly" aria-labelledby="dashboard-title">
+  <section class="card dashboard-monthly finance-page-head" id="dashboard-monthly" aria-labelledby="dashboard-title">
     <div class="dashboard-brief-heading">
       <div><h2 id="dashboard-title">Resumo do mês</h2><p class="muted" id="base-note"></p></div>
       <div class="dashboard-month-control">
@@ -91,14 +91,16 @@
       <div class="dashboard-brief-primary">
         <div class="kpis" id="dashboard-planned-totals" aria-live="polite"></div>
         <p id="dashboard-projection-note" class="dashboard-projection-note" role="status" hidden></p>
+        <details class="filter-panel finance-header-filters"><summary>Filtrar gráficos</summary>
+      <div><label for="dashboard-category">Categoria</label><select id="dashboard-category" aria-describedby="dashboard-category-note"><option value="">Todas as categorias</option></select></div>
+        </details>
       </div>
     </div>
   </section>
   <section class="dashboard-analysis" id="dashboard-visuals" aria-labelledby="dashboard-visuals-title">
     <div class="card dashboard-analysis-controls">
       <div><h2 id="dashboard-visuals-title">Gastos em gráficos</h2>
-        <p class="muted" id="dashboard-category-note">Compras pela data do lançamento e contas já pagas. O filtro abaixo não altera os cartões do topo.</p></div>
-      <div><label for="dashboard-category">Categoria</label><select id="dashboard-category" aria-describedby="dashboard-category-note"><option value="">Todas as categorias</option></select></div>
+        <p class="muted" id="dashboard-category-note">Compras pela data do lançamento e contas já pagas. O filtro de categoria não altera os cartões do topo.</p></div>
     </div>
     <div class="dashboard-visual-grid">
       <div class="dashboard-visual-column">
