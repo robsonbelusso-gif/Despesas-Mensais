@@ -1260,7 +1260,7 @@ function dashboardJointCredit(next,projected,input,workspaceId,decisions){
  const otherCents=others.reduce((sum,x)=>sum+x.cents,0);
  const unallocated=projected.credit-primary.cents-otherCents;
  if(!Number.isSafeInteger(unallocated)||unallocated<0)return null;
- return {primary:primary.cents,otherCents,unallocated,otherCard:others.length===1?others[0].group.card.nome:null};
+ return {primary:primary.cents,otherCents,unallocated};
 }
 
 let overviewBudgetSequence=0;
@@ -1270,18 +1270,18 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  const add=(key,label,value,note,explanation)=>{
   const card=document.createElement("div");card.className="kpi";card.dataset.overview=key;
   const title=document.createElement("div");title.className="label";title.textContent=label;
+  let info=null;
   if(explanation){
-   const info=document.createElement("button");info.className="info-btn";info.type="button";info.textContent="i";
+   info=document.createElement("button");info.className="info-btn";info.type="button";info.textContent="i";
    info.dataset.info=explanation;info.setAttribute("aria-label","Como calculamos: "+label);
    title.append(info);
   }
   const amount=document.createElement("div");amount.className="value";amount.textContent=value;
   const sub=document.createElement("div");sub.className="sub";sub.textContent=note;
-  card.append(title,amount,sub);host.append(card);return {amount,sub};
+  card.append(title,amount,sub);host.append(card);return {amount,sub,info};
  };
  const personal=spaceTipo==="pessoal",memberIds=(membrosCasal||[]).map(m=>m.user_id),uid=Store.uid;
  const coupleSummary=compact&&!personal;
- if(compact)host.dataset.budgetScope=coupleSummary?"casal":"pessoal";
  const ledger=realizedLedger(),next=addMonths(mes,1),covered=[];
  // Reutiliza o vínculo já adotado em Contas, inclusive pendências com gasto
  // correspondente, sem reconciliar nem alterar a baixa nesta tela.
@@ -1306,26 +1306,21 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  const standardBalance=coupleSummary?null:add("balance",compact?"Sobra prevista":"Saldo projetado",personal?"":"Consultando…",compact?"Já desconta o que falta pagar.":"Entradas menos as saídas previstas. Não é saldo bancário.",
   compact?("Soma as entradas e desconta os gastos e vencimentos do mês, inclusive faturas de crédito e contas ainda previstas. "+(personal?"Inclui tua parte das contas do Casal. ":"Inclui os totais pessoais autorizados. ")+"Por isso não é apenas Entrada menos Saiu da conta. Não é saldo bancário e não traz a sobra do mês anterior."):null);
  const joint=coupleSummary?dashboardJointCredit(next,p.next,input,Store.space?.workspaceId,Store.reconciliacoes||[]):null;
- const committed=add("committed",joint?"Sicoob Conjunta no próximo mês":compact?"Crédito no próximo mês":"Já comprometido pro próximo mês","", "",
-  compact?(joint?"Destaca a fatura estimada da Sicoob Conjunta. Abaixo aparecem os outros cartões e, quando houver, estimativas ainda sem atribuição. A soma continua no total do Casal. ":personal?"Mostra as compras e parcelas no crédito previstas para as próximas faturas no teu espaço, incluindo tua parte das contas do Casal programadas no crédito. ":"Mostra as compras e parcelas no crédito previstas para as próximas faturas do Casal. Não inclui gastos pessoais. ")+"O mês considera o fechamento e o vencimento do cartão. Pix, dinheiro, débito e despesas sem forma definida não entram. Confira o valor final no banco.":null);
- const before=coupleSummary?add("before-personal","Sobra só do Casal","Consultando…","Antes das contas pessoais.",
-  "Entradas autorizadas dos dois menos as despesas do Casal previstas para o mês, inclusive faturas e valores ainda a pagar. Não desconta contas pessoais. Não é saldo bancário."):null;
- const balance=standardBalance||add("balance","Sobra com contas pessoais","Consultando…","Desconta também as contas pessoais.",
-  "Da Sobra só do Casal, desconta as contas pessoais autorizadas dos dois, sem mostrar detalhes individuais. Se faltar autorização para entradas ou contas pessoais, a sobra não é exibida. Não é saldo bancário.");
+ const committed=add("committed",coupleSummary?"Crédito do próximo mês":compact?"Crédito no próximo mês":"Já comprometido pro próximo mês","", "",
+  compact?(personal?"Mostra as compras e parcelas no crédito previstas para as próximas faturas no teu espaço, incluindo tua parte das contas do Casal programadas no crédito. ":"Mostra as compras e parcelas no crédito previstas para as próximas faturas do Casal. Não inclui gastos pessoais. ")+"O mês considera o fechamento e o vencimento do cartão. Pix, dinheiro, débito e despesas sem forma definida não entram. Confira o valor final no banco.":null);
+ const balanceHelp="Entradas autorizadas dos dois menos os gastos do Casal previstos para o mês, inclusive faturas e contas ainda a pagar. Só desconta as contas pessoais quando os dois autorizam. Não é saldo bancário.";
+ const balance=standardBalance||add("balance","Sobra prevista","Consultando…","Do mês selecionado",balanceHelp);
  const shareCard=compact&&personal&&shared&&shared.accounts.length
   ?add("couple-share","Minha parte do Casal",brl(p.month.sharedCents/100),"Contas pagas ou previstas",
    "Soma a tua parte nas contas do Casal do mês, conforme o percentual de cada conta. Inclui o que já foi pago e o que ainda vence. Gastos avulsos do Casal sem rateio ficam no Casal e não são divididos automaticamente. Esse valor já entra na Sobra prevista; não some outra vez.")
   :null;
  const drawCommitted=projected=>{
-  committed.amount.textContent=brl((joint?joint.primary:compact?projected.credit:projected.cents)/100);
-  committed.sub.textContent=monthName(next)+(compact?(joint?" · fatura estimada":coupleSummary?" · só cartões do Casal":" · só crédito"):" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":""));
+  committed.amount.textContent=brl((compact?projected.credit:projected.cents)/100);
+  committed.sub.textContent=monthName(next)+(compact?(joint?" · estimativa":coupleSummary?" · só cartões do Casal":" · só crédito"):" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":""));
   if(joint){
-   const line=(label,cents)=>{
-    const br=document.createElement("br"),value=document.createElement("strong");
-    value.textContent=brl(cents/100);committed.sub.append(br,label+": ",value);
-   };
-   if(joint.otherCents)line(joint.otherCard?"Outros cartões ("+joint.otherCard+")":"Outros cartões",joint.otherCents);
-   if(joint.unallocated)line("Crédito previsto sem detalhar",joint.unallocated);
+   const items=["Sicoob Conjunta: "+brl(joint.primary/100),"Outros cartões: "+brl(joint.otherCents/100)];
+   if(joint.unallocated)items.push("Sem detalhe: "+brl(joint.unallocated/100));
+   committed.sub.append(document.createElement("br"),items.join(" · "));
   }
   if(compact){
    const notice=el("dashboard-projection-note");
@@ -1370,7 +1365,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  }
  const ws=Store.space?.workspaceId,key=uid+":"+ws+":"+mes;
  if(!uid||!ws||!HAS_AUTH||!Auth.isEnabled()){
-  income.amount.textContent="Não disponível";balance.amount.textContent="Não disponível";if(before)before.amount.textContent="Não disponível";return;
+  income.amount.textContent="Não disponível";balance.amount.textContent="Não disponível";return;
  }
  if(!overviewBudgetPending.has(key)){
   const request=Auth.client().then(client=>client.rpc("finance_orcamento_casal",{p_workspace:ws,p_mes:mes})).then(r=>{if(r.error)throw r.error;return r.data;});
@@ -1384,17 +1379,22 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   const ready=field=>paired&&members.every(m=>m[field==="entradas"?"compartilha_entradas":"compartilha_contas"]&&m[field]!=null&&Number.isFinite(Number(m[field])));
   const incoming=ready("entradas")?members.reduce((n,m)=>n+projectionCents(m.entradas),0):null;
   income.amount.textContent=incoming==null?"Aguardando autorização":brl(incoming/100);
-  if(before){
-   if(incoming==null)before.amount.textContent="Aguardando autorização";
-   else{
-    const result=(incoming-p.month.cents)/100;
-    before.amount.textContent=brl(result);
-    if(result<0)before.amount.style.color="var(--danger)";
+  const billsShared=ready("contas_pessoais");
+  const personalBills=billsShared?members.reduce((n,m)=>n+projectionCents(m.contas_pessoais),0):null;
+  if(coupleSummary){
+   if(incoming==null){balance.amount.textContent="Aguardando autorização";return;}
+   const coupleOnly=(incoming-p.month.cents)/100;
+   if(!billsShared){
+    balance.amount.textContent=brl(coupleOnly);
+    if(coupleOnly<0)balance.amount.style.color="var(--danger)";
+    balance.sub.textContent="Só o Casal · contas pessoais não incluídas";
+    balance.info.dataset.info=balanceHelp+" Sobra só do Casal: "+brl(coupleOnly)+". Contas pessoais não incluídas.";
+    return;
    }
+   balance.sub.textContent="Inclui contas pessoais compartilhadas";
+   balance.info.dataset.info=balanceHelp+" Sobra só do Casal: "+brl(coupleOnly)+". Contas pessoais compartilhadas: "+brl(personalBills/100)+".";
   }
-  if(!ready("contas_pessoais")){balance.amount.textContent="Aguardando autorização";return;}
-  const personalBills=members.reduce((n,m)=>n+projectionCents(m.contas_pessoais),0);
-  if(coupleSummary)balance.sub.textContent="Contas pessoais compartilhadas: "+brl(personalBills/100);
+  if(!billsShared){balance.amount.textContent="Aguardando autorização";return;}
   const total=p.month.cents+personalBills;
   if(!compact){out.amount.textContent=brl(total/100);out.sub.textContent="Despesas do Casal por vencimento e contas pessoais autorizadas. "+estimate(p.month);}
   if(incoming==null){balance.amount.textContent="Aguardando autorização";return;}
@@ -1402,7 +1402,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   if(!compact&&p.month.unknownCount)balance.sub.textContent+=" Projeção parcial.";
  }).catch(()=>{
   if(!stillCurrent())return;
-  income.amount.textContent="Não disponível";balance.amount.textContent="Não disponível";if(before)before.amount.textContent="Não disponível";
+  income.amount.textContent="Não disponível";balance.amount.textContent="Não disponível";
   income.sub.textContent="Não foi possível consultar os totais autorizados. Atualize a tela.";
  });
 }
