@@ -36,6 +36,7 @@
     const get=id=>document.getElementById("mei-"+id);
     const form=get("form"), fields=keys.map(get), month=get("mes"), status=get("status");
     const save=get("save"), ajustes=get("ajustes"), excecao=get("excecao"), historico=get("historico");
+    const content=get("conteudo"), loading=get("carregando");
     const expenses=["das","assinaturas"];
     const monthSelect=get("mes-visivel"), yearSelect=get("ano"), prev=get("anterior"), next=get("proximo"), current=get("atual");
     const fmt=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
@@ -146,10 +147,18 @@
       }catch{status.textContent="Não consegui exportar os dados do MEI.";}
       finally{exportButton.disabled=false;}
     });
+    get("editar-percentual").addEventListener("click",()=>{
+      ajustes.open=true;
+      fields[4].focus();
+    });
     async function load(){
       const seq=++serial, selected=month.value;
-      historico.hidden=true;form.hidden=true;loaded="";dirty=false;saved=null;padrao=null;excecao.checked=false;excecao.disabled=true;fields.forEach(f=>{f.value="";f.disabled=true;});render();
       if(!validMonth(selected)){status.textContent="Selecione um mês válido.";return;}
+      // Conserva a altura anterior enquanto os dados chegam, sem expor valores do mês errado.
+      content.style.minHeight=content.offsetHeight+"px";
+      content.setAttribute("aria-busy","true");
+      loading.hidden=false;
+      historico.hidden=true;form.hidden=true;loaded="";dirty=false;saved=null;padrao=null;excecao.checked=false;excecao.disabled=true;fields.forEach(f=>{f.value="";f.disabled=true;});render();
       status.textContent="Carregando mês…";
       try{
         const date=selected+"-01";
@@ -178,7 +187,15 @@
         });
         ajustes.open=!inherited;
         status.textContent=data?.mes===selected+"-01"?"Mês salvo.":inherited?"Ajustes sugeridos do último mês. Informe a entrada.":"Primeiro mês: confira os ajustes e informe o percentual.";
-      }catch{if(seq===serial)status.textContent="Não consegui carregar o mês. Verifique a conexão e atualize a página.";}
+      }catch{
+        if(seq===serial)status.textContent="Não consegui carregar o mês. Verifique a conexão e atualize a página.";
+      }finally{
+        if(seq===serial){
+          loading.hidden=true;
+          content.style.minHeight="";
+          content.setAttribute("aria-busy","false");
+        }
+      }
       render();
     }
     fields.forEach(f=>f.addEventListener("input",()=>{dirty=true;render();}));

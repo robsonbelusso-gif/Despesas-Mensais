@@ -59,3 +59,14 @@
 @media(min-width:720px){.mei-capture{grid-template-columns:minmax(0,1fr) minmax(250px,1fr);align-items:center}.mei-summary .mei-fields{grid-template-columns:repeat(4,minmax(0,1fr))}.mei-archive-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.mei-archive-tiles>div:last-child{grid-column:auto}}
 @media(max-width:350px){.mei-periodo{grid-template-columns:39px minmax(0,1fr) 39px}.mei-periodo-datas select{font-size:16px;padding-inline-start:2px}.mei-settings .mei-fields{grid-template-columns:1fr}}
 @media(max-width:899px){body[data-page="mei"] nav.topnav{display:none}}
+
+/* O fundo claro da página fica contínuo mesmo durante o carregamento no iOS. */
+html.mei-page{background:var(--bg)}
+.mei-loading{display:grid;gap:13px;min-height:clamp(170px,42vh,280px);align-content:start}
+.mei-loading span{display:block;height:16px;width:min(76%,260px);border-radius:8px;background:var(--surface-muted)}
+.mei-loading span:nth-child(2){width:min(52%,190px)}
+.mei-loading span:nth-child(3){height:60px;width:100%;margin-top:3px}
+.mei-summary-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px;margin-bottom:6px}
+.mei-summary-heading h3{margin:0}
+.mei-edit-percent{min-height:44px;background:none;border:0;padding:4px 2px;color:#903704;font:700 .82rem/1.25 system-ui,sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.mei-edit-percent:focus-visible{outline:2px solid #903704;outline-offset:2px}
