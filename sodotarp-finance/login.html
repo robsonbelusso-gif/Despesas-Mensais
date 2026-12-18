@@ -35,21 +35,33 @@ body[data-page="login"] > header { background:#18191b; border-bottom:1px solid #
 .login-main .auth-card .muted { line-height:1.5; }
 .login-main .auth-card input { min-height:48px; font-size:16px; }
 .login-main .auth-card button[type="submit"] { min-height:48px; background:#ff9a4e; color:#22170e; font-weight:750; }
-.login-main .auth-card #form-entrar > button[type="submit"] { margin-block:1rem .625rem; }
+
 .login-main .auth-card button[type="button"] { min-height:44px; }
-.login-trial { margin:1rem 0; padding-top:1rem; border-top:1px solid #d9d1c9; }
-.login-trial a { display:flex; min-height:44px; padding:.625rem .75rem; box-sizing:border-box; justify-content:center; align-items:center; border:1px solid #a74b10; border-radius:.625rem; background:#fff3e8; color:#66320c; font-weight:750; line-height:1.35; text-align:center; text-decoration:none; }
-.login-trial a:hover { background:#ffe7d0; }
-.login-trial p { margin:.45rem 0 0; }
-#form-entrar[hidden] + .login-trial { display:none; }
 body[data-page="login"] > footer { color:#b7b9bf; }
 .login-main .auth-card .password-toggle { color:#515966; }
 .login-main .auth-card #login-msg:empty { display:none; }
+.login-main .auth-card .login-intro-note { margin:.45rem 0 1rem; }
+.login-main .auth-card form:not([hidden]) { display:grid; gap:.9rem; margin-block:0; }
+.login-main .auth-card input { width:100%; margin:0; }
+.login-field { display:grid; gap:.35rem; }
+.login-field label { color:#343940; font-weight:650; margin:0; }
+.login-main .auth-card form > button[type="submit"] { margin:.25rem 0 0; }
+.login-secondary-actions { display:flex; flex-wrap:wrap; gap:.25rem .75rem; align-items:center; }
+.login-secondary-actions > button {
+  padding:.4rem 0; border:0; background:transparent; color:#414750; text-align:left;
+  text-decoration:underline; text-underline-offset:.18em;
+}
+.login-main .auth-card .login-footer-links { border-top:1px solid #dedfe2; margin-top:.9rem; padding-top:.9rem; }
+.login-main .auth-card .login-footer-links p { margin:0 0 .75rem; }
+.login-main .auth-card [data-install-app] { margin-top:.75rem; }
+.login-main .auth-card .install-app-instructions { margin-top:.65rem; padding:.65rem .75rem; color:#414750; background:#f5f6f8; border-radius:.5rem; }
+.login-main .auth-card .install-app-instructions p { margin:0; line-height:1.5; }
+
 @media (max-width:700px) { .login-main {grid-template-columns:minmax(0,1fr);} .login-intro .login-pitch {margin:.25rem 0;} }
 </style>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><script src="./instalar-app.js?v=1" defer></script></head>
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><script src="./instalar-app.js?v=2" defer></script></head>
 <body data-page="login">
 <header>
   <div class="login-top"><h1>Sodotarp Finance</h1><a class="login-back" href="https://sodotarp.com.br/" data-sodotarp-return hidden>← Voltar ao site Sodotarp</a></div>
@@ -60,35 +72,43 @@ body[data-page="login"] > footer { color:#b7b9bf; }
     <h2>Entrar no app</h2>
     <p class="muted" id="login-off" hidden>O login ainda não está ativado neste app — ele só passa a valer depois que o Supabase for configurado e o Auth ligado (ver SUPABASE_SETUP.md). Por enquanto o app funciona sem login: <a href="index.html">voltar ao Dashboard</a>.</p>
     <div id="login-forms">
-      <p class="muted">Novos cadastros estão pausados. Se você já tem conta, entre normalmente.</p>
+      <p class="muted login-intro-note">Novos cadastros estão pausados. Se você já tem conta, entre normalmente.</p>
       <form id="form-entrar">
-        <label for="login-email">E-mail</label>
-        <input id="login-email" type="email" required autocomplete="email" placeholder="voce@email.com">
-        <label for="login-senha">Senha</label>
-        <input id="login-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
+        <div class="login-field">
+          <label for="login-email">E-mail</label>
+          <input id="login-email" type="email" required autocomplete="email" placeholder="voce@email.com">
+        </div>
+        <div class="login-field">
+          <label for="login-senha">Senha</label>
+          <input id="login-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
+        </div>
         <button class="btn btn-block" type="submit">Entrar</button>
-        <button class="btn-ghost" type="button" id="esqueci-senha">Esqueci minha senha</button>
-        <button class="login-secondary-link" id="reenviar-confirmacao" type="button">Reenviar confirmação</button>
+        <div class="login-secondary-actions" role="group" aria-label="Ajuda para entrar">
+          <button class="btn-ghost" type="button" id="esqueci-senha">Esqueci minha senha</button>
+          <button class="login-secondary-link" id="reenviar-confirmacao" type="button">Reenviar confirmação</button>
+        </div>
       </form>
-      <aside class="login-trial" aria-label="Teste grátis">
-        <a href="mailto:suporte@sodotarp.com.br?subject=Sodotarp%20Finance%20%7C%20Solicita%C3%A7%C3%A3o%20de%20teste%20gr%C3%A1tis&amp;body=Ol%C3%A1%2C%20gostaria%20de%20solicitar%2030%20dias%20gr%C3%A1tis%20no%20Sodotarp%20Finance.">Solicitar teste grátis de 30 dias</a>
-        <p class="muted">Abre um rascunho no seu app de e-mail. O acesso depende de aprovação e não há cobrança.</p>
-      </aside>
       <form id="form-recuperar" hidden>
-        <label for="recuperar-email">E-mail da conta</label>
-        <input id="recuperar-email" type="email" required autocomplete="email">
+        <div class="login-field">
+          <label for="recuperar-email">E-mail da conta</label>
+          <input id="recuperar-email" type="email" required autocomplete="email">
+        </div>
         <button class="btn btn-block" type="submit">Enviar link de recuperação</button>
         <button class="btn-ghost" type="button" id="voltar-login">Voltar para o login</button>
       </form>
       <form id="form-nova-senha" hidden>
-        <label for="nova-senha">Nova senha (mín. 6 caracteres)</label>
-        <input id="nova-senha" type="password" required minlength="6" autocomplete="new-password">
-        <label for="confirmar-nova-senha">Confirmar nova senha</label>
-        <input id="confirmar-nova-senha" type="password" required minlength="6" autocomplete="new-password">
+        <div class="login-field">
+          <label for="nova-senha">Nova senha (mín. 6 caracteres)</label>
+          <input id="nova-senha" type="password" required minlength="6" autocomplete="new-password">
+        </div>
+        <div class="login-field">
+          <label for="confirmar-nova-senha">Confirmar nova senha</label>
+          <input id="confirmar-nova-senha" type="password" required minlength="6" autocomplete="new-password">
+        </div>
         <button class="btn btn-block" type="submit">Salvar nova senha</button>
       </form>
       <p id="login-msg" role="status"></p>
-      <p class="muted">Consulte os <a href="termos.html">Termos de Uso e Privacidade</a>. Depois de entrar, você deverá lê-los e aceitá-los para usar o app.</p>
+      <div class="login-footer-links"><p class="muted">Ao entrar, leia e aceite os <a href="termos.html">Termos de Uso e Privacidade</a>.</p></div>
     </div>
     <div data-install-app="instalar-instrucoes-login" hidden></div>
   </section>
