@@ -81,10 +81,12 @@ function renderFavorites() {
       document.getElementById('f-local').value = item.local;
       document.getElementById('f-valor').value = formatMoneyValue(item.valor);
       document.getElementById('f-data').value = todayISO();
-      for (const [id, value] of [['f-pagamento', item.pagamento], ['f-cartao', item.cartao], ['f-categoria', item.categoria]]) {
-        const field = document.getElementById(id);
-        if ([...field.options].some((option) => option.value === value)) field.value = value;
+      const category = document.getElementById('f-categoria');
+      if ([...category.options].some((option) => option.value === item.categoria)) category.value=item.categoria;
+      for(const id of ['f-pagamento','f-cartao']){
+        const field=document.getElementById(id);field.value='';field.dispatchEvent(new Event('change',{bubbles:true}));
       }
+      document.getElementById('f-data').dispatchEvent(new Event('change',{bubbles:true}));
       document.getElementById('f-valor').focus();
       featureMessage('Favorito preenchido. Confira e toque em Lançar gasto para registrar.');
     });
