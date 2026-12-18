@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="styles.css?v=20261218-sair1">
 <link rel="stylesheet" href="tools.css?v=147">
 <link rel="stylesheet" href="report.css?v=20261216-mobile2">
-<link rel="stylesheet" href="dashboard.css?v=20261216-resumo1">
+<link rel="stylesheet" href="dashboard.css?v=20261218-inicio2">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=family-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png?v=family-1">
 <link rel="manifest" href="manifest.json?v=family-1">
@@ -89,7 +89,7 @@
     <div id="rel-pessoa"></div>
     <span class="muted" id="atualizado-em" role="status"></span>
   </section>
-  <section class="card"><h2>Realizado, pendências e saldo</h2><div class="kpis" id="report-account-totals"></div><div id="report-account-list"></div><p class="muted">Segue o mês do relatório e o espaço selecionado. Previsão de gasto é realizado mais contas pendentes sem lançamento correspondente. O saldo previsto desconta essa previsão das entradas; no Pessoal inclui sua parte das contas do Casal. No Casal, contas pessoais dependem de autorização e gastos avulsos pessoais não são compartilhados. Não é extrato nem saldo bancário. Baixas são atribuídas ao mês de competência.</p></section>
+  <section class="card"><h2>Realizado, pendências e saldo</h2><div class="kpis" id="report-account-totals"></div><a class="btn-ghost" id="report-open-accounts" href="contas.html">Abrir Contas a pagar</a><p class="muted">Segue o mês do relatório e o espaço selecionado. Previsão de gasto é realizado mais contas pendentes sem lançamento correspondente. O saldo previsto desconta essa previsão das entradas; no Pessoal inclui sua parte das contas do Casal. No Casal, contas pessoais dependem de autorização e gastos avulsos pessoais não são compartilhados. Não é extrato nem saldo bancário. Baixas são atribuídas ao mês de competência.</p></section>
   <section class="card" id="couple-month-summary" hidden></section>
   <details class="card report-analysis" id="report-account-detail">
     <summary>Ver situação das contas e comparação detalhada</summary>
@@ -106,6 +106,79 @@
   </section>
     <section class="card" id="dashboard-month-comparison"></section>
   </details>
+  <details class="card report-analysis">
+    <summary>Ver gráficos por classe, pagamento, cartão e dia</summary>
+    <div id="dashboard-visuals" class="dashboard-visual-grid">
+        <section class="card dashboard-visual" data-dashboard-chart="classes" aria-labelledby="dashboard-title-classes">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-classes">Gastos por classe</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Gastos por classe">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-classes">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-classes">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-classes"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-classes" hidden>
+            <table aria-label="Gastos por classe"><thead><tr><th scope="col">Classe</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+        <section class="card dashboard-visual" data-dashboard-chart="payment" aria-labelledby="dashboard-title-payment">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-payment">Por pagamento</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por pagamento">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-payment">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-payment">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-payment"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-payment" hidden>
+            <table aria-label="Por pagamento"><thead><tr><th scope="col">Pagamento</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+        <section class="card dashboard-visual" data-dashboard-chart="card" aria-labelledby="dashboard-title-card">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-card">Por cartão ou conta</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por cartão ou conta">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-card">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-card">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-card"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-card" hidden>
+            <table aria-label="Por cartão ou conta"><thead><tr><th scope="col">Cartão ou conta</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+    <section class="card dashboard-visual" data-dashboard-chart="daily" aria-labelledby="dashboard-title-daily">
+      <header class="dashboard-visual-header">
+        <h3 id="dashboard-title-daily">Evolução diária</h3>
+        <div class="dashboard-view-switch" role="group" aria-label="Visualização: Evolução diária">
+          <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-daily">Gráfico</button>
+          <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-daily">Tabela</button>
+        </div>
+      </header>
+      <p class="muted dashboard-visual-note">Somente despesas com data de lançamento; baixas avulsas aparecem nos demais gráficos.</p>
+      <div id="dashboard-graph-daily">
+        <p class="legend" id="dashboard-daily-legend"></p>
+        <p id="dashboard-daily-readout" class="dashboard-daily-readout" aria-live="polite"></p>
+        <div class="vbars dashboard-chart-scroll" id="dashboard-daily-bars"></div>
+      </div>
+      <div class="dashboard-visual-table" id="dashboard-table-daily" hidden>
+        <table aria-label="Evolução diária"><thead><tr><th scope="col">Dia</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
+    </div>
+  </details>
+  <details class="card dashboard-more-kpis">
+    <summary>Mais indicadores do mês</summary>
+    <div class="kpis">
+      <div class="kpi"><div class="label">Realizado na análise</div><div class="value" id="kpi-total">—</div><div class="sub" id="kpi-count"></div></div>
+      <div class="kpi" id="kpi-card-robson" hidden><div class="label" id="kpi-robson-label"></div><div class="value" id="kpi-robson">—</div><div class="sub" id="kpi-robson-sub"></div></div>
+      <div class="kpi" id="kpi-card-yanca" hidden><div class="label" id="kpi-yanca-label"></div><div class="value" id="kpi-yanca">—</div><div class="sub" id="kpi-yanca-sub"></div></div>
+      <div class="kpi"><div class="label">Média por despesa</div><div class="value" id="kpi-ticket">—</div><div class="sub" id="kpi-ticket-sub"></div></div>
+      <div class="kpi"><div class="label">Lançamentos no app</div><div class="value" id="kpi-novos">—</div><div class="sub" id="kpi-novos-sub"></div></div>
+      <div class="kpi"><div class="label">Dias com lançamentos</div><div class="value" id="kpi-dias">—</div></div>
+    </div>
+  </details>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
@@ -115,7 +188,7 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-sair1"></script>
+<script src="app.js?v=20261218-inicio2"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
