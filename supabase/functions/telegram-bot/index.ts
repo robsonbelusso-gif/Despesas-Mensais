@@ -363,15 +363,41 @@ function directionOrInstallmentHint(text:string):string|null{
   return "Parece uma transferência, um estorno ou um reembolso, não um gasto comum. Confira no app. Não salvei nada.";
  return null;
 }
-function amountAmbiguity(text:string):string|null{
- const tokens=text.match(/-?\d[\d.,]*/gu)||[];
- if(tokens.length>1)return "Encontrei mais de um número. Envie um gasto por mensagem, só com o valor total e a descrição. Ex.: 45,90 mercado. Não salvei nada.";
- return null;
+function typedExpenseAmount(text:string){
+ const amounts=Array.from(text.matchAll(/(?:R\$\s*)?(-?\d(?:[\d.,]*\d)?)(?:[ \t]+reais?(?![\p{L}\p{N}_]))?/giu));
+ if(amounts.length<=1)return {amount:amounts[0],ambiguous:false,numberedName:false};
+ const end=(m:RegExpMatchArray)=>m.index!+m[0].length;
+ const quotes=[...text.matchAll(/"[^"\n]+"|“[^”\n]+”/gu)].filter(q=>/\p{L}/u.test(q[0]));
+ const inQuote=(m:RegExpMatchArray)=>quotes.some(q=>m.index!>q.index!&&end(m)<q.index!+q[0].length);
+ const outside=amounts.filter(m=>!inQuote(m));
+ const labeled=outside.filter(m=>/^r\$/iu.test(m[0])||/[ \t]reais?$/iu.test(m[0]));
+ const isLeading=(m:RegExpMatchArray)=>/^(?:(?:eu|gastei|paguei|comprei|foi|custou|lance|lança|lançar|registre|registrar|lançamento|de)\s+)*$/iu.test(text.slice(0,m.index));
+ const amount=labeled.length===1?labeled[0]:labeled.length===0?outside.find(isLeading):undefined;
+ const reject={amount:undefined,ambiguous:true,numberedName:false};
+ if(!amount)return reject;
+ const other=outside.filter(m=>m!==amount);
+ if(other.length===0)return {amount,ambiguous:false,numberedName:true};
+ if(other.length!==1)return reject;
+ const name=other[0];
+ if(!/^\d{1,4}$/u.test(name[0])||!/^\s*[\p{L}]/u.test(text.slice(end(name))))return reject;
+ const beforeName=text.slice(0,name.index);
+ const place="(?:no|na|nos|nas|em|do|da)(?:\\s+(?:local|estabelecimento))?";
+ let plausible=false;
+ if(name.index!>=end(amount)){
+  const gap=text.slice(end(amount),name.index);
+  plausible=new RegExp("^\\s+"+place+"\\s+$","iu").test(gap)
+    ||(labeled.length===1&&/^[ \t]+$/u.test(gap))
+    ||(isLeading(amount)&&/^\s+$/u.test(gap)&&(/\r?\n/u.test(gap)||(/^\d+[.,]\d{1,2}$/u.test(amount[1])&&/^\p{L}/u.test(text.slice(end(name))))));
+ }else if(labeled.length===1){
+  plausible=/^\s*$/u.test(beforeName)||new RegExp("(?:^|\\s)"+place+"\\s+$","iu").test(beforeName);
+  if(/(?:\be|\bou|\bmais|[+;/])\s*$/iu.test(text.slice(end(name),amount.index)))plausible=false;
+ }
+ return plausible?{amount,ambiguous:false,numberedName:true}:reject;
 }
 
-function parseTexto(texto: string) {
+function parseTexto(texto: string, chosenAmount?:RegExpMatchArray, numberedName=false) {
   // "1.300" é milhar (1300); "1.300,00" também. "45.90" é decimal (45,90).
-  const m = texto.match(/(?:R\$\s*)?(-?\d[\d.,]*)/i);
+  const m = chosenAmount ?? texto.match(/(?:R\$\s*)?(-?\d[\d.,]*)/i);
   if (!m) return null;
   const valor = brToNum(m[1]);
   if(!Number.isFinite(valor)||valor<=0)return null;
@@ -382,6 +408,7 @@ function parseTexto(texto: string) {
   resto=resto.replace(/^(?:o\s+)?valor\s+(?:correto|certo)\s+(?:é|e)\s+/iu,"");
   const prefix=/^(?:gastei|gastou|gastos|paguei|pagou|comprei|comprou|custou|foi|reais|real|no|na|nos|nas|em|com|por|pra|para|pago|paga)(?![\p{L}\p{N}_])\s*/iu;
   while(prefix.test(resto))resto=resto.replace(prefix,"").trim();
+  if(numberedName)resto=resto.replace(/^(?:local|estabelecimento)\s+(?=\d|["“])/iu,"");
   // categoria por nome exato ou sinônimo ("futebol" → Lazer)
   let categoria: string | null = null;
   let palavraCat = "";
@@ -390,7 +417,9 @@ function parseTexto(texto: string) {
     if (achado) { categoria = cat; palavraCat = achado; break; }
     if (new RegExp(`\\b${cat.replace("/", "\\/")}\\b`, "i").test(resto)) { categoria = cat; palavraCat = cat; break; }
   }
-  let loja = resto;
+  let loja = numberedName&&categoria==="Restaurante/Delivery"
+    ?resto.replace(/(?:\s*[,;]\s*|\s+categoria\s*:?\s*)delivery\s*[.!]?$/iu,"").replace(/\s+restaurante\s*\/\s*delivery\s*[.!]?$/iu,"").replace(/\s+delivery\s*[.!]?$/u,"").trim()
+    :resto;
 
   if (!loja) loja = palavraCat ? palavraCat.charAt(0).toUpperCase() + palavraCat.slice(1) : "Gasto manual";
   // semDescricao: sobrou só o número (ex.: "1.300" sozinho) — o bot não
@@ -494,7 +523,18 @@ async function chooseExpenseCard(opts:any,d:any,cards:any[]){
  const revision=Number(d.strictCardRevision||0)+1,available=cards.slice(0,24);
  const buttons=available.map((c,i)=>({text:String(c.nome),callback_data:"car:"+opts.pendId+":"+revision+"."+i}));
  const rows:any[]=[];
- for(let i=0;i<buttons.length;i+=2)rows.push(buttons.slice(i,i+2));
+ let pair:typeof buttons=[];
+ for(const button of buttons){
+  if(button.text.length>=19||/^mercado pago(?:\s|$)/u.test(normalizar(button.text))){
+   if(pair.length)rows.push(pair);
+   pair=[];
+   rows.push([button]);
+  }else{
+   pair.push(button);
+   if(pair.length===2){rows.push(pair);pair=[];}
+  }
+ }
+ if(pair.length)rows.push(pair);
  if(d.pagamento==="Débito")rows.push([{text:"Sem conta informada",callback_data:"car:"+opts.pendId+":"+revision+".none"}]);
  if(!available.length&&d.pagamento==="Crédito")rows.push([{text:"Cadastrar cartão no Finance",url:"https://finance.sodotarp.com.br/cartoes.html"},{text:"Tentar novamente",callback_data:"cfr:"+opts.pendId+":"+revision}]);
  rows.push([{text:"❌ Cancelar",callback_data:"cancel:"+opts.pendId}]);
@@ -1528,9 +1568,13 @@ serve(async (req) => {
       const contradiction=expenseContradiction(dated.text);
       if(contradiction){await send(chatId,contradiction);return new Response("ok");}
       const hints=expenseHints(dated.text);
-      const ambiguous=amountAmbiguity(hints.text);
-      if(ambiguous){await send(chatId,ambiguous);return new Response("ok");}
-      const p = parseTexto(hints.text.replace(/(\d)[,.](?=\s+[^\d])/gu,"$1 "));
+      const expenseText=hints.text.replace(/(\d)[,.](?=\s+[^\d])/gu,"$1 ");
+      const selected=typedExpenseAmount(expenseText);
+      if(selected.ambiguous){
+        await send(chatId,"Não consegui separar o valor do nome. Envie um gasto por mensagem e indique o valor com R$, por exemplo: R$ 105 no 66 Burger, delivery. Não salvei nada.");
+        return new Response("ok");
+      }
+      const p = parseTexto(expenseText,selected.amount,selected.numberedName);
       if(p&&dated.date)p.data=dated.date;
       if (p&&!validExpenseAmount(p.valor)){await send(chatId,"O valor precisa ser positivo e ter no máximo duas casas decimais. Nada foi salvo.");return new Response("ok");}
       if (!p || !p.valor) {
