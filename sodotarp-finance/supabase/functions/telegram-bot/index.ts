@@ -563,6 +563,11 @@ async function marcarContaPaga(conta,mes:string,userId:string):Promise<string>{
 function botAmount(c,mes){
  if(c.recorrencia_variavel_desde&&mes>=c.recorrencia_variavel_desde){const value=c.valores_mensais?.[mes];return typeof value==="number"&&Number.isFinite(value)&&value>0?value:null;}
 
+ if(c.categoria==="Única"&&c.classe==="Fixa"){
+  const values=c.valores_fixos_vigencias||{};
+  const m=Object.keys(values).filter(k=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k)&&k>=c.inicio_mes&&k<=mes&&Number.isFinite(values[k])&&values[k]>0).sort().at(-1);
+  if(m)return values[m];
+ }
  const n=Number(c.parcelas_total||c.parcelas||1),v=Number(c.valor_parcela),total=Number(c.valor_total),start=c.inicio_mes;
  const i=start?(Number(mes.slice(0,4))-Number(start.slice(0,4)))*12+Number(mes.slice(5))-Number(start.slice(5)):-1;
  return c.categoria==="Parcelado"&&i===n-1&&Math.abs(total-v*n)<=n*0.01+0.000001?Math.round((total-v*(n-1))*100)/100:v;
