@@ -1081,7 +1081,7 @@ function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],
    for(const key of Object.keys(own))own[key]+=couple[key];
    sharedCents=couple.cents;
   }
-  return {...own,sharedCents,unknownCount:0,cutoffCount:0};
+  return {...own,sharedCents,unknownCount:0,cutoffCount:0,invoiceReview:[]};
  };
  const result={month:amountFor(period),next:amountFor(nextMonth),nextMonth};
  const addMovement=(target,value,method)=>{
@@ -1097,16 +1097,25 @@ function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],
    if(target)addMovement(target,t.valor,method);
    continue;
   }
-  const cycle=projectionInvoiceCycle(t.data,projectionCardFor(t,cards));
+  const card=projectionCardFor(t,cards),cycle=projectionInvoiceCycle(t.data,card);
   if(!cycle){
    // Sem ciclo, não adivinhamos: de uma compra podem resultar até dois
    // saltos mensais (fechamento e vencimento), então o recorte é parcial.
-   if(originalMonth>=addMonths(period,-2)&&originalMonth<=period)result.month.unknownCount++;
-   if(originalMonth>=addMonths(nextMonth,-2)&&originalMonth<=nextMonth)result.next.unknownCount++;
+   const reason=card?"Ciclo do cartão não configurado ou inválido.":String(t.cartao||"").trim()&&
+     !/^(nao identificado|nao se aplica|outro|pix dinheiro)$/.test(normDesc(t.cartao))?"Cartão não encontrado ou ambíguo neste espaço.":"Cartão não informado.";
+   const review={transaction:t,reason:reason+(method==="cartao"?" Forma antiga “Cartão”: confira se foi Crédito ou Débito.":""),kind:"unknown"};
+   if(originalMonth>=addMonths(period,-2)&&originalMonth<=period){result.month.unknownCount++;result.month.invoiceReview.push(review);}
+   if(originalMonth>=addMonths(nextMonth,-2)&&originalMonth<=nextMonth){result.next.unknownCount++;result.next.invoiceReview.push(review);}
    continue;
   }
   const target=cycle.dueMonth===period?result.month:cycle.dueMonth===nextMonth?result.next:null;
-  if(target){addMovement(target,t.valor,method);if(cycle.atCutoff)target.cutoffCount++;}
+  if(target){
+   addMovement(target,t.valor,method);
+   if(cycle.atCutoff){
+    target.cutoffCount++;
+    target.invoiceReview.push({transaction:t,kind:"cutoff",reason:"Compra no dia do fechamento. Confira a fatura do banco."});
+   }
+  }
  }
  return result;
 }
@@ -1156,6 +1165,59 @@ function dashboardPaidWithoutCredit(mes,today,bundle,ledger){
   if(dashboardPaymentBucket(normDesc(t.pagamento))==="other")sum+=projectionCents(t.valor);
  }
  return sum;
+}
+
+// Apenas os lançamentos já carregados no próprio espaço podem aparecer na lista.
+function dashboardInvoiceReviewItems(records,transactions,{workspace,space,uid}){
+ if(!workspace)return [];
+ const known=new Map(transactions.filter(t=>t.id&&(
+  t.workspace_id===workspace || !t.workspace_id&&String(workspace||"").startsWith("local-")&&t.espaco===space
+ )).map(t=>[t.id,t]));
+ const rows=new Map();
+ for(const record of records){
+  const t=known.get(record.transaction?.id);
+  if(!t||rows.has(t.id))continue;
+  rows.set(t.id,{id:t.id,date:t.data,description:t.local||"Sem descrição",value:projectionCents(t.valor)/100,
+   reason:record.reason,kind:record.kind,
+   canEdit:Boolean(uid&&t.user_id===uid&&t.workspace_id===workspace&&!t.historico)});
+ }
+ return [...rows.values()].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))||a.description.localeCompare(b.description,"pt-BR"));
+}
+
+function renderDashboardInvoiceReview(notice,rows,{workspace,period}){
+ let details=document.getElementById("dashboard-invoice-review");
+ if(!rows.length){details?.remove();return;}
+ const signature=JSON.stringify([workspace,period,rows]);
+ if(details?._reviewSignature===signature)return;
+ if(!details){
+  details=document.createElement("details");details.id="dashboard-invoice-review";details.className="dashboard-projection-note";
+  notice.insertAdjacentElement("afterend",details);
+ }
+ if(details._reviewWorkspace!==workspace||details._reviewPeriod!==period)details.open=false;
+ details._reviewSignature=signature;details._reviewWorkspace=workspace;details._reviewPeriod=period;
+ const summary=document.createElement("summary");
+ summary.textContent="Revisar "+rows.length+(rows.length===1?" compra":" compras");
+ summary.style.cursor="pointer";summary.style.minHeight="36px";summary.style.paddingBlock="8px";
+ const help=document.createElement("p");help.className="muted";
+ help.textContent="Compare com a fatura do banco. Não mude a data da compra só para encaixar na fatura. Esta lista não altera pagamentos.";
+ const list=document.createElement("ul");list.style.paddingInlineStart="1.25rem";
+ for(const row of rows){
+  const item=document.createElement("li");item.style.overflowWrap="anywhere";item.style.marginBlock=".6rem";
+  const description=document.createElement("strong");description.textContent=row.description;
+  const value=document.createTextNode(" · "+brl(row.value));
+  const why=document.createElement("p");why.className="muted";
+  const valid=/^\d{4}-\d{2}-\d{2}$/.test(row.date||"");
+  why.textContent=(valid?formatISODate(row.date):"Data não informada")+" · "+row.reason;
+  item.append(description,value,why);
+  if(row.canEdit){
+   const link=document.createElement("a");link.className="btn-ghost btn-mini";
+   link.href="lancar.html?edit="+encodeURIComponent(row.id);
+   link.textContent="Editar gasto";link.setAttribute("aria-label","Editar gasto: "+row.description);
+   item.append(link);
+  }
+  list.append(item);
+ }
+ details.replaceChildren(summary,help,list);
 }
 
 let overviewBudgetSequence=0;
@@ -1212,6 +1274,9 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    if(notice){
     const warning=shortWarning({unknownCount:p.month.unknownCount+projected.unknownCount,cutoffCount:p.month.cutoffCount+projected.cutoffCount});
     notice.textContent=warning;notice.hidden=!warning;
+    const workspace=Store.space?.workspaceId;
+    const rows=dashboardInvoiceReviewItems([...(p.month.invoiceReview||[]),...(projected.invoiceReview||[])],allTx(),{workspace,space:spaceTipo,uid});
+    renderDashboardInvoiceReview(notice,rows,{workspace,period:mes});
    }
   }
  };
