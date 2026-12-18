@@ -1372,7 +1372,14 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   x.unknownCount?"Projeção parcial: lançamentos no crédito ou marcados como Cartão, sem ciclo definido, ficaram fora.":"",
   x.cutoffCount?"Compras no dia do fechamento: confira a fatura.":""
  ].filter(Boolean).join(" ");
- const shortWarning=(value)=>[value.unknownCount?"Há compras sem dados do cartão.":null,value.cutoffCount?"Confira as compras do dia do fechamento.":null,value.unconfirmedBills?"Há despesas recorrentes com valor a confirmar.":null,Store.status==="offline"?"Dados offline.":null].filter(Boolean).join(" ");
+ // Como em Contas a pagar: só contas abertas que aparecem neste mês e espaço.
+ // A projeção soma o mês seguinte e pode incluir rateio; nenhum dos dois é
+ // pendência a confirmar na lista do mês e espaço selecionados.
+ const needsMonthlyValue=compact&&input.bundle.accounts.some(c=>{
+  const state=contaNoMes(c,mes,input.bundle.payments,input.baseMonth);
+  return state.visivel&&!state.paga&&valorContaNoMes(c,mes,input.bundle.payments)==null;
+ });
+ const shortWarning=(value)=>[value.unknownCount?"Há compras sem dados do cartão.":null,value.cutoffCount?"Confira as compras do dia do fechamento.":null,needsMonthlyValue?"Há despesas recorrentes com valor a confirmar.":null,Store.status==="offline"?"Dados offline.":null].filter(Boolean).join(" ");
  const income=add("income","Entradas",personal?brl(totalEntradasMes(entradas,mes)/100):"Consultando…",compact?"Do mês selecionado":personal?"Base mensal da sua aba Entradas.":"Somente valores agregados autorizados pelos dois.",compact?(personal?"Soma as entradas da tua aba Entradas.":"Soma as entradas mensais dos dois, quando ambos autorizam compartilhar os totais."):null);
  const cash=compact?dashboardPaidWithoutCredit(mes,todayISO(),input.bundle,ledger):0;
  const out=add("outflow",compact?"Saiu da conta":"Saídas do mês",brl((compact?cash:p.month.cents)/100),
@@ -1417,7 +1424,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    const notice=el("dashboard-projection-note");
    if(notice){
     const future=projection.next;
-    const warning=shortWarning({unknownCount:p.month.unknownCount+future.unknownCount,cutoffCount:p.month.cutoffCount+future.cutoffCount,unconfirmedBills:projection.month.unconfirmedBills+future.unconfirmedBills});
+    const warning=shortWarning({unknownCount:p.month.unknownCount+future.unknownCount,cutoffCount:p.month.cutoffCount+future.cutoffCount});
     notice.textContent=warning;notice.hidden=!warning;
     const workspace=Store.space?.workspaceId;
     const rows=dashboardInvoiceReviewItems([...(p.month.invoiceReview||[]),...(future.invoiceReview||[])],allTx(),{workspace,space:spaceTipo,uid});
