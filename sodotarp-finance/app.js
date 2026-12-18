@@ -1277,7 +1277,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   x.cutoffCount?"Compras no dia do fechamento: confira a fatura.":""
  ].filter(Boolean).join(" ");
  const shortWarning=(value)=>[value.unknownCount?"Há compras sem dados do cartão.":null,value.cutoffCount?"Confira as compras do dia do fechamento.":null,Store.status==="offline"?"Dados offline.":null].filter(Boolean).join(" ");
- const income=add("income","Entradas",personal?brl(entradas.reduce((n,e)=>n+projectionCents(e.valor),0)/100):"Consultando…",compact?"Do mês selecionado":personal?"Base mensal da sua aba Entradas.":"Somente valores agregados autorizados pelos dois.",compact?(personal?"Soma as entradas da tua aba Entradas.":"Soma as entradas mensais dos dois, quando ambos autorizam compartilhar os totais."):null);
+ const income=add("income","Entradas",personal?brl(totalEntradasMes(entradas,mes)/100):"Consultando…",compact?"Do mês selecionado":personal?"Base mensal da sua aba Entradas.":"Somente valores agregados autorizados pelos dois.",compact?(personal?"Soma as entradas da tua aba Entradas.":"Soma as entradas mensais dos dois, quando ambos autorizam compartilhar os totais."):null);
  const cash=compact?dashboardPaidWithoutCredit(mes,todayISO(),input.bundle,ledger):0;
  const out=add("outflow",compact?"Saiu da conta":"Saídas do mês",brl((compact?cash:p.month.cents)/100),
   compact?(personal?"Já pago · só Pessoal":"Já pago · só Casal"):(personal?"Crédito no mês da fatura. Inclui sua parte das contas do Casal; avulsos sem rateio ficam lá.":"Pagas e previstas do Casal. Crédito no mês da fatura.")+" "+estimate(p.month),
@@ -1307,7 +1307,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  drawCommitted(p.next);
  if(!compact&&Store.status==="offline"){out.sub.textContent+=" Dados offline; atualize quando conectar.";}
  if(personal){
-  const incoming=entradas.reduce((n,e)=>n+projectionCents(e.valor),0),balanceNote=balance.sub.textContent;
+  const incoming=totalEntradasMes(entradas,mes),balanceNote=balance.sub.textContent;
   const apply=projected=>{
    if(!compact)out.amount.textContent=brl(projected.month.cents/100);
    if(shareCard)shareCard.amount.textContent=brl(projected.month.sharedCents/100);
@@ -2190,7 +2190,7 @@ function resumoContas(mes,{currentAdjustments=realizedLedger().paymentAdjustment
   // Valores exatos primeiro; cada número exibido é arredondado "meio para
   // cima" a partir do exato (nunca a partir de outro número já arredondado),
   // para dezembro mostrar parte 2184,05 e caixa 4350,47 — nunca 4350,46.
-  const entradasExato = (pessoal.entradas || []).reduce((s, e) => s + Number(e.valor || 0), 0);
+  const entradasExato = totalEntradasMes(pessoal.entradas||[],mes)/100;
   const despPessoalExato = pess.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
   const totalCasalExato = cas.reduce((s, x) => s + Number(x.conta.valor_parcela || 0), 0);
   const parteEuExato = cas.reduce((s, x) => s + valorParteCasal(x.conta,Store.uid), 0);
@@ -2617,33 +2617,56 @@ function renderAccountClassTotals(){
  host.innerHTML=labels.map(([label,value])=>'<div class="kpi"><div class="label">'+label+'</div><div class="value">'+brl(value)+'</div><div class="sub">'+monthName(contasMes)+' · '+(spaceTipo==="casal"?"contas compartilhadas":"contas pessoais")+'</div></div>').join("");
 }
 
+function validEntradaMonth(mes){return /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(mes||"");}
+function entradaVigente(e,mes){
+  if(e.inicio_mes&&mes<e.inicio_mes)return null;
+  const when=Object.keys(e.vigencias||{}).sort().reverse().find(m=>validEntradaMonth(m)&&m<=mes&&typeof e.vigencias[m]?.valor==="number"&&Number.isFinite(e.vigencias[m].valor));
+  if(!when)return e;
+  const v=e.vigencias[when];
+  return {...e,descricao:typeof v.descricao==="string"?v.descricao:e.descricao,valor:v.valor,
+    dia:Number.isInteger(v.dia)&&v.dia>=1&&v.dia<=31?v.dia:null,pessoa:typeof v.pessoa==="string"?v.pessoa:e.pessoa};
+}
+function totalEntradasMes(lista,mes){
+  return lista.reduce((sum,e)=>sum+projectionCents(entradaVigente(e,mes)?.valor??0),0);
+}
+function entradaMesConsultado(){
+  const filter=el("f-entrada-mes-exibicao");return validEntradaMonth(filter?.value)?filter.value:currentMonth();
+}
 function renderEntradas() {
   const card=el("entradas-card");if(!card)return;
   card.hidden=false;
   const pessoal=spaceTipo==="pessoal";
   el("entrada-form").hidden=!pessoal;
   el("entradas-casal-info").hidden=pessoal;
+  const filter=el("f-entrada-mes-exibicao"),vigencia=el("f-entrada-vigencia");
+  el("entradas-periodo").hidden=!pessoal;
+  if(!filter.value)filter.value=currentMonth();
+  if(!vigencia.value&&!el("f-entrada-edit-id").value)vigencia.value=currentMonth();
+  const mes=entradaMesConsultado();
   const total=el("entradas-total");total.hidden=!pessoal;
   if(!pessoal){el("entradas-list").replaceChildren();return;}
-  total.textContent="Total mensal cadastrado: "+brl(entradas.reduce((s,e)=>s+Number(e.valor||0),0));
+  total.textContent="Total previsto em "+monthName(mes)+": "+brl(totalEntradasMes(entradas,mes)/100);
   const eHost = el("entradas-list");
   if (eHost) {
     if (!entradas.length) {
       eHost.innerHTML = '<p class="muted">Nenhuma entrada cadastrada neste espaço. Adicione o salário abaixo.</p>';
     } else {
-      eHost.innerHTML = entradas.map((e) => `<div class="conta-row">
-        <span class="conta-desc">${fixaEscape(e.descricao)} <span class="muted">${e.pessoa ? `· ${fixaEscape(nomeExibido(e.pessoa))}` : ""}${e.dia ? ` · dia ${e.dia}` : " · sem dia fixo"}</span></span>
-        <span class="conta-valor">${brl(e.valor)}</span>
+      eHost.innerHTML = entradas.map((base) => {
+        const vigente=entradaVigente(base,mes),e=vigente||base;
+        const nota=vigente?"":" · começa em "+monthName(base.inicio_mes);
+        return `<div class="conta-row">
+        <span class="conta-desc">${fixaEscape(e.descricao)} <span class="muted">${e.pessoa ? `· ${fixaEscape(nomeExibido(e.pessoa))}` : ""}${e.dia ? ` · dia ${e.dia}` : " · sem dia fixo"}${fixaEscape(nota)}</span></span>
+        <span class="conta-valor">${vigente?brl(e.valor):"Não começou"}</span>
         <button class="btn-ghost btn-mini" data-edit-entrada="${e.id}" type="button">editar</button>
         <button class="btn-link" data-del-entrada="${e.id}" type="button">excluir</button>
-      </div>`).join("");
+      </div>`;}).join("");
       eHost.querySelectorAll("[data-edit-entrada]").forEach((btn) => {
         btn.addEventListener("click", () => { preencherFormEntrada(btn.dataset.editEntrada); });
       });
       eHost.querySelectorAll("[data-del-entrada]").forEach((btn) => {
         btn.addEventListener("click", guardBillAction(btn,async () => {
           const e = entradas.find((x) => x.id === btn.dataset.delEntrada);
-          if (e && confirm(`Excluir a entrada "${e.descricao}"?`)) {
+          if (e && confirm(`Excluir a entrada "${e.descricao}" de todos os meses, inclusive os anteriores?`)) {
             await persistEntradaRemove(e.id);
             render();
           }
@@ -2654,16 +2677,19 @@ function renderEntradas() {
 }
 
 function preencherFormEntrada(id) {
-  const e = entradas.find((x) => x.id === id);
-  if (!e) return;
-  el("f-entrada-edit-id").value = e.id;
+  const base = entradas.find((x) => x.id === id);
+  if (!base) return;
+  const mes=entradaMesConsultado(),from=base.inicio_mes&&base.inicio_mes>mes?base.inicio_mes:mes,e=entradaVigente(base,from);
+  el("f-entrada-edit-id").value = base.id;
+  const start=el("f-entrada-vigencia");start.value=from;start.min=base.inicio_mes||"";
   el("f-entrada-desc").value = e.descricao;
   el("f-entrada-valor").value = formatMoneyValue(e.valor);
   el("f-entrada-dia").value = e.dia ? String(e.dia) : "";
   const sel = el("f-entrada-pessoa");
   if (sel && e.pessoa && [...sel.options].some((o) => o.value === e.pessoa)) sel.value = e.pessoa;
   const btn = el("entrada-submit-btn");
-  if (btn) btn.textContent = "Salvar edição";
+  if (btn) btn.textContent = "Salvar a partir do mês escolhido";
+  updateEntradaVigenciaHint();
   setText("entrada-msg", `Editando: ${e.descricao} — ${brl(e.valor)}.`);
   el("entrada-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -2674,6 +2700,13 @@ function limparFormEntrada() {
   el("f-entrada-edit-id").value = "";
   const btn = el("entrada-submit-btn");
   if (btn) btn.textContent = "Adicionar entrada";
+  const start=el("f-entrada-vigencia");start.value=currentMonth();start.min="";
+  updateEntradaVigenciaHint();
+}
+function updateEntradaVigenciaHint(){
+  const start=el("f-entrada-vigencia"),e=entradas.find(x=>x.id===el("f-entrada-edit-id")?.value);
+  const next=e&&validEntradaMonth(start?.value)?Object.keys(e.vigencias||{}).sort().find(m=>m>start.value&&validEntradaMonth(m)):null;
+  setText("entrada-vigencia-nota","Os meses anteriores não mudam."+(next?" A partir de "+monthName(next)+", continua valendo a alteração já programada.":""));
 }
 
 function fillEntradaPessoaOptions() {
@@ -2888,6 +2921,8 @@ function initContas() {
   el("btn-mes-atual")?.addEventListener("click", () => { contasMes = currentMonth(); render(); });
   const eForm = el("entrada-form");
   if (eForm) {
+    el("f-entrada-mes-exibicao")?.addEventListener("change",renderEntradas);
+    el("f-entrada-vigencia")?.addEventListener("input",updateEntradaVigenciaHint);
     el("entrada-cancel")?.addEventListener("click",()=>{limparFormEntrada();setText("entrada-msg","Formulário limpo. Nenhuma alteração foi salva.");});
     eForm.addEventListener("submit", financeGuardSubmit(async (e) => {
       e.preventDefault();
@@ -2900,15 +2935,17 @@ function initContas() {
       if (!Number.isFinite(valor) || valor <= 0) { setText("entrada-msg", "Informe um valor válido maior que zero."); return; }
       if (dia !== null && (!Number.isFinite(dia) || dia < 1 || dia > 31)) { setText("entrada-msg", "O dia do recebimento vai de 1 a 31 (ou deixe vazio)."); return; }
       const dados = { descricao, valor: Math.round(valor * 100) / 100, dia, pessoa: el("f-entrada-pessoa")?.value || "" };
-      const editId = el("f-entrada-edit-id").value;
+      const editId = el("f-entrada-edit-id").value,mes=el("f-entrada-vigencia").value;
+      if(!validEntradaMonth(mes)){setText("entrada-msg","Escolha o mês em A partir de.");return;}
       if (editId) {
-        await persistEntradaUpdate(editId, dados);
-        setText("entrada-msg", `Entrada "${descricao}" atualizada.`);
+        await persistEntradaUpdate(editId, {...dados,vigencia:mes});
+        setText("entrada-msg", `Entrada "${descricao}" atualizada a partir de ${monthName(mes)}. Os meses anteriores não mudaram.`);
       } else {
-        await persistEntradaAdd(dados);
+        await persistEntradaAdd({...dados,inicio_mes:mes});
         setText("entrada-msg", `Entrada "${descricao}" adicionada.`);
       }
       limparFormEntrada();
+      el("f-entrada-mes-exibicao").value=mes;
       render();
     }));
   }
@@ -3092,7 +3129,10 @@ async function persistEntradaAdd(entrada) {
 }
 async function persistEntradaUpdate(id, patch) {
   if (HAS_STORE) { entradas = await Store.updateEntrada(id, patch); syncContasFromStore(); return entradas; }
-  entradas = entradas.map((e) => (e.id === id ? { ...e, ...patch } : e));
+  const {vigencia,...fields}=patch;
+  const entry=entradas.find(e=>e.id===id);
+  if(!entry||!validEntradaMonth(vigencia)||(entry.inicio_mes&&vigencia<entry.inicio_mes))throw new Error("Escolha um mês a partir do início da entrada.");
+  entradas = entradas.map((e) => (e.id === id ? {...e,vigencias:{...e.vigencias,[vigencia]:fields}} : e));
   const all = lsGet(LS_ENTRADAS_FALLBACK, []).filter((e) => (e.espaco || "casal") !== spaceTipo);
   lsSet(LS_ENTRADAS_FALLBACK, [...all, ...entradas]);
   return entradas;
