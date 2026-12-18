@@ -1149,7 +1149,7 @@ function renderReportPaymentStatus(data){
   if(status){
    status.replaceChildren();
    const title=document.createElement("h3");title.textContent="Situação das contas do mês";
-   const caption=document.createElement("p");caption.className="muted";caption.textContent="Pagamentos dos cadastros de Despesas mensais. Compras e parcelas seguem suas próprias datas.";
+   const caption=document.createElement("p");caption.className="muted";caption.textContent="Pagamentos dos cadastros de Despesas programadas. Compras e parcelas seguem suas próprias datas.";
    const totals=document.createElement("div");totals.className="dashboard-payment-values";
    for(const [label,value] of [["Total previsto",data.total],["Baixas confirmadas",data.paid],["Sem baixa",Math.max(0,data.total-data.paid)]]){
     const item=document.createElement("div"),name=document.createElement("span"),amount=document.createElement("strong");name.textContent=label;amount.textContent=brl(value);item.append(name,amount);totals.append(item);
@@ -2248,8 +2248,8 @@ function updatePurchaseOption(){
  date.required=enabled&&!linked;
  const preview=el("conta-compra-preview"),value=parseValor(el("f-conta-total")?.value||""),start=el("f-conta-inicio")?.value;
  const valid=/^\d{4}-\d{2}-\d{2}$/.test(date.value)&&/^\d{4}-(0[1-9]|1[0-2])$/.test(start||"");
- preview.textContent=linked?"Compra já registrada em Despesas. Este formulário altera os pagamentos; para corrigir o gasto, use a aba Despesas.":
-  enabled&&valid&&Number.isFinite(value)&&value>0?brl(value)+" em Despesas de "+monthName(date.value.slice(0,7))+". Pagamentos a partir de "+monthName(start)+".":
+ preview.textContent=linked?"Compra já registrada no Histórico de gastos. Este formulário altera os pagamentos; para corrigir o gasto, abra o Histórico de gastos.":
+  enabled&&valid&&Number.isFinite(value)&&value>0?brl(value)+" no Histórico de gastos de "+monthName(date.value.slice(0,7))+". Pagamentos a partir de "+monthName(start)+".":
   !enabled?"Somente o calendário de pagamentos será cadastrado. Nenhum novo gasto será criado.":"Informe a data do gasto e o primeiro mês de pagamento.";
 }
 
@@ -2453,9 +2453,9 @@ function initContas() {
       }
       if(registerPurchase&&!atual?.compra_lancamento_id){
         const matches=expenseTx(allTx()).filter(t=>t.data===purchaseDate&&Math.round(t.valor*100)===Math.round(total*100)&&String(t.local||"").trim().toLowerCase()===descricao.toLowerCase());
-        if(matches.length>1){setText("conta-msg","Há mais de um gasto com esse nome, data e valor. Confira os lançamentos em Despesas antes de cadastrar as parcelas.");return;}
+        if(matches.length>1){setText("conta-msg","Há mais de um gasto com esse nome, data e valor. Confira os lançamentos no Histórico de gastos antes de cadastrar as parcelas.");return;}
         if(matches.length===1){
-          if(!confirm("Este gasto já está registrado em Despesas: "+descricao+" — "+brl(total)+" em "+formatISODate(purchaseDate)+". Usar esse lançamento para as parcelas, sem criar outro gasto?")){
+          if(!confirm("Este gasto já está registrado no Histórico de gastos: "+descricao+" — "+brl(total)+" em "+formatISODate(purchaseDate)+". Usar esse lançamento para as parcelas, sem criar outro gasto?")){
             setText("conta-msg","Nenhuma alteração salva. Revise o gasto antes de continuar.");return;
           }
           dados.compra_lancamento_id=matches[0].id;
@@ -3224,7 +3224,7 @@ const TOUR_STEPS = [
   },
   {"pagina":"index.html","titulo":"Confirmação de salvamento","texto":"Durante uma gravação, o app mostra Salvando. Salvo e confirmado só aparece após resposta do servidor. Em falhas, o formulário permanece preenchido. Se a conexão caiu durante o envio, atualize e confira o registro antes de tentar outra vez.","seletor":"#sync-badge"},
   {"pagina":"despesas-fixas.html","titulo":"Conferir parcelas antes de salvar","texto":"Ao escolher Parcelado, informe o total, a quantidade, o primeiro mês e o dia de pagamento. Abra Conferir calendário para ver as parcelas e o ajuste de centavos na última. Confira separadamente o mês do gasto e o início dos pagamentos. A prévia não grava nada.","seletor":"#conta-form"},
-  {"pagina":"index.html","titulo":"Recuperar exclusões","texto":"Use Lixeira no topo. Despesas mensais, cartões/contas e seus lançamentos excluídos a partir da ativação podem ser recuperados por 30 dias. Ao recuperar uma conta, suas baixas históricas também voltam. Escolha o espaço correto; a lixeira respeita Pessoal e Casal.","seletor":"#finance-trash-open"},
+  {"pagina":"index.html","titulo":"Recuperar exclusões","texto":"Use Lixeira no topo. Despesas programadas, cartões/contas e seus lançamentos excluídos a partir da ativação podem ser recuperados por 30 dias. Ao recuperar uma conta, suas baixas históricas também voltam. Escolha o espaço correto; a lixeira respeita Pessoal e Casal.","seletor":"#finance-trash-open"},
   {"pagina":"index.html","titulo":"Conferência do mês","texto":"Use Conferir mês para revisar contas sem baixa, possíveis lançamentos repetidos e cadastros incompletos. Escolha o mês e abra cada tela para corrigir. É uma conferência: não paga, exclui nem fecha o mês automaticamente.","seletor":"#finance-month-review-open"},
   {
     "pagina": "index.html",
@@ -3246,7 +3246,7 @@ const TOUR_STEPS = [
   },
   {
     "pagina": "lancar.html",
-    "titulo": "Lançar gasto e favoritos",
+    "titulo": "Lançar gasto avulso e favoritos",
     "texto": "Preencha valor, descrição, categoria e pagamento e salve o gasto. Salvar como favorito guarda o preenchimento para reutilizar, com a data de hoje, depois da sua conferência.",
     "seletor": "#gasto-form"
   },
@@ -3277,7 +3277,7 @@ const TOUR_STEPS = [
   },
   {
     "pagina": "despesas-fixas.html",
-    "titulo": "Despesas mensais",
+    "titulo": "Despesas programadas",
     "texto": "Os cartões estão separados em Fixas, Variáveis e Extras. Confira o valor, o vencimento e a conta de pagamento. Nas parceladas, a barra mostra quantos pagamentos já foram confirmados. Abra Ver detalhes para ver os dados completos. Editar e Excluir ficam no rodapé do cartão.",
     "seletor": "#mensais-list"
   },
@@ -3796,7 +3796,7 @@ function initForm() {
             try { sessionStorage.setItem("finance-expense-moved", label); } catch {}
             location.href = "lancamentos.html";
           } catch(error) {
-            setText("form-msg", moved ? "Gasto movido. Abra a aba Despesas no destino para conferir." : error.message);
+            setText("form-msg", moved ? "Gasto movido. Abra a Histórico de gastos no destino para conferir." : error.message);
           } finally {
             if (!moved) {
               controls.forEach((control,i) => control.disabled = disabled[i]);
@@ -4241,6 +4241,8 @@ function agruparMenuFinance(links,status) {
   const take=(container,keys)=>keys.forEach(key=>{
     const link=links.querySelector('[data-nav="'+key+'"]');
     if(!link)return;
+    const renamed={lancamentos:"Histórico de gastos",fixas:"Despesas programadas",lancar:"Lançar gasto avulso"}[key];
+    if(renamed){const text=link.querySelector("span");if(text)text.textContent=renamed;else link.textContent=renamed;}
     if(FINANCE_NAV_ICONS[key])link.prepend(financeNavIcon(key));
     container.append(link);
   });
@@ -4268,14 +4270,14 @@ function initMobileMoreNav() {
   const links=panel?.querySelector(".page-nav");
   const header=document.querySelector("body > header");
   if(!nav||!panel||!links||!header||document.getElementById("mobile-more-dialog"))return;
-  const mobileLabels={dashboard:"Início",lancar:"Lançar",contas:"Contas a pagar",lancamentos:"Despesas",relatorio:"Relatório",mei:"MEI",telegram:"Bot"};
+  const mobileLabels={dashboard:"Início",lancar:"Lançar",contas:"Contas a pagar",lancamentos:"Histórico",relatorio:"Relatório",mei:"MEI",telegram:"Bot"};
   nav.querySelectorAll("a[data-nav]").forEach(link=>{
     const key=link.dataset.nav;if(!mobileLabels[key]||!FINANCE_NAV_ICONS[key])return;
     const label=document.createElement("span");label.className="finance-bottom-label";
     if(key==="contas"){
       label.append("Contas",document.createElement("br"),"a pagar");
     }else label.textContent=mobileLabels[key];
-    link.setAttribute("aria-label",mobileLabels[key]);
+    link.setAttribute("aria-label",key==="lancamentos"?"Histórico de gastos":key==="lancar"?"Lançar gasto avulso":mobileLabels[key]);
     link.replaceChildren(financeNavIcon(key),label);
   });
   const more=document.createElement("button");
@@ -4331,7 +4333,7 @@ function initNav() {
       <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
       <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
       <a href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
-      <a href="lancamentos.html" data-nav="lancamentos"><span>Despesas</span></a>
+      <a href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
       <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
       <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>`;
     nav.style.cssText = "display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid #ddd;box-shadow:0 -2px 12px rgba(0,0,0,.08);padding-bottom:env(safe-area-inset-bottom);";

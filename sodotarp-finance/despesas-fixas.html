@@ -4,8 +4,8 @@
 <script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sodotarp Finance — Despesas mensais</title>
-  <meta property="og:title" content="Sodotarp Finance — Despesas mensais">
+<title>Sodotarp Finance — Despesas programadas</title>
+  <meta property="og:title" content="Sodotarp Finance — Despesas programadas">
   <meta property="og:description" content="Cadastre aluguel, internet e outras despesas fixas.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/despesas-fixas.html">
@@ -33,14 +33,14 @@
   </div>
   <div class="page-nav">
     <a class="nav-btn" href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
-    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Despesas</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
     <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
     <a class="nav-btn" href="metas.html" data-nav="metas"><span>Metas</span></a>
-    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas mensais</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas programadas</span></a>
     <a class="nav-btn" href="entradas.html" data-nav="entradas"><span>Entradas</span></a>
     <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
     <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span>Cartões</span></a>
-    <a class="nav-btn" href="lancar.html" data-nav="lancar"><span>Lançar gasto</span></a>
+    <a class="nav-btn" href="lancar.html" data-nav="lancar"><span>Lançar gasto avulso</span></a>
     <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
     <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span>Ajuda</span></a>
     <a class="nav-btn" href="https://sodotarp.com.br/" data-nav="site" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto" data-sodotarp-return hidden>Voltar ao site Sodotarp</a>
@@ -50,10 +50,10 @@
 </nav>
 <main>
 <p class="error-banner" id="error-banner" role="alert" hidden></p>
-<section class="card monthly-registry"><div class="monthly-page-heading"><div><h2>Despesas mensais</h2><p>Seus compromissos recorrentes, parcelados e pagamentos únicos.</p></div><a class="btn-ghost" href="#cadastro-conta">Ir para cadastro</a></div><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted" role="status"></p><div id="mensais-summary" class="monthly-summary" aria-label="Cadastros por classe"></div><div id="mensais-list"></div><p class="monthly-registry-note">Esta lista organiza os cadastros. Para conferir o mês e confirmar pagamentos, abra <a href="contas.html">Contas a pagar</a>.</p></section>
+<section class="card monthly-registry"><div class="monthly-page-heading"><div><h2>Despesas programadas</h2><p>Cadastre despesas fixas, variáveis e extras, à vista ou parceladas. Para um gasto avulso do dia a dia, use Lançar gasto avulso.</p></div><a class="btn-ghost" href="#cadastro-conta">Ir para cadastro</a></div><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted" role="status"></p><div id="mensais-summary" class="monthly-summary" aria-label="Cadastros por classe"></div><div id="mensais-list"></div><p class="monthly-registry-note">Esta lista organiza os cadastros. Para conferir o mês e confirmar pagamentos, abra <a href="contas.html">Contas a pagar</a>.</p></section>
   <details class="card registration-review" id="registration-review"><summary>Revisar cadastros</summary><div id="registration-review-body"></div></details>
   <section class="card" id="cadastro-conta">
-    <h2>Cadastrar / editar despesa mensal <button class="info-btn" type="button" data-info="Cadastre uma despesa fixa, variável ou extra. Informe o valor, vencimento e primeiro mês. Para parcelar, escolha Parcelado. O cadastro aparece em Contas a pagar; gastos já registrados permanecem em Despesas." aria-label="O que é isto?">i</button></h2>
+    <h2>Cadastrar ou editar uma despesa programada <button class="info-btn" type="button" data-info="Cadastre uma despesa fixa, variável ou extra. Informe o valor, vencimento e primeiro mês. Para parcelar, escolha Parcelado. O cadastro aparece em Contas a pagar; gastos já registrados permanecem no Histórico de gastos." aria-label="O que é isto?">i</button></h2>
     <form id="conta-form">
       <input type="hidden" id="f-conta-edit-id" value="">
       <fieldset class="monthly-form-section"><legend>1. Descrição e valor</legend>
@@ -93,10 +93,10 @@
         <div><label for="f-conta-inicio">Primeiro mês de pagamento</label><input id="f-conta-inicio" type="month" required></div>
       </div>
       <fieldset id="conta-compra-fields" hidden>
-        <legend>Quando o gasto entra nas Despesas</legend>
+        <legend>Registrar a compra no histórico</legend>
         <label class="purchase-choice"><input id="f-conta-registrar-gasto" type="checkbox"> Registrar o gasto no mês do lançamento</label>
         <div id="conta-data-gasto-field" hidden><label for="f-conta-data-gasto">Data do gasto</label><input id="f-conta-data-gasto" type="date" aria-describedby="conta-compra-info"></div>
-        <p class="muted" id="conta-compra-info">Opcional. Registra o valor total uma única vez em Despesas. As parcelas começam no primeiro mês de pagamento escolhido acima e suas baixas não geram outro gasto. Se já houver um gasto com mesmo nome, data e valor, você poderá confirmar o vínculo sem criar outro gasto.</p>
+        <p class="muted" id="conta-compra-info">Opcional. Registra o valor total uma única vez no Histórico de gastos. As parcelas começam no primeiro mês de pagamento escolhido acima e suas baixas não geram outro gasto. Se já houver um gasto com mesmo nome, data e valor, você poderá confirmar o vínculo sem criar outro gasto.</p>
         <p class="muted" id="conta-compra-preview" role="status"></p>
       </fieldset>
       <div class="row" id="f-conta-split-row">
@@ -121,7 +121,7 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-conta-sugestao1"></script>
+<script src="app.js?v=20261218-rotulos1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
@@ -131,7 +131,7 @@
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
   <a href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
-  <a href="lancamentos.html" data-nav="lancamentos"><span>Despesas</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
   <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
   <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
 </nav>
