@@ -1278,7 +1278,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   }
   const amount=document.createElement("div");amount.className="value";amount.textContent=value;
   const sub=document.createElement("div");sub.className="sub";sub.textContent=note;
-  card.append(title,amount,sub);host.append(card);return {amount,sub,info,card};
+  card.append(title,amount,sub);host.append(card);return {amount,sub,info};
  };
  const personal=spaceTipo==="pessoal",memberIds=(membrosCasal||[]).map(m=>m.user_id),uid=Store.uid;
  const coupleSummary=compact&&!personal;
@@ -1305,47 +1305,30 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   compact?"Soma os gastos já registrados como pagos por Pix, dinheiro, débito (inclusive automático em conta) e boleto. Lançamentos avulsos entram pela data do gasto; contas entram pela data da baixa. Não soma crédito, contas ainda não pagas ou transferências. Considera somente o espaço selecionado, não é um extrato do banco.":null);
  const standardBalance=coupleSummary?null:add("balance",compact?"Sobra prevista":"Saldo projetado",personal?"":"Consultando…",compact?"Já desconta o que falta pagar.":"Entradas menos as saídas previstas. Não é saldo bancário.",
   compact?("Soma as entradas e desconta os gastos e vencimentos do mês, inclusive faturas de crédito e contas ainda previstas. "+(personal?"Inclui tua parte das contas do Casal. ":"Inclui os totais pessoais autorizados. ")+"Por isso não é apenas Entrada menos Saiu da conta. Não é saldo bancário e não traz a sobra do mês anterior."):null);
- const committed=add("committed",compact?"Crédito do mês":"Já comprometido pro próximo mês","", "",
-  compact?(personal?"Mostra as compras e parcelas no crédito previstas para as próximas faturas no teu espaço, incluindo tua parte das contas do Casal programadas no crédito. ":"Mostra as compras e parcelas no crédito previstas para as próximas faturas do Casal. Não inclui gastos pessoais. ")+"O mês considera o fechamento e o vencimento do cartão. Pix, dinheiro, débito e despesas sem forma definida não entram. Confira o valor final no banco.":null);
  const balanceHelp="Entradas autorizadas dos dois menos os gastos do Casal previstos para o mês, inclusive faturas e contas ainda a pagar. Só desconta as contas pessoais quando os dois autorizam. Não é saldo bancário.";
  const balance=standardBalance||add("balance","Sobra prevista","Consultando…","Do mês selecionado",balanceHelp);
  const shareCard=compact&&personal&&shared&&shared.accounts.length
   ?add("couple-share","Minha parte do Casal",brl(p.month.sharedCents/100),"Contas pagas ou previstas",
    "Soma a tua parte nas contas do Casal do mês, conforme o percentual de cada conta. Inclui o que já foi pago e o que ainda vence. Gastos avulsos do Casal sem rateio ficam no Casal e não são divididos automaticamente. Esse valor já entra na Sobra prevista; não some outra vez.")
   :null;
- const creditPeriodKey=JSON.stringify([Store.uid,Store.space?.workspaceId,spaceTipo,mes]);
- if(compact&&host.dataset.creditPeriodKey!==creditPeriodKey){
-  host.dataset.creditPeriodKey=creditPeriodKey;host.dataset.creditShowNext="false";
- }
- let showNext=compact&&host.dataset.creditShowNext==="true",commitmentProjection=p;
- const controls=[];
- const renderCredit=()=>{
-  const projected=(!compact||showNext)?commitmentProjection.next:commitmentProjection.month;
-  const month=(!compact||showNext)?next:mes;
+ const creditHelp=(personal?"Mostra as compras e parcelas previstas no crédito do teu espaço, incluindo tua parte das contas do Casal programadas no crédito. ":"Mostra as compras e parcelas previstas no crédito do Casal. Não inclui gastos pessoais. ")+
+  "O mês considera o fechamento e o vencimento do cartão. Pix, dinheiro, débito e despesas sem forma definida não entram. Confira o valor final no banco.";
+ const currentCredit=compact?add("credit-current","Crédito deste mês","","",creditHelp):null;
+ const upcomingCredit=add("committed",compact?"Crédito do próximo mês":"Já comprometido pro próximo mês","","",compact?creditHelp:null);
+ if(compact)host.dataset.creditPair=shareCard?"with-share":"standard";
+ const renderCredit=(card,month,projected)=>{
   const joint=coupleSummary?dashboardJointCredit(month,projected,input,Store.space?.workspaceId,Store.reconciliacoes||[]):null;
-  committed.amount.textContent=brl((compact?projected.credit:projected.cents)/100);
-  committed.sub.textContent=monthName(month)+(compact?(joint?" · estimativa":coupleSummary?" · só cartões do Casal":" · só crédito"):" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":""));
+  card.amount.textContent=brl((compact?projected.credit:projected.cents)/100);
+  card.sub.textContent=monthName(month)+(compact?(joint?" · estimativa":coupleSummary?" · só cartões do Casal":" · só crédito"):" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":""));
   if(joint){
    const items=["Sicoob Conjunta: "+brl(joint.primary/100),"Outros cartões: "+brl(joint.otherCents/100)];
    if(joint.unallocated)items.push("Sem detalhe: "+brl(joint.unallocated/100));
-   committed.sub.append(document.createElement("br"),items.join(" · "));
+   card.sub.append(document.createElement("br"),items.join(" · "));
   }
-  for(const [button,nextChoice] of controls)button.setAttribute("aria-pressed",String(showNext===nextChoice));
  };
- if(compact){
-  const group=document.createElement("div");
-  group.className="dashboard-credit-switch";group.setAttribute("role","group");group.setAttribute("aria-label","Mês da projeção de crédito");
-  for(const [label,nextChoice] of [["Neste mês",false],["Próximo",true]]){
-   const button=document.createElement("button");
-   button.type="button";button.textContent=label;
-   button.addEventListener("click",()=>{if(showNext!==nextChoice){showNext=nextChoice;host.dataset.creditShowNext=String(showNext);renderCredit();}});
-   controls.push([button,nextChoice]);group.append(button);
-  }
-  committed.card.insertBefore(group,committed.amount);
- }
  const drawCommitted=projection=>{
-  commitmentProjection=projection;
-  renderCredit();
+  if(currentCredit)renderCredit(currentCredit,mes,projection.month);
+  renderCredit(upcomingCredit,next,projection.next);
   if(compact){
    const notice=el("dashboard-projection-note");
    if(notice){
