@@ -21,6 +21,7 @@ function fixture(){
   let rows=db[table].filter(r=>[...u.searchParams].every(([key,cond])=>{
    if(['select','order','limit','offset','on_conflict'].includes(key))return true;
    if(key==='contas.workspace_id')return db.contas.some(c=>c.id===r.conta_id&&c.workspace_id===cond.slice(3));
+   if(cond==='is.null'&&key.startsWith('dados->>'))return r.dados?.[key.substring(8)]==null;
    if(cond.startsWith('eq.')){const actual=key.startsWith('dados->>')?r.dados?.[key.substring(8)]:r[key];return String(actual)===cond.slice(3);}
    if(cond.startsWith('neq.'))return String(r[key])!==cond.slice(4);
    return true;
@@ -126,7 +127,7 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  assert.equal(flow.db.lancamentos.length,1);assert.equal(flow.db.lancamentos[0].workspace_id,'couple');assert.equal(flow.db.lancamentos[0].categoria,'Outros');assert.equal(flow.db.lancamentos[0].local,'Feira do bairro');
  flow=fixture();await type(flow,'75 no Pix');assert.match(readMessage(flow).text,/qual foi o gasto/);noWrites(flow);
  await type(flow,'Dom Cléo',2);assert.match(readMessage(flow).text,/Categoria de/);await pick(flow,'Restaurante/Delivery');await pick(flow,'Pessoal');noWrites(flow);
- await pick(flow,'Cancelar');noWrites(flow);assert.equal(flow.db.telegram_pendentes.length,0);
+ await pick(flow,'Cancelar');noWrites(flow);assert.equal(flow.latest().dados.cancelled,true);
  flow=fixture();flow.db.workspace_members=[];await type(flow,'35 farmácia no Pix');assert.match(readMessage(flow).text,/Espaço: Pessoal/);noWrites(flow);await pick(flow,'Confirmar lançamento');assert.equal(flow.db.lancamentos[0].workspace_id,'actor');
  flow=fixture();await type(flow,'35 farmácia no Pix, Casal');const queued=button(flow,'Confirmar lançamento');flow.db.workspace_members=[];await tap(flow,queued);noWrites(flow);assert.match(readMessage(flow).text,/Casal não está disponível/);
  flow=fixture();await type(flow,'50 mercado no Débito, Pessoal');assert.match(readMessage(flow).text,/Qual cartão\/conta/);noWrites(flow);await pick(flow,'Conta exemplo');assert.match(readMessage(flow).text,/Débito · Conta exemplo/);noWrites(flow);await pick(flow,'Confirmar lançamento');assert.equal(flow.db.lancamentos[0].cartao,'Conta exemplo');
@@ -225,5 +226,39 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  assert(!f.calls.some(c=>c.method!=='GET'&&!c.table.startsWith('rpc/')),'Natural language queries cannot mutate the draft or finance');
  const appEngine=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');assert.equal(source.slice(source.indexOf('function buildRealizedExpenses('),source.indexOf('// Consultas somente de leitura')).trim(),appEngine.slice(appEngine.indexOf('function buildRealizedExpenses('),appEngine.indexOf('function realizedLedger()')).trim(),'Bot and app must share the same consolidation algorithm');
  assert.equal(f.c.parseTexto('500 financiamento veicular').categoria,'Financiamento Veicular');
- console.log('PASS: texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
+
+ for(const cmd of ['cancelar',' CANCELAR! ','/cancelar','/cancelar@SodotarpBot']){
+  const f=fixture(),previous=f.seed({fastEntry:true,fastReady:true,valor:18});
+  f.db.lancamentos.push({id:'posted'});
+  await type(f,'120 mercado crédito casal',1);
+  const seen=f.latest(),stale=button(f,'❌ Cancelar');
+  await type(f,cmd,2);
+  assert.match(readMessage(f).text,/Rascunho cancelado/);assert(f.latest().dados.cancelled);assert.equal(f.latest().id,seen.id);
+  await type(f,cmd,3);
+  assert.match(readMessage(f).text,/Não há um rascunho/);assert(!previous.dados.cancelled);
+  await tap(f,stale);assert.equal(f.db.lancamentos.length,1);noWrites(f);
+ }
+ {
+  const f=fixture();await type(f,'paguei 120 no mercado pro casal no crédito',1);
+  assert.match(readMessage(f).text,/Qual cartão\/conta/);
+  assert.equal(f.latest().dados.fastSpace,'casal');assert.equal(f.latest().dados.pagamento,'Crédito');
+  const stale=button(f,'❌ Cancelar');
+  await type(f,'paguei 30 no mercado via pix, casal',2);
+  const current=f.latest();
+  await tap(f,stale);assert.match(readMessage(f).text,/conversa anterior/);
+  assert.equal(f.latest().id,current.id);assert(!f.latest().dados.cancelled);
+  const newer=new Date(frozen+1000).toISOString();current.created_at=newer;
+  await f.webhook({update_id:400,message:{message_id:400,chat:{id:7,type:'private'},text:'cancelar',date:frozen/1000}});
+  assert(!f.latest().dados.cancelled);noWrites(f);
+ }
+ {
+  const f=fixture();
+  for(const d of [{awaitingName:true},{awaitingIntent:true},{levarContas:true,aguardandoDia:true},{fixedWizard:true},{askSavedName:true}]){
+   const item=f.seed(d);
+   await type(f,'cancelar',Math.random()*1000|0);
+   assert.equal(item.dados.cancelled,true);
+  }
+  noWrites(f);
+ }
+ console.log('PASS: cancelamento contextual, pistas em ordem invertida, texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
 })().catch(e=>{console.error(e);process.exitCode=1});
