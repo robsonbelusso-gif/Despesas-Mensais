@@ -1384,13 +1384,18 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  let shareCard=compact&&personal&&shared&&shared.accounts.length?createShareCard():null;
  const creditHelp=(personal?"Mostra só compras e parcelas no crédito do teu espaço Pessoal. O rateio aparece em Minha parte do Casal e continua incluído na Sobra prevista. ":"Mostra as compras e parcelas previstas no crédito do Casal. Não inclui gastos pessoais. ")+
   "O mês considera o fechamento e o vencimento do cartão. Pix, dinheiro, débito e despesas sem forma definida não entram. Confira o valor final no banco.";
- const currentCredit=compact?add("credit-current","Crédito deste mês","","",creditHelp):null;
- const upcomingCredit=add("committed",compact?"Crédito do próximo mês":"Já comprometido pro próximo mês","","",compact?creditHelp:null);
+ const creditMonthLabel=ym=>{
+  const months=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+  return months[Number(ym.slice(5,7))-1]+"/"+ym.slice(2,4);
+ };
+ const currentCredit=compact?add("credit-current","Crédito deste mês ("+creditMonthLabel(mes)+")","","",creditHelp):null;
+ const upcomingCredit=add("committed",compact?"Crédito do próximo mês ("+creditMonthLabel(next)+")":"Já comprometido pro próximo mês","","",compact?creditHelp:null);
  if(compact)host.dataset.creditPair=shareCard?"with-share":"standard";
  const renderCredit=(card,month,projected)=>{
   const joint=coupleSummary?dashboardJointCredit(month,projected,input,Store.space?.workspaceId,Store.reconciliacoes||[]):null;
   card.amount.textContent=brl((compact?(personal?projected.ownCreditCents:projected.credit):projected.cents)/100);
-  card.sub.textContent=monthName(month)+(compact?(personal?" · Só Pessoal · rateio separado":" · Só crédito do Casal"):" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":""));
+  card.sub.textContent=compact?(personal?"Só Pessoal · rateio separado":"Só crédito do Casal"):
+   monthName(month)+" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":"");
   if(joint){
    const items=["Sicoob Conjunta: "+brl(joint.primary/100),"Outros cartões: "+brl(joint.otherCents/100)];
    if(joint.unallocated)items.push("Sem detalhe: "+brl(joint.unallocated/100));
