@@ -1020,26 +1020,49 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
 }
 
 // Consultas somente de leitura, antes de qualquer interpretação de lançamento.
+function botPreviousMonth(value:string){
+ const y=Number(value.slice(0,4)),m=Number(value.slice(5));
+ return m===1?(y-1)+"-12":y+"-"+String(m-1).padStart(2,"0");
+}
+function botShiftDay(iso:string,days:number){
+ const date=new Date(iso+"T12:00:00Z");
+ date.setUTCDate(date.getUTCDate()+days);
+ return date.toISOString().slice(0,10);
+}
+const botBRDate=(date:string)=>date.split("-").reverse().join("/");
 function consultationRequest(text:string){
  const command=text.trim().match(/^\/(resumo|gastos|pendentes)(?:@\w+)?(?:\s|$)/i);
  const consultNorm=(value:string)=>value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
  const original=consultNorm(text);
  const summaryQuestion=/^quanto\s+(?:(?:eu|nos|a gente|o casal|casal)\s+)?(?:gastei|gastamos|gastou)\b/.test(original);
  const pendingQuestion=/^(?:(?:quais|que)\s+(?:(?:as|minhas|nossas)\s+)?contas\b|o que\s+(?:(?:ainda\s+)?(?:falta|temos|precisamos)|(?:eu|nos)\s+(?:preciso|precisamos))\b.*\bpagar\b|contas\b.*\bpendentes\b)/.test(original);
- if(!command&&!summaryQuestion&&!pendingQuestion)return null;
+ const topQuestion=/^(?:(?:quais (?:foram|sao) (?:os )?)?maiores gastos|(?:mostra|mostre|liste) (?:os )?maiores gastos|(?:o que|com o que) (?:mais (?:gastei|gastamos)|(?:gastei|gastamos) mais))\b/.test(original);
+ const comparison=/^(?:comparar|compara|compare)\b/.test(original);
+ if(!command&&!summaryQuestion&&!pendingQuestion&&!topQuestion&&!comparison)return null;
  const kind=(command?command[1].toLowerCase()==='pendentes':pendingQuestion)?'pending':'summary';
  let rest=consultNorm(command?text.slice(command[0].length):text);
+ if(topQuestion)rest=rest.replace(/^(?:(?:quais (?:foram|sao) (?:os )?)?maiores gastos|(?:mostra|mostre|liste) (?:os )?maiores gastos|(?:o que|com o que) (?:mais (?:gastei|gastamos)|(?:gastei|gastamos) mais))\b/,"");
+ if(comparison){
+  if(!/\b(?:este mes|esse mes|mes atual)\s+com\s+(?:o\s+)?(?:mes\s+)?(?:anterior|passado)\b/.test(rest))
+   return {error:"Por enquanto comparo o gasto deste mês com o mês anterior. Ex.: Compare este mês com o anterior no Casal."};
+  rest=rest.replace(/\b(?:este mes|esse mes|mes atual)\s+com\s+(?:o\s+)?(?:mes\s+)?(?:anterior|passado)\b/,"").replace(/^(?:comparar|compara|compare)\s*/,"");
+ }
+ const dueWindow=kind==="pending"?rest.match(/\b(?:nos\s+)?proximos\s+(\d{1,3})\s+dias\b/):null;
+ const dueDays=dueWindow?Number(dueWindow[1]):null;
+ if(dueDays!=null&&(dueDays<1||dueDays>31))return {error:"Consigo consultar vencimentos de 1 a 31 dias. Ex.: Quais contas vencem nos próximos 7 dias?"};
+ if(dueWindow)rest=rest.replace(dueWindow[0],"");
  // "categoria Pessoal" é categoria, não uma escolha de espaço.
  const scope=rest.replace(/\bcategoria pessoal\b/g,'');
- const specifiedPersonal=/\b(pessoal|pessoais|minha|minhas|meu|meus)\b/.test(scope);
+ const specifiedPersonal=/\b(pessoal|pessoais)\b/.test(scope)||(!/\bcasal\b/.test(scope)&&/\b(minha|minhas|meu|meus)\b/.test(scope));
  const specifiedCouple=/\bcasal\b/.test(scope);
  if(specifiedPersonal&&specifiedCouple)return {error:'Você quer consultar Pessoal ou Casal? Informe só um espaço. Ex.: /resumo casal.'};
- const space=specifiedCouple?'casal':specifiedPersonal?'pessoal':/\b(gastamos|nosso|nossa|nossas|nossos)\b/.test(scope)?'casal':'pessoal';
+ const space=specifiedCouple?'casal':specifiedPersonal?'pessoal':/\b(gastamos|nosso|nossa|nossas|nossos)\b/.test(original)?'casal':'pessoal';
  const current=botToday().slice(0,7);let month=current;
- const previous=(value:string)=>{const y=Number(value.slice(0,4)),m=Number(value.slice(5));return m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0');};
+ if(dueDays!=null&&/\b(mes|\d{4}|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/.test(rest))
+  return {error:"Escolha um mês ou uma janela em dias, sem misturar os dois."};
  const explicit=rest.match(/\b(\d{4}-\d{2}|\d{1,2}\/\d{4})\b/);
  if(explicit){const parsed=botMonth(explicit[0],current);if(!parsed)return {error:'Informe um mês válido, como 01/2027.'};month=parsed;rest=rest.replace(explicit[0],'');}
- else if(/\b(mes anterior|mes passado)\b/.test(rest)){month=previous(current);rest=rest.replace(/\b(mes anterior|mes passado)\b/,'');}
+ else if(/\b(mes anterior|mes passado)\b/.test(rest)){month=botPreviousMonth(current);rest=rest.replace(/\b(mes anterior|mes passado)\b/,'');}
  else if(/\bproximo mes\b/.test(rest)){month=botMonth('proximo mes',current)!;rest=rest.replace(/\bproximo mes\b/,'');}
  else{
   const names=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -1052,9 +1075,10 @@ function consultationRequest(text:string){
  rest=rest.replace(/\b(pessoal|casal)\b/g," ");
  const aliases=[...CATEGORIAS.flatMap(c=>[[consultNorm(c),c],[normalizar(c),c]]),['supermercado','Mercado'],['gasolina','Combustível'],['restaurante','Restaurante/Delivery'],['delivery','Restaurante/Delivery']].sort((a,b)=>b[0].length-a[0].length);
  for(const [name,value] of aliases){if(category)break;const pattern=new RegExp('(^|\\s)'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=\\s|[?!.,]|$)');if(pattern.test(rest)){category=value;rest=rest.replace(pattern,' ');break;}}
- rest=rest.replace(/\b(categoria|quanto|eu|nos|a gente|gastei|gastamos|gastou|quais|que|contas|conta|faltam|falta|temos|preciso|precisamos|ainda|pagar|pendentes|pendente|gastos|gasto|pessoal|pessoais|casal|minha|minhas|meu|meus|nosso|nossa|nossas|nossos|no|na|nos|nas|em|com|de|do|da|dos|das|o|a|as|os|ao)\b/g,'').replace(/[\s?!.,]+/g,'').trim();
+ rest=rest.replace(/\b(categoria|quanto|eu|nos|a gente|gastei|gastamos|gastou|quais|que|contas|conta|faltam|falta|temos|preciso|precisamos|ainda|pagar|pendentes|pendente|gastos|gasto|vencem|vence|vencimento|vao|vencer|pessoal|pessoais|casal|minha|minhas|meu|meus|nosso|nossa|nossas|nossos|no|na|nos|nas|em|com|de|do|da|dos|das|o|a|as|os|ao)\b/g,'').replace(/[\s?!.,]+/g,'').trim();
  if(rest)return {error:'Não reconheci a categoria ou o período. Ex.: /gastos mercado casal 12/2026 ou /pendentes pessoal.'};
- return {kind,space,month,category};
+ if(comparison&&month!==current)return {error:"Por enquanto comparo só o mês atual com o anterior."};
+ return {kind,space,month,category,mode:comparison?'compare':topQuestion?'top':'standard',dueDays};
 }
 async function consultationRows(path:string){
  const rows:any[]=[];
@@ -1081,7 +1105,25 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
   const normalized=accounts.map(c=>({...c,parcelas_total:Number(c.parcelas_total)||Math.max(1,Number(c.parcelas||1)+payments.filter(p=>p.conta_id===c.id).length-(c.ativa===false?1:0))}));
   const heading='<b>'+(query.kind==='pending'?'Contas pendentes':'Gasto realizado')+' · '+(query.space==='casal'?'Casal':'Pessoal')+'</b>\n'+query.month.slice(5)+'/'+query.month.slice(0,4)+(query.category?' · '+escHtml(query.category):'');
   let resultText:string;
-  if(query.kind==='pending'){
+  if(query.dueDays!=null){
+   const start=botToday(),end=botShiftDay(start,query.dueDays-1);
+   const firstMonth=start.slice(0,7),lastMonth=end.slice(0,7);
+   const months=[firstMonth];
+   while(months.at(-1)!<lastMonth)months.push(botMonth("proximo mes",months.at(-1)!)!);
+   const due=months.flatMap(month=>{
+    const maxDay=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
+    return normalized.filter(c=>contaValeNoMesAutoBot(c,month)&&!payments.some(p=>p.conta_id===c.id&&p.mes===month)&&(!query.category||(c.categoria_gasto||"Outros")===query.category))
+      .map(c=>({id:c.id,name:c.descricao,value:Math.round(botAmount(c,month)*100),
+         date:month+"-"+String(Math.min(Math.max(1,Number(c.dia_vencimento)||1),maxDay)).padStart(2,"0")}))
+      .filter(c=>c.date>=start&&c.date<=end);
+   }).sort((a,b)=>a.date.localeCompare(b.date)||String(a.name).localeCompare(String(b.name),"pt-BR"));
+   resultText='<b>Próximos vencimentos · '+(query.space==='casal'?'Casal':'Pessoal')+'</b>\n'
+    +botBRDate(start)+' a '+botBRDate(end)+(query.category?' · '+escHtml(query.category):'')+'\n\n'
+    +(due.length?due.length+' conta(s) sem baixa · <b>'+botMoney(due.reduce((n,c)=>n+c.value,0)/100)+'</b>\n'
+       +due.slice(0,10).map(c=>'• '+botBRDate(c.date)+' · '+escHtml(String(c.name).slice(0,100))+' · '+botMoney(c.value/100)).join('\n')
+       +(due.length>10?'\nMais '+(due.length-10)+' conta(s). Veja a lista no app.':''):'Nenhuma conta sem baixa vence nesse intervalo.')
+    +'\n\nInclui hoje, não inclui vencidas antes de hoje e não altera pagamentos.';
+  }else if(query.kind==='pending'){
    const pending=normalized.filter(c=>contaValeNoMesAutoBot(c,query.month)&&!payments.some(p=>p.conta_id===c.id&&p.mes===query.month)&&(!query.category||(c.categoria_gasto||'Outros')===query.category)).sort((a,b)=>Number(a.dia_vencimento)-Number(b.dia_vencimento)||String(a.descricao).localeCompare(String(b.descricao),'pt-BR'));
    const total=pending.reduce((s,c)=>s+Math.round(botAmount(c,query.month)*100),0)/100;
    const maxDay=new Date(Number(query.month.slice(0,4)),Number(query.month.slice(5)),0).getDate();
@@ -1094,9 +1136,28 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
    ]);
    const ledger=buildRealizedExpenses(expenses,normalized,payments,{decisions,fixed,valueForMonth:botAmount});
    const tx=ledger.transactions.filter(t=>t.data?.slice(0,7)===query.month&&(!query.category||(t.categoria||'Outros')===query.category));
-   const total=tx.reduce((s,t)=>s+Math.round(Number(t.valor)*100),0)/100,byCategory=new Map<string,number>();
+   const currentToToday=query.mode==='compare'?tx.filter(t=>t.data<=botToday()):tx;
+   const total=currentToToday.reduce((s,t)=>s+Math.round(Number(t.valor)*100),0)/100,byCategory=new Map<string,number>();
    for(const t of tx)byCategory.set(t.categoria||'Outros',(byCategory.get(t.categoria||'Outros')||0)+Math.round(Number(t.valor)*100));
-   resultText=heading+'\n\nTotal: <b>'+botMoney(total)+'</b>'+(query.category?'':'\n'+[...byCategory].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([category,value])=>'• '+escHtml(category)+': '+botMoney(value/100)).join('\n'))+'\n\nInclui gastos e contas pagas sem correspondência, sem repetir parcelas de compras já lançadas. Não é saldo bancário.';
+   if(query.mode==='compare'){
+    const prev=botPreviousMonth(query.month),prevTotal=ledger.transactions
+      .filter(t=>t.data?.slice(0,7)===prev&&(!query.category||(t.categoria||'Outros')===query.category))
+      .reduce((n,t)=>n+Math.round(Number(t.valor)*100),0)/100;
+    const delta=Math.round((total-prevTotal)*100)/100;
+    resultText='<b>Comparação de gastos · '+(query.space==='casal'?'Casal':'Pessoal')+'</b>'
+      +(query.category?' · '+escHtml(query.category):'')
+      +'\n\n'+query.month.slice(5)+'/'+query.month.slice(0,4)+' (até '+botBRDate(botToday())+'): <b>'+botMoney(total)+'</b>'
+      +'\n'+prev.slice(5)+'/'+prev.slice(0,4)+' (mês completo): <b>'+botMoney(prevTotal)+'</b>'
+      +'\nDiferença: <b>'+botMoney(Math.abs(delta))+'</b> '+(delta>0?'a mais até agora':delta<0?'a menos até agora':'(totais iguais)')
+      +'\n\nO mês atual ainda pode mudar. Não é saldo nem previsão.';
+   }else if(query.mode==='top'){
+    const top=tx.slice().sort((a,b)=>Number(b.valor)-Number(a.valor)||String(b.data).localeCompare(String(a.data))||String(a.id).localeCompare(String(b.id))).slice(0,5);
+    resultText=heading.replace('Gasto realizado','Maiores gastos realizados')+'\n\n'
+       +(top.length?top.map(t=>'• <b>'+botMoney(t.valor)+'</b> · '+escHtml(String(t.local||'Sem descrição').slice(0,100))
+          +' · '+(t._paymentVirtual?'baixa de '+t.data.slice(5,7)+'/'+t.data.slice(0,4):botBRDate(t.data))).join('\n')
+          +'\n\nTotal do período: <b>'+botMoney(total)+'</b>':'Nenhum gasto registrado nesse recorte.')
+       +'\n\nContas pagas sem lançamento correspondente entram uma vez; parcelas de compras já lançadas não são repetidas.';
+   }else resultText=heading+'\n\nTotal: <b>'+botMoney(total)+'</b>'+(query.category?'':'\n'+[...byCategory].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([category,value])=>'• '+escHtml(category)+': '+botMoney(value/100)).join('\n'))+'\n\nInclui gastos e contas pagas sem correspondência, sem repetir parcelas de compras já lançadas. Não é saldo bancário.';
   }
   // Credenciais de serviço: revalida vínculo, acesso e chat antes de divulgar valores.
   const [access,link]=await Promise.all([sb('rpc/finance_service_access','POST',{p_user:userId}),sb('telegram_links?chat_id=eq.'+chatId+'&select=user_id')]);
@@ -1107,7 +1168,7 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
 }
 
 function botHelpText(){
- return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto o casal gastou este mês? Quais contas faltam pagar este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição. Você pode dizer ontem ou uma data completa. Envie só um gasto por vez.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\nDigite cancelar ou /cancelar para encerrar só o rascunho atual.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+ return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto gastei no mercado mês passado? Maiores gastos do casal este mês? Comparar este mês com o anterior? Quais contas vencem nos próximos 7 dias? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição. Você pode dizer ontem ou uma data completa. Envie só um gasto por vez.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\nDigite cancelar ou /cancelar para encerrar só o rascunho atual.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
 }
 
 const nativeCommands=[{command:"resumo",description:"Resumo de gastos por mês e espaço"},{command:"gastos",description:"Consultar gasto por categoria"},{command:"pendentes",description:"Consultar contas sem baixa"},{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
