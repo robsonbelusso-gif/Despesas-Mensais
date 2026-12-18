@@ -1571,20 +1571,29 @@ function syncPaymentBank(){
 }
 const CONTAS_BANCO_OPCOES = ["Banco do Brasil", "Bradesco", "C6 Bank", "Caixa", "Cresol", "Inter", "Itaú", "Mercado Pago", "Nubank", "Santander", "Sicoob", "Sicredi", "Outro"];
 let paymentSuggestionAccounts=[],paymentSuggestionCards=[];
-function buildPaymentSuggestions(accounts,cards,names=[]){
+function buildPaymentSuggestions(accounts,cards,current={}){
  const unique=values=>{
   const map=new Map();
   for(const raw of values){const value=String(raw||"").trim();if(value&&!/^não (identificado|se aplica)$/i.test(value)&&!map.has(value.toLocaleLowerCase("pt-BR")))map.set(value.toLocaleLowerCase("pt-BR"),value);}
   return [...map.values()].sort((a,b)=>a.localeCompare(b,"pt-BR"));
  };
+ // Só o cadastro no espaço atual pode substituir o atalho genérico.
+ // Sugestões do outro espaço e registros com banco diferente não contam.
+ const exact=(value,label)=>String(value||"").trim().toLocaleLowerCase("pt-BR")===label;
+ const isRegisteredSicoob=(label,bank)=>exact(label,"sicoob conjunta")&&exact(bank,"sicoob");
+ const canonicalJoint=current.type==="casal"&&(
+   (current.cards||[]).some(c=>isRegisteredSicoob(c.nome,c.banco))||
+   (current.accounts||[]).some(c=>{const p=paymentFields(c);return isRegisteredSicoob(p.conta_pagamento,p.banco);})
+ );
+ const defaults=canonicalJoint?CONTAS_PAGAMENTO_OPCOES.filter(n=>n!=="Conta Conjunta"):CONTAS_PAGAMENTO_OPCOES;
  return {
   banks:unique([...CONTAS_BANCO_OPCOES,...accounts.map(c=>paymentFields(c).banco),...cards.map(c=>c.banco)]),
-  payments:unique([...CONTAS_PAGAMENTO_OPCOES,...accounts.map(c=>paymentFields(c).conta_pagamento),...cards.map(c=>c.nome)])
+  payments:unique([...defaults,...accounts.map(c=>paymentFields(c).conta_pagamento),...cards.map(c=>c.nome)])
  };
 }
 function renderPaymentSuggestions(){
  if(!document.querySelector("#conta-pagamento-list,#conta-banco-list,#bancos-list,#f-cartao,#f-cartao-f"))return;
- const values=buildPaymentSuggestions([...paymentSuggestionAccounts,...contas],[...paymentSuggestionCards,...cartoes],nomesDoEspaco);
+ const values=buildPaymentSuggestions([...paymentSuggestionAccounts,...contas],[...paymentSuggestionCards,...cartoes],{type:spaceTipo,accounts:contas,cards:cartoes});
  for(const [id,list] of [["conta-pagamento-list",values.payments],["conta-banco-list",values.banks],["bancos-list",values.banks]]){
   const host=el(id);if(host)host.replaceChildren(...list.map(value=>new Option(value,value)));
  }
