@@ -131,14 +131,10 @@ function extrair(texto: string) {
 
   // Pagamento: lê a forma de pagamento da nota, quando legível.
   // Prefere débito/crédito/dinheiro/Pix; "cartão" sozinho vira Cartão.
-  const pagRegiao = (texto.match(/forma\s*de\s*pagamento[\s\S]{0,120}/i)?.[0] || texto);
-  const pagEsp = pagRegiao.match(/d[eé]bito|cr[eé]dito|dinheiro|pix/i);
-  // Só é "certo" quando a nota diz débito/crédito/dinheiro/Pix. "Cartão"
-  // sozinho (ou nada) é chute — aí o bot pergunta antes de lançar.
-  const pagamentoCerto = !!pagEsp;
-  const pagamento = pagEsp
-    ? ({ "débito": "Débito", "debito": "Débito", "crédito": "Crédito", "credito": "Crédito", "dinheiro": "Dinheiro", "pix": "Pix" } as Record<string, string>)[pagEsp[0].toLowerCase()]
-    : "Cartão";
+  const pagRegiao = texto.match(/forma\s*de\s*pagamento[\s\S]{0,120}/iu)?.[0]||"";
+  const methods=[...new Set([...pagRegiao.matchAll(/\b(?:d[eé]bito\s+autom[aá]tico|d[eé]bito|cr[eé]dito|dinheiro|pix|boleto)\b/giu)].map(m=>expensePaymentMethod(m[0])))].filter(Boolean);
+  const pagamentoCerto=methods.length===1;
+  const pagamento=pagamentoCerto?methods[0]:(/\bcart[aã]o\b/iu.test(pagRegiao)?"Cartão":null);
   // Loja: prefere linha com LTDA/ME/EIRELI ou nome de mercado; senão a primeira linha com letras.
   const loja = linhas.find((l) => /ltda|eireli|\bme\b|s\.a\.|supermercado|mercado|atacado|loja/i.test(l))
     || linhas.find((l) => /[A-Za-zÀ-ú]{3,}/.test(l) && !/cnpj|cpf|inscri|endere|telefone|documento|auxiliar|nota fiscal/i.test(l))
@@ -256,11 +252,12 @@ const SINONIMOS: Record<string, string[]> = {
 
 function expenseHints(text:string){
  let clean=text.normalize("NFC").trim(),space:string|null=null,payment:string|null=null;
+ let cardType=false;
  // Conectores coloquiais entre pagamento e espaço; só altere os finais explícitos.
- clean=clean.replace(/\b(?:pelo|pela)\s+(?=(?:pix|dinheiro|cr[eé]dito|d[eé]bito)\b)/iu,"via ")
-  .replace(/\b(pix|dinheiro|cr[eé]dito|d[eé]bito)\s+d[oae]\s+(casal|pessoal)\s*([.!?]*)$/iu,"$1 pro $2$3");
+ clean=clean.replace(/\b(?:pelo|pela)\s+(?=(?:pix|dinheiro|boleto|cr[eé]dito|d[eé]bito|cart[aã]o)\b)/iu,"via ")
+  .replace(/\b(pix|dinheiro|boleto|cr[eé]dito|d[eé]bito(?:\s+autom[aá]tico)?|cart[aã]o)\s+d[oae]\s+(casal|pessoal)\s*([.!?]*)$/iu,"$1 pro $2$3");
  const prefix=/(?:\s*[,;]\s*(?:(?:no\s+)?espa[cç]o\s+|(?:para\s+(?:o\s+)?|pro\s+))?|\s+(?:(?:no\s+)?espa[cç]o\s+|para\s+(?:o\s+)?|pro\s+))/i.source;
- const payWord=/(pix|dinheiro|cr[eé]dito|d[eé]bito)/i.source;
+ const payWord=/(pix|dinheiro|boleto|cr[eé]dito|d[eé]bito(?:\s+autom[aá]tico)?|cart[aã]o)/i.source;
  const explicitSpace=clean.match(new RegExp(prefix+/(casal|pessoal)\s*[.!?]*$/i.source,"i"));
  if(explicitSpace){space=explicitSpace[1].toLowerCase();clean=clean.slice(0,explicitSpace.index).trim();}
  const payPrefix=/(?:\s*[,;]\s*(?:(?:no|via|por|em|com)\s+)?|\s+(?:no|via|por|em|com)\s+)(?:cart[aã]o\s+d[eé]\s+)?/i.source;
@@ -272,14 +269,32 @@ function expenseHints(text:string){
    ?clean.match(new RegExp(/\s+/.source+payWord+/\s+(casal|pessoal)\s*[.!?]*$/i.source,"i")):null;
  // A palavra isolada pode ser parte da descrição (ex.: "Mercado Crédito"
  // ou "Seguro Pessoal"). Sem marcador explícito, só aceitamos o par final.
- const method=explicitPayment||barePair;
+ const bareCard=!explicitPayment&&!barePair?clean.match(/\s+(cart[aã]o)\s*[.!?]*$/iu):null;
+ const method=explicitPayment||barePair||bareCard;
  if(method){
-  payment=/^pix$/i.test(method[1])?"Pix":/^dinheiro$/i.test(method[1])?"Dinheiro":/^cr/i.test(method[1])?"Crédito":"Débito";
+  cardType=normalizar(method[1])==="cartao";
+  payment=expensePaymentMethod(method[1]);
   if(barePair)space=barePair[2].toLowerCase();
   if(spaceBeforePayment)space=spaceBeforePayment[1].toLowerCase();
   clean=clean.slice(0,spaceBeforePayment?.index??method.index).trim();
  }
- return {text:clean,space,payment};
+ return {text:clean,space,payment,cardType};
+}
+function expenseContradiction(text:string,old:any=null):string|null{
+ const t=normalizar(text),hint=expenseHints(text);
+ const forms=String.raw`(?:debito automatico|debito|credito|pix|dinheiro|boleto)`;
+ const choices=[...t.matchAll(new RegExp('\\b(?:no|em|via|com|pelo|pela|por)(?: cartao de)? ('+forms+')\\b','g'))].map(m=>expensePaymentMethod(m[1]));
+ if(hint.payment)choices.push(hint.payment);
+ if(old?.pagamentoCerto&&expensePaymentMethod(old.pagamento)&&hint.payment)choices.push(expensePaymentMethod(old.pagamento));
+ const orForm="(?:"+forms+"|cartao)";
+ if(new Set(choices.filter(Boolean)).size>1||new RegExp('\\b'+orForm+'\\s+(?:ou|e)\\s+(?:(?:no|em|via|com)\\s+)?'+orForm+'\\b').test(t))
+  return "Encontrei mais de uma forma de pagamento. Envie só uma: por exemplo, 45,90 mercado no Pix, Casal. Não salvei nada.";
+ const scopes=[...t.matchAll(/\b(?:pro|para(?: o)?|no(?: espaco)?|em|espaco) (casal|pessoal)\b/g)].map(m=>m[1]);
+ if(hint.space)scopes.push(hint.space);
+ if(old?.fastSpace&&hint.space)scopes.push(old.fastSpace);
+ if(new Set(scopes).size>1||/\b(?:casal (?:ou |e )?pessoal|pessoal (?:ou |e )?casal)\b/.test(t))
+  return "Encontrei Pessoal e Casal na mesma mensagem. Informe só um espaço. Não salvei nada.";
+ return null;
 }
 // A retry of the same Telegram update must not create a second draft (or expense).
 async function typedExpenseId(updateId:unknown,chatId:number,messageId:unknown,userId:string):Promise<string|null>{
@@ -292,18 +307,16 @@ async function typedExpenseId(updateId:unknown,chatId:number,messageId:unknown,u
  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
 }
 async function reviewQuickExpense(opts:any){
- const d={...opts.dados,categoria:opts.categoria},casal=await casalWorkspaceId(opts.userId);
- if(!d.fastSpace&&!casal)d.fastSpace="pessoal";
- if(!d.fastSpace||d.fastSpace==="casal"&&!casal){
-  const choices=casal?[{text:"Pessoal",callback_data:`fsp:${opts.pendId}:pessoal`},{text:"Casal",callback_data:`fsp:${opts.pendId}:casal`}]:[{text:"Pessoal",callback_data:`fsp:${opts.pendId}:pessoal`}];
-  const saved=await sb(`telegram_pendentes?id=eq.${opts.pendId}&user_id=eq.${opts.userId}`,"PATCH",{dados:{...d,fastReady:false}});
-  if(!saved.ok){await send(opts.chatId,"Não consegui preparar o espaço. Tente novamente.");return;}
-  await send(opts.chatId,d.fastSpace==="casal"&&!casal?"Seu Casal não está disponível. Escolha Pessoal ou cancele o lançamento.":"Em qual espaço deseja lançar?",{inline_keyboard:[choices,[{text:"Cancelar",callback_data:`cancel:${opts.pendId}`}]]});return;
+ const d={...opts.dados,categoria:opts.categoria};
+ if(!d.expenseWorkspace||!["pessoal","casal"].includes(d.fastSpace)||!expensePaymentMethod(d.pagamento)||!validExpenseAmount(d.valor)||(d.pagamento==="Crédito"&&!d.cardId)){
+  await send(opts.chatId,"Os dados ainda estão incompletos. Nenhum lançamento foi salvo.");return;
  }
- const revision=Number(d.fastRevision||0)+1,next={...d,fastReady:true,fastRevision:revision,fastCategoryRevision:null,nameReview:true,nameConfirmed:false};
+ const revision=Number(d.fastRevision||0)+1,next={...d,fastReady:true,fastRevision:revision,fastCategoryRevision:null,nameReview:true,nameConfirmed:false,awaitingCard:false,awaitingPayment:false,awaitingSpace:false};
  const saved=await sb(`telegram_pendentes?id=eq.${opts.pendId}&user_id=eq.${opts.userId}`,"PATCH",{dados:next});
  if(!saved.ok){await send(opts.chatId,"Não consegui preparar a revisão. Nenhum gasto foi salvo.");return;}
- const text=`Confira antes de salvar:\n<b>${escHtml(d.loja)}</b> — ${Number(d.valor).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}\nData: ${d.data.split("-").reverse().join("/")}${d.hora?" às "+escHtml(d.hora):""}\nCategoria: ${escHtml(d.categoria)}\nPagamento: ${escHtml(d.pagamento)}${d.cartao&&!/Não se aplica|Não identificado/i.test(d.cartao)?" · "+escHtml(d.cartao):""}\nEspaço: ${d.fastSpace==="casal"?"Casal":"Pessoal"}\n\nPara corrigir o valor, envie só o valor certo. /novo inicia outro rascunho.`;
+ const cardNote=d.pagamento==="Débito"&&!d.cardId?" · sem conta informada":"";
+ const cycleNote=d.pagamento==="Crédito"&&!d.cardCycleReady?"\nO cartão não tem ciclo completo. A fatura ficará como projeção parcial.":"";
+ const text=`Confira antes de salvar:\n<b>${escHtml(d.loja)}</b> — ${Number(d.valor).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}\nData: ${d.data.split("-").reverse().join("/")}${d.hora?" às "+escHtml(d.hora):""}\nCategoria: ${escHtml(d.categoria)}\nPagamento: ${escHtml(d.pagamento)}${d.cardId&&d.cartao?" · "+escHtml(d.cartao):cardNote}\nEspaço: ${d.fastSpace==="casal"?"Casal":"Pessoal"}${cycleNote}\n\nPara corrigir o valor, envie só o valor certo. /novo inicia outro rascunho.`;
  const keyboard={inline_keyboard:[[{text:"Confirmar lançamento",callback_data:`fst:${opts.pendId}:${revision}`}],[{text:"Descrição",callback_data:"fnm:"+opts.pendId+":"+revision},{text:"Categoria",callback_data:"fca:"+opts.pendId+":"+revision}],[{text:"Cancelar",callback_data:`cancel:${opts.pendId}`}]]};
  if(opts.messageId)await tg("editMessageText",{chat_id:opts.chatId,message_id:opts.messageId,text,parse_mode:"HTML",reply_markup:keyboard});else await send(opts.chatId,text,keyboard);
 }
@@ -420,15 +433,83 @@ async function casalWorkspaceId(userId: string): Promise<string | null> {
   return (m.data?.[0]?.workspace_id as string | undefined) || null;
 }
 
-async function salvarLancamento(userId: string, workspaceId: string, d: { valor: number; data: string; hora?: string; loja: string; pagamento?: string; cartao?: string; lancamentoId?: string }, categoria: string) {
-  const nome = await nomeUsuario(userId);
-  if(d.lancamentoId){const existing=await sb("lancamentos?id=eq."+d.lancamentoId+"&workspace_id=eq."+workspaceId+"&select=id");if(!existing.ok)return existing;if(existing.data?.length)return existing;}
-  return await sb("lancamentos", "POST", [{
-    id: d.lancamentoId || crypto.randomUUID(), workspace_id: workspaceId, user_id: userId,
-    data: d.data, hora: d.hora || "", pessoa: nome, origem: "Telegram",
-    pagamento: d.pagamento || "Cartão", local: d.loja, valor: d.valor,
-    cartao: d.cartao || (d.pagamento === "Dinheiro" || d.pagamento === "Pix" ? "Não se aplica" : "Não identificado"), categoria, kind: "expense",
-  }]);
+async function expenseWorkspace(userId:string,space?:string|null){
+ if(space==="pessoal")return {ok:true,workspace:userId,couple:null};
+ const result=await sb("workspace_members?user_id=eq."+encodeURIComponent(userId)+"&select=workspace_id&limit=2");
+ if(!result.ok||!Array.isArray(result.data)||result.data.length>1)return {ok:false,workspace:null,couple:null};
+ const couple=result.data[0]?.workspace_id||null;
+ return {ok:true,workspace:space==="casal"?couple:couple?null:userId,couple};
+}
+async function readExpenseCards(userId:string,workspace:string){
+ // Always check membership, including when the wizard resumes an old draft.
+ if(workspace!==userId){
+  const membership=await sb("workspace_members?workspace_id=eq."+encodeURIComponent(workspace)+"&user_id=eq."+encodeURIComponent(userId)+"&select=user_id&limit=1");
+  if(!membership.ok||!membership.data?.some(m=>m.user_id===userId))return null;
+ }
+ const result=await sb("cartoes?workspace_id=eq."+encodeURIComponent(workspace)+"&select=id,nome,banco,workspace_id,fechamento_dia,vencimento_dia&order=nome.asc");
+ if(!result.ok||!Array.isArray(result.data))return null;
+ const rows=result.data.filter(c=>c?.id&&c.workspace_id===workspace&&String(c.nome||"").trim()&&
+    !/^(outro|pix|dinheiro|boleto|debito automatico|nao identificado|nao se aplica)$/.test(normalizar(String(c.nome))));
+ const byLabel=new Map<string,number>();
+ for(const c of rows){const key=normalizar(c.nome);byLabel.set(key,(byLabel.get(key)||0)+1);}
+ return rows.filter(c=>byLabel.get(normalizar(c.nome))===1);
+}
+async function draftUX(opts:any,dados:any,text:string,keyboard?:any){
+ const patch=await sb("telegram_pendentes?id=eq."+opts.pendId+"&chat_id=eq."+opts.chatId+"&user_id=eq."+opts.userId,"PATCH",{dados});
+ if(!patch.ok||!patch.data?.length){await send(opts.chatId,"Não consegui preparar esta etapa. Nenhum lançamento foi salvo.");return false;}
+ if(opts.messageId)await tg("editMessageText",{chat_id:opts.chatId,message_id:opts.messageId,text,parse_mode:"HTML",reply_markup:keyboard});
+ else await send(opts.chatId,text,keyboard);
+ return true;
+}
+async function decideExpenseScope(opts:any,d:any){
+ const state=await expenseWorkspace(opts.userId,d.fastSpace);
+ if(!state.ok){await send(opts.chatId,"Não consegui verificar o espaço. Tente novamente; nada foi salvo.");return null;}
+ if(state.workspace)return {...d,fastSpace:d.fastSpace==="casal"?"casal":"pessoal",expenseWorkspace:state.workspace};
+ const revision=Number(d.scopeRevision||0)+1;
+ const options=state.couple?[{text:"Pessoal",callback_data:"fsp:"+opts.pendId+":"+revision+".pessoal"},
+   {text:"Casal",callback_data:"fsp:"+opts.pendId+":"+revision+".casal"}]:
+   [{text:"Pessoal",callback_data:"fsp:"+opts.pendId+":"+revision+".pessoal"}];
+ await draftUX(opts,{...d,fastReady:false,awaitingSpace:true,scopeRevision:revision},
+  d.fastSpace==="casal"&&!state.couple?"Casal não está disponível. Escolha Pessoal ou cancele.":"Em qual espaço deseja lançar?",
+  {inline_keyboard:[options,[{text:"Cancelar",callback_data:"cancel:"+opts.pendId}]]});
+ return null;
+}
+async function chooseExpenseCard(opts:any,d:any,cards:any[]){
+ const revision=Number(d.strictCardRevision||0)+1,available=cards.slice(0,24);
+ const buttons=available.map((c,i)=>({text:String(c.nome),callback_data:"car:"+opts.pendId+":"+revision+"."+i}));
+ const rows:any[]=[];
+ for(let i=0;i<buttons.length;i+=2)rows.push(buttons.slice(i,i+2));
+ if(d.pagamento==="Débito")rows.push([{text:"Sem conta informada",callback_data:"car:"+opts.pendId+":"+revision+".none"}]);
+ if(!available.length&&d.pagamento==="Crédito")rows.push([{text:"Cadastrar cartão no Finance",url:"https://finance.sodotarp.com.br/cartoes.html"},{text:"Tentar novamente",callback_data:"cfr:"+opts.pendId+":"+revision}]);
+ rows.push([{text:"❌ Cancelar",callback_data:"cancel:"+opts.pendId}]);
+ const prompt=available.length?"Qual cartão/conta?\n<b>"+escHtml(d.loja)+"</b> · "+botMoney(d.valor)+" · "+d.pagamento:
+   "Nenhum cartão com nome único está cadastrado neste espaço. Para registrar Crédito, cadastre ou ajuste o cartão no Finance e depois tente de novo.";
+ await draftUX(opts,{...d,cartao:null,cardId:null,cardWorkspace:null,strictCardRevision:revision,
+  strictCardOptions:available.map(c=>({id:c.id,nome:c.nome})),awaitingCard:true,fastReady:false},prompt,{inline_keyboard:rows});
+}
+
+async function salvarLancamento(userId:string,workspaceId:string,d:any,categoria:string) {
+ const pagamento=expensePaymentMethod(d.pagamento),access=await sb("rpc/finance_service_access","POST",{p_user:userId});
+ const scope=await expenseWorkspace(userId,d.fastSpace);
+ if(access.data!==true||!scope.ok||scope.workspace!==workspaceId)return {ok:false,status:403,data:{code:"expense_scope_invalid"}};
+ if(!pagamento||!validExpenseAmount(d.valor)||!botExpenseDate(String(d.data||""))||!String(d.loja||"").trim()||String(d.loja).length>60||!CATEGORIAS.includes(categoria))
+  return {ok:false,status:422,data:{code:"expense_values_invalid"}};
+ if(d.lancamentoId){
+  const existing=await sb("lancamentos?id=eq."+d.lancamentoId+"&workspace_id=eq."+encodeURIComponent(workspaceId)+"&select=id");
+  if(!existing.ok||existing.data?.length)return existing;
+ }
+ let cartao=pagamento==="Débito"?"Não informado":"Não se aplica";
+ if(pagamento==="Crédito"||(pagamento==="Débito"&&d.cardId)){
+  const cards=await readExpenseCards(userId,workspaceId);
+  const selected=d.cardWorkspace===workspaceId?cards?.find(c=>c.id===d.cardId&&c.nome===d.cartao):null;
+  if(!selected)return {ok:false,status:422,data:{code:"expense_card_invalid"}};
+  cartao=selected.nome;
+ }
+ const nome=await nomeUsuario(userId);
+ return await sb("lancamentos","POST",[{
+  id:d.lancamentoId||crypto.randomUUID(),workspace_id:workspaceId,user_id:userId,
+  data:d.data,hora:d.hora||"",pessoa:nome,origem:"Telegram",pagamento,local:d.loja,valor:d.valor,cartao,categoria,kind:"expense"
+ }]);
 }
 
 // ---- Baixa automática (mesmas regras do app) ----
@@ -531,33 +612,20 @@ async function criarContaDoBot(chatId:number,pendId:string,d:any){
 // Cartões/contas que o bot oferece quando o pagamento foi no cartão
 // e o usuário ainda não cadastrou os dele: só nomes genéricos de banco —
 // nunca os cartões de outro usuário.
-const CARTOES_BOT = ["Sicoob", "C6 Bank", "Nubank", "Mercado Pago", "Sicredi"];
+const EXPENSE_PAYMENT_FORMS=["Pix","Crédito","Débito","Dinheiro","Boleto","Débito automático"];
+function expensePaymentMethod(value:unknown){
+ const n=normalizar(String(value||""));
+ return EXPENSE_PAYMENT_FORMS.find(method=>normalizar(method)===n)||null;
+}
+function validExpenseAmount(value:unknown){
+ return typeof value==="number"&&Number.isFinite(value)&&value>0&&value<=999999999&&Math.abs(Math.round(value*100)-value*100)<0.0001;
+}
 
 // Cartões cadastrados pelo usuário na aba Cartões do app (tabela cartoes).
-// Os cartões são por espaço: o Pessoal tem workspace_id = uid do usuário e
-// o Casal é compartilhado — por isso somam-se os dois espaços, para o
-// Robson ver os cartões da Yanca e vice-versa. Em qualquer erro ou lista
-// vazia, volta para a lista fixa do app.
-async function carregarCartoes(userId: string): Promise<string[]> {
-  try {
-    const casal = await casalWorkspaceId(userId);
-    const spaces=[userId,...(casal&&casal!==userId?[casal]:[])];
-    const consultas=spaces.flatMap(id=>[
-      `cartoes?workspace_id=eq.${id}&select=nome`,
-      `contas?workspace_id=eq.${id}&select=conta_pagamento`
-    ]);
-    const nomes: string[] = [];
-    for (const q of consultas) {
-      const r = await sb(q);
-      if (!r.ok) continue;
-      for (const row of ((r.data || []) as { nome: string }[])) {
-        const n = String((row as any).nome || (row as any).conta_pagamento || "").trim();
-        if (n && !/^(outro|pix|dinheiro|boleto|débito automático|não identificado|não se aplica)$/i.test(n) && !nomes.includes(n)) nomes.push(n);
-      }
-    }
-    if (nomes.length) return nomes.sort((a, b) => a.localeCompare(b, "pt-BR"));
-  } catch { /* cai para a lista fixa */ }
-  return CARTOES_BOT;
+async function carregarCartoes(userId:string,workspace?:string){
+ const ws=workspace||userId;
+ if(ws!==userId&&(await expenseWorkspace(userId,"casal")).workspace!==ws)return [];
+ return (await readExpenseCards(userId,ws)||[]).map(c=>c.nome);
 }
 
 // Depois da categoria: se o pagamento não foi lido com certeza da nota,
@@ -580,74 +648,40 @@ async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: 
     else await send(opts.chatId,text,keyboard);
     return;
   }
-  const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  if (!d.pagamentoCerto) {
-    const teclado = { inline_keyboard: [
-      [{ text: "💳 Débito", callback_data: `pag:${opts.pendId}:Débito` }, { text: "💳 Crédito", callback_data: `pag:${opts.pendId}:Crédito` }],
-      [{ text: "💵 Dinheiro", callback_data: `pag:${opts.pendId}:Dinheiro` }, { text: "📱 Pix", callback_data: `pag:${opts.pendId}:Pix` }],
-      [{ text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }],
-    ]};
-    const texto = `Como foi o pagamento?\n<b>${escHtml(d.loja)}</b> — ${valorFmt} (${escHtml(opts.categoria)})`;
-    if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
-    else await send(opts.chatId, texto, teclado);
-    return;
+  const data:any={...d,categoria:opts.categoria,fastEntry:true};
+  if(!validExpenseAmount(data.valor)||!botExpenseDate(String(data.data||""))||!String(data.loja||"").trim()||!CATEGORIAS.includes(data.categoria)){
+   await send(opts.chatId,"Confira valor, categoria, descrição e data do gasto. Nada foi salvo.");return;
   }
-  if ((d.pagamento === "Débito" || d.pagamento === "Crédito") && !d.cartao) {
-    const lista = await carregarCartoes(opts.userId);
-    const botoes = lista.map((c, i) => ({ text: c, callback_data: `car:${opts.pendId}:${i}` }));
-    const linhas: unknown[][] = [];
-    for (let i = 0; i < botoes.length; i += 2) linhas.push(botoes.slice(i, i + 2));
-    linhas.push([{ text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }]);
-    const texto = `Qual cartão/conta?\n<b>${escHtml(d.loja)}</b> — ${valorFmt} (${escHtml(opts.categoria)}, ${escHtml(d.pagamento)})`;
-    // Guarda a lista no pendente para o botão resolver o índice certo.
-    await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "PATCH", { dados: { ...d, cartoes: lista } });
-    if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: { inline_keyboard: linhas } });
-    else await send(opts.chatId, texto, { inline_keyboard: linhas });
-    return;
+  const method=data.pagamentoCerto?expensePaymentMethod(data.pagamento):null;
+  if(!method){
+   const cardType=data.paymentCardType||normalizar(data.pagamento||"")==="cartao";
+   const icons:any={"Débito":"💳 Débito","Crédito":"💳 Crédito","Dinheiro":"💵 Dinheiro","Pix":"📱 Pix","Boleto":"Boleto","Débito automático":"Débito automático"};
+   const options=cardType?["Débito","Crédito"]:["Débito","Crédito","Dinheiro","Pix","Boleto","Débito automático"];
+   const choices=options.map(value=>({text:icons[value],callback_data:"pag:"+opts.pendId+":"+value}));
+   const rows:any[]=[];for(let i=0;i<choices.length;i+=2)rows.push(choices.slice(i,i+2));
+   rows.push([{text:"❌ Cancelar",callback_data:"cancel:"+opts.pendId}]);
+   await draftUX(opts,{...data,pagamento:null,pagamentoCerto:false,paymentCardType:cardType,awaitingPayment:true,fastReady:false},
+       (cardType?"Foi Crédito ou Débito?":"Como foi o pagamento?")+"\n<b>"+escHtml(data.loja)+"</b> · "+botMoney(data.valor),{inline_keyboard:rows});
+   return;
   }
-  await concluirLancamento(opts);
+  const scoped=await decideExpenseScope(opts,{...data,pagamento:method});
+  if(!scoped)return;
+  if(method==="Crédito"||method==="Débito"){
+   const cards=await readExpenseCards(opts.userId,scoped.expenseWorkspace);
+   if(cards===null){await send(opts.chatId,"Não consegui conferir os cartões deste espaço. Nada foi salvo. Tente de novo com /novo.");return;}
+   const selected=scoped.cardWorkspace===scoped.expenseWorkspace?cards.find(c=>c.id===scoped.cardId&&c.nome===scoped.cartao):null;
+   if(selected){
+    scoped.cardCycleReady=Number(selected.fechamento_dia)>=1&&Number(selected.vencimento_dia)>=1;
+   }else if(method==="Crédito"||(!scoped.debitNoCard&&cards.length)){
+    await chooseExpenseCard(opts,scoped,cards);return;
+   }else{
+    scoped.cardId=null;scoped.cardWorkspace=null;scoped.cartao=null;scoped.debitNoCard=true;
+   }
+  }else{
+   scoped.cardId=null;scoped.cardWorkspace=null;scoped.cartao=null;
+  }
+  await reviewQuickExpense({...opts,dados:scoped});
 }
-
-// Depois da categoria: pergunta Pessoal ou Casal; sem Casal, salva direto no Pessoal.
-async function concluirLancamento(opts: { chatId: number; messageId?: number; pendId: string; userId: string; dados: { valor: number; data: string; hora?: string; loja: string; pagamento?: string }; categoria: string }) {
-  if((opts.dados as any).fastEntry){await reviewQuickExpense(opts);return;}
-  if(await reviewExpenseName(opts.chatId,opts.pendId,opts.dados,opts.categoria,opts.messageId))return;
-  const casal = await casalWorkspaceId(opts.userId);
-  if (!casal) {
-    const ins = await salvarLancamento(opts.userId, opts.userId, {...opts.dados,lancamentoId:opts.pendId}, opts.categoria);
-    const valorFmt = Number(opts.dados.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-    if (!ins.ok) {
-      const texto = "Não consegui confirmar a gravação. O rascunho foi mantido; confira o app antes de tentar novamente.";
-      if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML" });
-      else await send(opts.chatId, texto);
-      return;
-    }
-    // Baixa automática: se o gasto for uma conta cadastrada, marca paga.
-    // Se baixou, a conta já existe — não oferece criar outra.
-    if(await perguntarVinculoConta(opts.userId,opts.userId,{...opts.dados,categoria:opts.categoria},opts.pendId,opts.chatId,opts.messageId))return;
-    // Sem baixa: pergunta se é gasto do dia ou conta do mês.
-    // Sem espaço Casal, só oferece o Pessoal.
-    const d = { ...opts.dados, categoria: opts.categoria, user_id: opts.userId, lancadoEm: opts.userId, lancamentoId:opts.pendId, savedExpense:true, levarContas: true };
-    await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "PATCH", { dados: d });
-    const texto = `✅ Lançado no seu Pessoal: <b>${escHtml(opts.dados.loja)}</b> — ${valorFmt} (${opts.categoria}).\n\nPronto! Pode enviar o próximo gasto. Se precisar, use os botões abaixo para criar uma conta a partir deste valor total.`;
-    const teclado = { inline_keyboard: [
-      [{ text: "Criar conta mensal", callback_data: `gdc:${opts.pendId}:fixa` }, { text: "Criar parcelas desta compra", callback_data: `gdc:${opts.pendId}:parcelada` }],
-    ]};
-    if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
-    else await send(opts.chatId, texto, teclado);
-    return;
-  }
-  const valorFmt = Number(opts.dados.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const teclado = { inline_keyboard: [
-    [{ text: "👤 Pessoal", callback_data: `esp:${opts.pendId}:pessoal` }, { text: "👥 Casal", callback_data: `esp:${opts.pendId}:casal` }],
-    [{ text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }],
-  ]};
-  const texto = `Onde lançar?\n<b>${opts.dados.loja}</b> — ${valorFmt} (${opts.categoria})`;
-  if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
-  else await send(opts.chatId, texto, teclado);
-}
-
-
 const botToday=()=>new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
 const botMoney=(v:number)=>Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 function botMonth(text:string,base=botToday().slice(0,7)){
@@ -715,8 +749,7 @@ async function wizardReview(chatId:number,row:any,d:any){
   [{label:"Confirmar cadastro",value:"confirmar"},{label:"Ajustar dados",value:"ajustar"}]);
 }
 async function wizardNext(chatId:number,row:any,d:any){
- if(d.returnToReview){delete d.returnToReview;await wizardReview(chatId,row,d);return;}
- if(!d.descricao){await wizardPrompt(chatId,row,d,"descricao","Qual é a descrição? Ex.: Academia ou C&A Jeans.");return;}
+  if(!d.descricao){await wizardPrompt(chatId,row,d,"descricao","Qual é a descrição? Ex.: Academia ou C&A Jeans.");return;}
  if(!d.total){await wizardPrompt(chatId,row,d,"valor",d.parcelada?"Qual o valor TOTAL da compra? Ex.: 180 ou 180,00. Eu divido nas parcelas.":"Qual é o valor mensal? Ex.: 150 ou 150,00.");return;}
  if(d.parcelada&&!d.parcelas){await wizardPrompt(chatId,row,d,"parcelas",`Total: ${botMoney(d.total)}. Em quantas parcelas será dividido?`,[1,2,3,6,10,12].map(n=>({label:n+"x",value:String(n)})));return;}
  if(!d.inicio){await wizardPrompt(chatId,row,d,"inicio","Quando começa o pagamento? Pode digitar 01/2027, janeiro ou a data completa 10/01/2027.",[{label:"Este mês",value:"este mês"},{label:"Próximo mês",value:"próximo mês"}]);return;}
@@ -731,23 +764,33 @@ async function wizardNext(chatId:number,row:any,d:any){
    [{label:"Registrar compra também",value:"sim"},{label:"Só contas a pagar",value:"não"}]);return;
  }
  if(!d.conta_pagamento){
-  const choices=[...new Set([...(await carregarCartoes(row.user_id)),"Outro"])];
+  const choices=[...new Set([...(await carregarCartoes(row.user_id,d.workspace)),"Outro"])];
   await wizardPrompt(chatId,row,d,"pagamento","Onde será pago? Escolha uma conta já cadastrada ou digite o nome.",choices.slice(0,24).map(n=>({label:n,value:n})));return;
  }
  if(!d.forma_pagamento){await wizardPrompt(chatId,row,d,"forma","Como será o pagamento?",BOT_PAYMENT_FORMS.map(n=>({label:n,value:n})));return;}
+ if(d.registrar&&!expensePaymentMethod(d.forma_pagamento)){
+  await wizardPrompt(chatId,row,{...d,forma_pagamento:""},"forma","Para registrar o gasto, confirme a forma de pagamento.",EXPENSE_PAYMENT_FORMS.map(n=>({label:n,value:n})));return;
+ }
+ if(d.forma_pagamento==="Crédito"){
+  const cards=await readExpenseCards(row.user_id,d.workspace);
+  const selected=cards?.find(c=>normalizar(c.nome)===normalizar(d.conta_pagamento));
+  if(!selected){
+   const options=(cards||[]).slice(0,24).map(c=>({label:c.nome,value:c.nome}));
+   await wizardPrompt(chatId,row,{...d,conta_pagamento:"",creditCardId:null},"pagamento",
+    options.length?"Para Crédito, escolha o cartão cadastrado neste espaço.":"Nenhum cartão foi localizado neste espaço. Cadastre em Cartões antes de confirmar Crédito.",options);
+   return;
+  }
+  d.conta_pagamento=selected.nome;d.banco=selected.banco||"";d.creditCardId=selected.id;
+ }else d.creditCardId=null;
+ delete d.returnToReview;
  await wizardReview(chatId,row,d);
 }
-async function wizardBank(userId:string,label:string){
- const casal=await casalWorkspaceId(userId),spaces=[userId,...(casal?[casal]:[])];
- for(const ws of spaces){
-  for(const table of ["cartoes","contas"]){
-   const r=await sb(`${table}?workspace_id=eq.${ws}&select=${table==="cartoes"?"nome,banco":"conta_pagamento,banco"}`);
-   if(!r.ok||!Array.isArray(r.data))continue;
-   const found=r.data.find(c=>accountMatchName(c.nome||c.conta_pagamento)===accountMatchName(label));
-   if(found?.banco)return String(found.banco);
-  }
- }
- const inferred=bancoDoGasto({cartao:label,pagamento:label});return inferred&&inferred!=="Outro"?inferred:"";
+async function wizardBank(userId:string,label:string,workspace?:string){
+ if(!workspace)return "";
+ const workspaceCheck=await expenseWorkspace(userId,workspace===userId?"pessoal":"casal");
+ if(!workspaceCheck.ok||workspaceCheck.workspace!==workspace)return "";
+ const cards=await readExpenseCards(userId,workspace);
+ return String(cards?.find(c=>normalizar(c.nome)===normalizar(label))?.banco||"");
 }
 function wizardAccount(row:any,d:any){
  const n=d.parcelada?Number(d.parcelas):1,cents=Math.round(Number(d.total)*100);
@@ -761,16 +804,24 @@ function wizardAccount(row:any,d:any){
 async function wizardSave(chatId:number,row:any,d:any){
  const access=await sb("rpc/finance_service_access","POST",{p_user:row.user_id});
  if(access.data!==true){await send(chatId,"Confira seu acesso e os Termos no app. O rascunho foi mantido.");return;}
- const casal=await casalWorkspaceId(row.user_id);
- if(d.workspace!==row.user_id&&d.workspace!==casal){await send(chatId,"Seu vínculo com o Casal mudou. O cadastro não foi salvo.");return;}
- if(!Number.isFinite(d.total)||d.total<=0||d.total>999999999||!Number.isInteger(Number(d.dia))||d.dia<1||d.dia>31||!botMonth(d.inicio)||
+ const scope=await expenseWorkspace(row.user_id,d.espaco);
+ if(!scope.ok||!d.workspace||scope.workspace!==d.workspace){await send(chatId,"O espaço selecionado não está mais disponível. O cadastro não foi salvo.");return;}
+ if(!validExpenseAmount(d.total)||!Number.isInteger(Number(d.dia))||d.dia<1||d.dia>31||!botMonth(d.inicio)||
    (d.parcelada&&(!Number.isInteger(d.parcelas)||d.parcelas<1||d.parcelas>600||Math.round(d.total*100)<d.parcelas))){await send(chatId,"Confira total, parcelas e vencimento. Use Ajustar dados.");return;}
- if((d.registrar||d.fromExpenseId)&&(!botExpenseDate(d.dataGasto)||d.dataGasto.slice(0,7)>d.inicio)){
+ if((d.registrar||d.fromExpenseId)&&(!botExpenseDate(String(d.dataGasto||""))||d.dataGasto.slice(0,7)>d.inicio)){
   delete d.inicio;await send(chatId,"O pagamento deve começar no mês do gasto ou depois.");await wizardNext(chatId,row,d);return;
  }
  const already=await sb(`contas?id=eq.${row.id}&workspace_id=eq.${d.workspace}&select=id`);
  if(!already.ok){await send(chatId,"Não consegui verificar o cadastro. O rascunho foi mantido.");return;}
  if(already.data?.length){await sb(`telegram_pendentes?id=eq.${row.id}&user_id=eq.${row.user_id}`,"DELETE");await send(chatId,"Esse cadastro já foi salvo. Não criei outra conta nem outro gasto.");return;}
+ if(!BOT_PAYMENT_FORMS.includes(d.forma_pagamento)||(d.registrar&&!expensePaymentMethod(d.forma_pagamento))){await send(chatId,"Escolha uma forma de pagamento antes de confirmar.");return;}
+ if(d.forma_pagamento==="Crédito"){
+  const cards=await readExpenseCards(row.user_id,d.workspace);
+  if(!cards?.some(c=>c.id===d.creditCardId&&c.nome===d.conta_pagamento)){
+   await send(chatId,"O cartão não está mais disponível. Escolha de novo; o cadastro não foi salvo.");
+   await wizardNext(chatId,row,{...d,creditCardId:null,conta_pagamento:""});return;
+  }
+ }
  const records=await sb(`contas?workspace_id=eq.${d.workspace}&select=*`);
  if(!records.ok){await send(chatId,"Não consegui conferir possíveis duplicidades. Tente novamente.");return;}
  const candidate=wizardAccount(row,d);
@@ -849,7 +900,7 @@ async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:s
  if(starting||quick){
   const parsed=starting?.[2]?parseTexto(starting[2]):null,id=crypto.randomUUID();
   const parcelada=!!quick||starting?.[1].toLowerCase()==="parcelada";
-  const d={fixedWizard:true,wizardVersion:2,parcelada,classe:parcelada?"Extra":"Fixa",categoria:parsed?.categoria||"Outros",descricao:parsed&&!parsed.semDescricao?parsed.loja:null,total:parsed?.valor||null,split_pct:50,forma_pagamento:parcelada?"Crédito":"",...(quick||{})};
+  const d={fixedWizard:true,wizardVersion:2,parcelada,classe:parcelada?"Extra":"Fixa",categoria:parsed?.categoria||"Outros",descricao:parsed&&!parsed.semDescricao?parsed.loja:null,total:parsed?.valor||null,split_pct:50,forma_pagamento:"",...(quick||{})};
   const saved=await sb("telegram_pendentes","POST",[{id,chat_id:chatId,user_id:userId,dados:d}]);
   if(!saved.ok){await send(chatId,"Não consegui iniciar o cadastro. Tente novamente.");return true;}
   row={...saved.data?.[0],id,user_id:userId,chat_id:chatId,dados:d};await wizardNext(chatId,row,d);return true;
@@ -877,7 +928,7 @@ async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:s
   const field=text.slice(5);d.returnToReview=true;d.duplicateConfirmed=false;delete d.linkExisting;
   const prompts:any={descricao:"Qual é a descrição correta?",valor:"Qual é o valor TOTAL correto?",parcelas:"Quantas parcelas no total?",inicio:"Em qual mês começa o pagamento? Ex.: janeiro ou 01/2027.",dia:"Qual é o dia do vencimento (1 a 31)?",categoria:"Escolha a categoria.",classe:"Escolha a classe.",pagamento:"Onde será pago? Escolha ou digite a conta/banco.",forma:"Qual é a forma de pagamento?",registrar:"Registrar também o valor total em Despesas?",data:"Qual a data do gasto? Use DD/MM/AAAA ou hoje.",split:"Qual sua parte no Casal, de 0 a 100%? A outra pessoa fica com o restante."};
   if(!prompts[field])return invalid("Escolha uma opção da lista.");
-  const choices=field==="forma"?BOT_PAYMENT_FORMS.map(n=>({label:n,value:n})):field==="categoria"?CATEGORIAS.map(c=>({label:c,value:c})):field==="classe"?["Fixa","Variável","Extra"].map(c=>({label:c,value:c})):field==="registrar"?[{label:"Registrar compra",value:"sim"},{label:"Só contas",value:"não"}]:field==="pagamento"?(await carregarCartoes(userId)).slice(0,24).map(c=>({label:c,value:c})):[];
+  const choices=field==="forma"?BOT_PAYMENT_FORMS.map(n=>({label:n,value:n})):field==="categoria"?CATEGORIAS.map(c=>({label:c,value:c})):field==="classe"?["Fixa","Variável","Extra"].map(c=>({label:c,value:c})):field==="registrar"?[{label:"Registrar compra",value:"sim"},{label:"Só contas",value:"não"}]:field==="pagamento"?(await carregarCartoes(userId,d.workspace)).slice(0,24).map(c=>({label:c,value:c})):[];
   await wizardPrompt(chatId,row,d,field,prompts[field],choices);return true;
  }
  if(step==="descricao"){if(!text.trim()||text.length>200)return invalid("Use uma descrição de até 200 caracteres.");d.descricao=text.trim();}
@@ -896,7 +947,7 @@ async function fixedWizard(chatId:number,userId:string,text:string,expectedId?:s
  else if(step==="registrar"){
   if(!/^(sim|nao|não)$/i.test(text))return invalid("Escolha Registrar compra ou Só contas a pagar.");d.registrar=/^sim$/i.test(text);if(d.registrar)d.dataGasto=d.dataGasto||botToday();else{delete d.dataGasto;delete d.linkExisting;}
  }
- else if(step==="pagamento"){if(!text.trim()||text.length>200)return invalid("Use um nome de até 200 caracteres.");const form=BOT_PAYMENT_FORMS.find(n=>normalizar(n)===normalizar(text));d.conta_pagamento=form?"Outro":text.trim();if(form)d.forma_pagamento=form;d.banco=form?"":await wizardBank(userId,d.conta_pagamento);}
+ else if(step==="pagamento"){if(!text.trim()||text.length>200)return invalid("Use um nome de até 200 caracteres.");const form=BOT_PAYMENT_FORMS.find(n=>normalizar(n)===normalizar(text));d.conta_pagamento=form?"Outro":text.trim();if(form)d.forma_pagamento=form;d.banco=form?"":await wizardBank(userId,d.conta_pagamento,d.workspace);}
  else if(step==="forma"){const form=BOT_PAYMENT_FORMS.find(n=>normalizar(n)===normalizar(text));if(!form)return invalid("Escolha uma forma da lista.");d.forma_pagamento=form;}
  else if(step==="categoria"){const byNumber=CATEGORIAS[Number(text)-1],choice=CATEGORIAS.find(c=>normalizar(c)===normalizar(text))||byNumber;if(!choice)return invalid("Escolha uma categoria da lista.");d.categoria=choice;}
  else if(step==="classe"){const choice=["Fixa","Variável","Extra"].find(c=>normalizar(c)===normalizar(text));if(!choice)return invalid("Escolha Fixa, Variável ou Extra.");d.classe=choice;}
@@ -1379,13 +1430,15 @@ serve(async (req) => {
         }
          const replyDate=naturalExpenseDate(msg.text);
         if(replyDate.error){await send(chatId,replyDate.error);return new Response("ok");}
+        const contradiction=expenseContradiction(replyDate.text,drow.dados);
+        if(contradiction){await send(chatId,contradiction);return new Response("ok");}
         const descriptionHints=expenseHints(replyDate.text);
         const combinado = parseTexto(`${Number(drow.dados.valorPendente).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} ${descriptionHints.text}`);
         if (!combinado || !combinado.valor || combinado.semDescricao) {
           await send(chatId, `Ainda não entendi a descrição. Responda só com o que foi, ex.: <b>aluguel</b> — ou <b>cancelar</b> para desistir.`);
           return new Response("ok");
         }
-        const dados = { valor:combinado.valor,data:replyDate.date||drow.dados.pendingDate||combinado.data,loja:combinado.loja,categoria:combinado.categoria,pagamento:descriptionHints.payment||drow.dados.pagamento||"Cartão",pagamentoCerto:!!descriptionHints.payment||!!drow.dados.pagamentoCerto,fastEntry:true,fastSpace:descriptionHints.space||drow.dados.fastSpace,expenseIntent:"gasto" };
+        const dados = { valor:combinado.valor,data:replyDate.date||drow.dados.pendingDate||combinado.data,loja:combinado.loja,categoria:combinado.categoria,pagamento:descriptionHints.payment||drow.dados.pagamento||null,pagamentoCerto:!!descriptionHints.payment||!!drow.dados.pagamentoCerto,paymentCardType:descriptionHints.cardType||!!drow.dados.paymentCardType,fastEntry:true,fastSpace:descriptionHints.space||drow.dados.fastSpace,expenseIntent:"gasto" };
         const saved=await sb("telegram_pendentes?id=eq."+drow.id+"&user_id=eq."+userId,"PATCH",{dados});
         if(!saved.ok||!saved.data?.length){await send(chatId,"Não consegui atualizar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
         if (combinado.categoria) {
@@ -1399,6 +1452,7 @@ serve(async (req) => {
       // Correção de valor de uma leitura pendente: só o número, ex.: "85,41".
       // "1.300" (milhar) também vale aqui.
       const correctedValue = numeroSolto(msg.text);
+      if(correctedValue!==null&&!validExpenseAmount(correctedValue)){await send(chatId,"O valor não está no intervalo aceito. Nada foi alterado.");return new Response("ok");}
       if (correctedValue !== null) {
         const pend = await sb(`telegram_pendentes?chat_id=eq.${chatId}&order=created_at.desc&limit=1&select=*`);
         const prow = pend.data?.[0];
@@ -1423,11 +1477,14 @@ serve(async (req) => {
       }
       const dated=naturalExpenseDate(msg.text);
       if(dated.error){await send(chatId,dated.error);return new Response("ok");}
+      const contradiction=expenseContradiction(dated.text);
+      if(contradiction){await send(chatId,contradiction);return new Response("ok");}
       const hints=expenseHints(dated.text);
       const ambiguous=amountAmbiguity(hints.text);
       if(ambiguous){await send(chatId,ambiguous);return new Response("ok");}
       const p = parseTexto(hints.text.replace(/(\d)[,.](?=\s+[^\d])/gu,"$1 "));
       if(p&&dated.date)p.data=dated.date;
+      if (p&&!validExpenseAmount(p.valor)){await send(chatId,"O valor precisa ser positivo e ter no máximo duas casas decimais. Nada foi salvo.");return new Response("ok");}
       if (!p || !p.valor) {
         await send(chatId, "Não achei um valor aí. Tente assim:\n⌨️ <code>45,90 Bono Mercado</code>\n⌨️ <code>gastei 30 reais no futebol</code>\n📸 Ou envie a foto da notinha.");
         return new Response("ok");
@@ -1435,7 +1492,7 @@ serve(async (req) => {
       if (p.semDescricao) {
         // Só o número, sem descrição: NÃO salva nada — guarda o valor e
         // pergunta o que foi. A descrição vem na próxima mensagem.
-        const pend = await sb("telegram_pendentes", "POST", [{ ...(typedId?{id:typedId}:{}), chat_id: chatId, user_id: userId, dados: { valorPendente:p.valor,pendingDate:dated.date,aguardandoDescricao:true,fastEntry:true,fastSpace:hints.space,pagamento:hints.payment,pagamentoCerto:!!hints.payment,expenseIntent:"gasto" } }]);
+        const pend = await sb("telegram_pendentes", "POST", [{ ...(typedId?{id:typedId}:{}), chat_id: chatId, user_id: userId, dados: { valorPendente:p.valor,pendingDate:dated.date,aguardandoDescricao:true,fastEntry:true,fastSpace:hints.space,pagamento:hints.payment,pagamentoCerto:!!hints.payment,paymentCardType:hints.cardType,expenseIntent:"gasto" } }]);
         const pendId = pend.data?.[0]?.id;
         if(typedId&&pend.status===409&&pend.data?.code==="23505")return new Response("ok");
         if(!pend.ok||!pendId){await send(chatId,"Não consegui preparar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
@@ -1444,7 +1501,7 @@ serve(async (req) => {
         return new Response("ok");
       }
       if (p.categoria) {
-        const dados = { valor: p.valor, data: p.data, loja: p.loja, pagamento: hints.payment||"Cartão", pagamentoCerto:!!hints.payment, categoria:p.categoria,fastEntry:true,fastSpace:hints.space,expenseIntent:"gasto" };
+        const dados = { valor: p.valor, data: p.data, loja: p.loja, pagamento:hints.payment,pagamentoCerto:!!hints.payment,paymentCardType:hints.cardType,categoria:p.categoria,fastEntry:true,fastSpace:hints.space,expenseIntent:"gasto" };
         const pend = await sb("telegram_pendentes", "POST", [{ ...(typedId?{id:typedId}:{}), chat_id: chatId, user_id: userId, dados }]);
         const pendId = pend.data?.[0]?.id;
         if(typedId&&pend.status===409&&pend.data?.code==="23505")return new Response("ok");
@@ -1452,7 +1509,7 @@ serve(async (req) => {
         await proximoPasso({ chatId, pendId, userId, dados, categoria: p.categoria });
         return new Response("ok");
       }
-      const dados={valor:p.valor,data:p.data,loja:p.loja,pagamento:hints.payment||"Cartão",pagamentoCerto:!!hints.payment,fastEntry:true,fastSpace:hints.space,expenseIntent:"gasto"};
+      const dados={valor:p.valor,data:p.data,loja:p.loja,pagamento:hints.payment,pagamentoCerto:!!hints.payment,paymentCardType:hints.cardType,fastEntry:true,fastSpace:hints.space,expenseIntent:"gasto"};
       const pend = await sb("telegram_pendentes", "POST", [{ ...(typedId?{id:typedId}:{}), chat_id: chatId, user_id: userId, dados }]);
       const pendId = pend.data?.[0]?.id;
       if(typedId&&pend.status===409&&pend.data?.code==="23505")return new Response("ok");
@@ -1536,8 +1593,11 @@ serve(async (req) => {
         await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados,categoria});return new Response("ok");
       }
       if(acao==="fsp"){
-        if(!row.dados.fastEntry||row.dados.fastReady||row.dados.savedExpense||!["pessoal","casal"].includes(terceiro))return new Response("ok");
-        const d={...row.dados,fastSpace:terceiro,fastReady:false};
+        const current=row.dados,[revision,scope]=String(terceiro||"").split(".");
+        if(!current.fastEntry||current.fastReady||current.savedExpense||!current.awaitingSpace||String(current.scopeRevision)!==revision||!["pessoal","casal"].includes(scope))return new Response("ok");
+        const d={...current,fastSpace:scope,fastReady:false,awaitingSpace:false,cardId:null,cardWorkspace:null,cartao:null};
+        const claim=await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id+"&dados->>scopeRevision=eq."+revision+"&dados->>awaitingSpace=eq.true","PATCH",{dados:d});
+        if(!claim.ok||!claim.data?.length)return new Response("ok");
         await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});return new Response("ok");
       }
       if(acao==="fst"){
@@ -1639,37 +1699,48 @@ serve(async (req) => {
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
-      if (acao === "pag") {
-        const pagamento = terceiro;
-        const d = { ...row.dados, pagamento, pagamentoCerto: true, ...(pagamento === "Dinheiro" || pagamento === "Pix" ? { cartao: "Não se aplica" } : {}) };
-        await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
-        await proximoPasso({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria: d.categoria });
-        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+      if(acao==="pag"){
+        const cur=row.dados,pagamento=expensePaymentMethod(terceiro);
+        if(!cur.awaitingPayment||cur.fastReady||cur.savedExpense||!pagamento||
+          (cur.paymentCardType&&!["Crédito","Débito"].includes(pagamento)))return new Response("ok");
+        const d={...cur,pagamento,pagamentoCerto:true,awaitingPayment:false,paymentCardType:false,cartao:null,cardId:null,cardWorkspace:null};
+        const claim=await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id+"&dados->>awaitingPayment=eq.true","PATCH",{dados:d});
+        if(!claim.ok||!claim.data?.length)return new Response("ok");
+        await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});
         return new Response("ok");
       }
-      if (acao === "car") {
-        const lista = Array.isArray(row.dados.cartoes) && row.dados.cartoes.length ? row.dados.cartoes : CARTOES_BOT;
-        const cartao = terceiro === "nao" ? "Não identificado" : (lista[Number(terceiro)] || "Não identificado");
-        const d = { ...row.dados, cartao };
-        await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
-        await proximoPasso({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria: d.categoria });
-        await tg("answerCallbackQuery", { callback_query_id: cb.id });
+      if(acao==="car"||acao==="cfr"){
+        const cur=row.dados,[revision,index]=String(terceiro||"").split(".");
+        if(!cur.awaitingCard||cur.fastReady||cur.savedExpense||String(cur.strictCardRevision)!==revision||
+           !["Crédito","Débito"].includes(cur.pagamento))return new Response("ok");
+        const opts={chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,categoria:cur.categoria};
+        if(acao==="cfr"){await proximoPasso({...opts,dados:cur});return new Response("ok");}
+        const pick=/^\d+$/.test(index||"")?cur.strictCardOptions?.[Number(index)]:null;
+        const none=index==="none"&&cur.pagamento==="Débito";
+        if(!pick&&!none)return new Response("ok");
+        const d={...cur,awaitingCard:false,cartao:pick?.nome||null,cardId:pick?.id||null,cardWorkspace:pick?cur.expenseWorkspace:null,debitNoCard:none};
+        const claim=await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id+"&dados->>strictCardRevision=eq."+revision+"&dados->>awaitingCard=eq.true","PATCH",{dados:d});
+        if(!claim.ok||!claim.data?.length)return new Response("ok");
+        await proximoPasso({...opts,dados:d});
         return new Response("ok");
       }
 
       if (acao === "esp") {
-        if(row.dados.fastEntry&&!confirmedQuick)return new Response("ok");
+        if(row.dados.savedExpense||row.dados.vinculoConta||row.dados.levarContas)return new Response("ok");
+        if(!confirmedQuick){await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados:row.dados,categoria:row.dados.categoria});return new Response("ok");}
         if(!row.dados.nameConfirmed){await reviewExpenseName(cb.message.chat.id,pendId,row.dados,row.dados.categoria,cb.message.message_id);return new Response("ok");}
         if(row.dados.vinculoConta||row.dados.levarContas)return new Response("ok");
         const espaco = terceiro; // "pessoal" ou "casal"
         const d = row.dados;
         const casal = await casalWorkspaceId(row.user_id);
-        if(!["pessoal","casal"].includes(espaco)||espaco==="casal"&&!casal){await send(cb.message.chat.id,"Não foi possível confirmar o espaço Casal. Confira seu vínculo antes de salvar.");if(d.fastEntry)await reviewQuickExpense({chatId:cb.message.chat.id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});return new Response("ok");}
+        if(!["pessoal","casal"].includes(espaco)||espaco==="casal"&&!casal){await send(cb.message.chat.id,"Não foi possível confirmar o espaço Casal. Confira seu vínculo antes de salvar.");if(d.fastEntry)await proximoPasso({chatId:cb.message.chat.id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});return new Response("ok");}
         const ws = espaco === "casal" ? casal : row.user_id;
         const ins = await salvarLancamento(row.user_id, ws, {...d,lancamentoId:pendId}, d.categoria);
         if (!ins.ok) {
-          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui confirmar a gravação. O rascunho foi mantido; confira o app antes de tentar novamente.", parse_mode: "HTML" });
-          if(d.fastEntry)await reviewQuickExpense({chatId:cb.message.chat.id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});
+          const cardChanged=ins.data?.code==="expense_card_invalid";
+          const note=cardChanged?"O cartão não está mais disponível para esse lançamento. Escolha um cartão do espaço e confirme de novo. Nada foi salvo.":"Não consegui confirmar a gravação. O rascunho foi mantido; confira o app antes de tentar novamente.";
+          await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:note,parse_mode:"HTML"});
+          if(d.fastEntry)await proximoPasso({chatId:cb.message.chat.id,pendId,userId:row.user_id,dados:cardChanged?{...d,cardId:null,cartao:null,cardWorkspace:null}:d,categoria:d.categoria});
         } else {
           const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
           const onde = espaco === "casal" ? "no espaço Casal" : "no seu Pessoal";
