@@ -157,39 +157,42 @@ function renderCoupleSummary() {
  host.append(textElement('p','As partes das contas seguem o rateio cadastrado. A baixa não identifica quem efetivamente pagou. A simulação não é uma dívida nem uma transferência automática. Nenhum detalhe do Pessoal é incluído.','muted'));
  const copy=textElement('button','Copiar resumo','btn-ghost'),status=textElement('p','','muted');copy.type='button';status.setAttribute('role','status');copy.onclick=async()=>{try{await navigator.clipboard.writeText('Resumo do Casal — '+monthName(month)+'\nGasto realizado: '+brl(real.total)+'\nPagamentos pendentes: '+brl(overview.open)+'\nContas compartilhadas: '+brl(overview.total)+(members>=2?'\nSua parte das contas: '+brl(totals.parteEu)+' · outra parte: '+brl(totals.parteOutro):'')+'\nGastos e pagamentos são visões diferentes; não some os indicadores.');status.textContent='Resumo copiado. Nenhuma mensagem foi enviada.';}catch{status.textContent='Não foi possível copiar. Você pode selecionar os valores na tela.';}};host.append(copy,status);
 }
-function cardInvoiceMonth(dateISO, closing) {
-  const [year, month, day] = dateISO.split('-').map(Number);
-  const close = Math.min(closing, new Date(year, month, 0).getDate());
-  const date = new Date(year, month-1 + (day > close ? 1 : 0), 1);
-  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
-}
 function renderInvoices() {
-  const host = document.getElementById('invoice-list'); if (!host) return;
+  const host=document.getElementById('invoice-list');if(!host)return;
   host.replaceChildren();
-  const scheduled = cartoes.filter((card) => card.fechamento_dia && card.vencimento_dia);
-  if (!scheduled.length) { host.append(textElement('p', 'Informe fechamento e vencimento ao cadastrar um cartão para organizar as faturas.', 'muted')); return; }
-  for (const card of scheduled) {
-    const section = textElement('section', '', 'invoice-card'); section.append(textElement('h3', card.nome));
-    section.append(textElement('p', `Fecha dia ${card.fechamento_dia} · vence dia ${card.vencimento_dia}`, 'muted'));
-    const totals = {};
-    for (const transaction of expenseTx(allTx()).filter((item) => item.cartao === card.nome && ['Crédito','Cartão'].includes(item.pagamento))) {
-      const cycle=typeof projectionInvoiceCycle==="function"?projectionInvoiceCycle(transaction.data,card):null;
-      if(typeof projectionInvoiceCycle==="function"&&!cycle)continue;
-      const month=cycle?.closeMonth||cardInvoiceMonth(transaction.data,Number(card.fechamento_dia));
-      const invoice=totals[month]||(totals[month]={amount:0,dueDate:cycle?.dueDate||null,estimated:false});
-      invoice.amount+=Number(transaction.valor);
-      invoice.estimated=invoice.estimated||Boolean(cycle?.atCutoff);
+  if(typeof buildCardInvoiceForecast!=='function'){
+    host.append(textElement('p','Atualize a página para ver o cálculo de faturas por vencimento.','muted'));return;
+  }
+  const data=buildCardInvoiceForecast({cards:cartoes,accounts:contas,payments:contasPag,
+      ledger:realizedLedger(),decisions:Store.reconciliacoes||[],baseMonth:currentMonth(),workspaceId:Store.space?.workspaceId||null});
+  host.append(textElement('p','Só cobranças identificadas como crédito neste espaço. O total do Dashboard inclui outras contas e formas de pagamento: não é a fatura do cartão.','muted'));
+  if(data.unassigned)host.append(textElement('p','Há compras sem cartão de crédito identificado. Esses valores não entram nas faturas abaixo.','muted'));
+  const groups=data.cards.filter(({card,months,omitted})=>months.size||omitted.size||(card.fechamento_dia&&card.vencimento_dia));
+  if(!groups.length){host.append(textElement('p','Cadastre o fechamento e o vencimento em Cartões e identifique as compras na forma Crédito.','muted'));return;}
+  const now=currentMonth(),today=todayISO();
+  const invoiceRow=([month,row])=>{
+    const line=textElement('div','','invoice-month-row');line.dataset.invoiceMonth=month;
+    const note=textElement('div','');
+    const items=[row.dueDate?'Vencimento estimado '+formatISODate(row.dueDate):'Dia de vencimento não configurado'];
+    if(row.parts)items.push('inclui '+row.parts+(row.parts===1?' parcela vinculada':' parcelas vinculadas'));
+    if(row.cutoff)items.push('confira as compras no dia do fechamento');
+    note.append(textElement('strong',monthName(month)),textElement('small',items.join(' · ')));
+    line.append(note,textElement('strong',brl(row.cents/100)));return line;
+  };
+  for(const {card,months,omitted} of groups){
+    const section=textElement('section','','invoice-card');section.append(textElement('h3',card.nome));
+    section.append(textElement('p',card.fechamento_dia&&card.vencimento_dia?
+      `Fecha dia ${card.fechamento_dia} · vence dia ${card.vencimento_dia}`:'Ciclo incompleto. Informe fechamento e vencimento.','muted'));
+    const rows=[...months].sort(([a],[b])=>a.localeCompare(b));
+    const next=rows.filter(([month,row])=>row.dueDate?row.dueDate>=today:month>=now);
+    const earlier=rows.filter(([month,row])=>row.dueDate?row.dueDate<today:month<now).reverse();
+    if(next.length)for(const row of next)section.append(invoiceRow(row));
+    else section.append(textElement('p','Sem cobranças a crédito identificadas para os próximos vencimentos.','muted'));
+    if(omitted.size)section.append(textElement('p','Estimativa parcial: compras sem ciclo definido, forma de pagamento ambígua ou parcelas sem compra vinculada não entram. Confira a fatura no banco.','muted'));
+    if(earlier.length){
+      const history=document.createElement('details');
+      history.append(textElement('summary','Vencimentos anteriores'),...earlier.map(invoiceRow));section.append(history);
     }
-    for (const month of Object.keys(totals).sort().reverse()) {
-      const [year, number] = month.split('-').map(Number);
-      const due = new Date(year, number-1 + (Number(card.vencimento_dia) <= Number(card.fechamento_dia) ? 1 : 0), 1);
-      const dueMonth = `${due.getFullYear()}-${String(due.getMonth()+1).padStart(2,'0')}`;
-      const row=textElement('div','','invoice-month-row');
-      const entry=totals[month],description=textElement('div','');
-      description.append(textElement('strong',monthName(month)),textElement('small','Vencimento estimado '+formatISODate(entry.dueDate||dueDateForMonth(dueMonth,Number(card.vencimento_dia)))+(entry.estimated?' · confira as compras no fechamento':'')));
-      row.append(description,textElement('strong',brl(entry.amount)));section.append(row);
-    }
-    if (!Object.keys(totals).length) section.append(textElement('p','Nenhuma compra a crédito registrada neste cartão.','muted'));
     host.append(section);
   }
 }
