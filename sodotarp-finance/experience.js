@@ -174,7 +174,8 @@ function renderInvoices() {
   host.append(textElement('p','Crédito identificado neste espaço, incluindo despesas programadas para este cartão. Programadas sem compra vinculada entram só no mês e no valor cadastrados. O total do Dashboard não é a fatura do cartão.','muted'));
   if(data.unassigned)host.append(textElement('p','Há compras sem cartão de crédito identificado. Esses valores não entram nas faturas abaixo.','muted'));
   if(detailMonth)host.append(textElement('h3',monthName(detailMonth)));
-  const groups=data.cards.filter(({card,months,omitted,overlaps})=>detailMonth?months.has(detailMonth):months.size||omitted.size||overlaps.size||(card.fechamento_dia&&card.vencimento_dia));
+  const groups=data.cards.filter(({card,months,omitted,overlaps})=>
+    omitted.size||overlaps.size||(detailMonth?months.has(detailMonth):months.size||(card.fechamento_dia&&card.vencimento_dia)));
   if(!groups.length&&detailMonth){host.append(textElement('p','Nenhuma fatura estimada neste mês para o espaço selecionado. Confira os dados do cartão e a fatura no banco.','muted'));return;}
   if(!groups.length){host.append(textElement('p','Cadastre o fechamento e o vencimento em Cartões e identifique as compras na forma Crédito.','muted'));return;}
   host.append(textElement('p','Despesas programadas sem compra vinculada: previsão para este mês e os próximos '+(data.scheduledHorizon-1)+' meses. Em meses anteriores, só baixas e compras registradas.','muted'));
@@ -198,18 +199,27 @@ function renderInvoices() {
     }
     detail.append(list);return detail;
   };
+  const appendCardWarnings=(section,omitted,overlaps)=>{
+    if(detailMonth&&(omitted.size||overlaps.size))section.append(textElement('p','Avisos sobre o cartão, não necessariamente sobre o mês selecionado.','muted'));
+    if(omitted.size)section.append(textElement('p','Estimativa parcial: compras sem ciclo definido, forma de pagamento ambígua ou programadas sem cartão/competência identificados não entram. Confira a fatura no banco.','muted'));
+    if(overlaps.size)section.append(textElement('p','Há valores programados que podem corresponder a compras já identificadas na fatura. Não somamos esses valores novamente até conferir.','muted'));
+  };
   for(const {card,months,omitted,overlaps} of groups){
     const section=textElement('section','','invoice-card');section.append(textElement('h3',card.nome));
     section.append(textElement('p',card.fechamento_dia&&card.vencimento_dia?
       `Fecha dia ${card.fechamento_dia} · vence dia ${card.vencimento_dia}`:'Ciclo incompleto. Informe fechamento e vencimento.','muted'));
-    if(detailMonth){section.append(invoiceRow([detailMonth,months.get(detailMonth)]));host.append(section);continue;}
+    if(detailMonth){
+      const row=months.get(detailMonth);
+      section.append(row?invoiceRow([detailMonth,row]):textElement('p','Nenhuma cobrança a crédito identificada neste mês para este cartão.','muted'));
+      appendCardWarnings(section,omitted,overlaps);
+      host.append(section);continue;
+    }
     const rows=[...months].sort(([a],[b])=>a.localeCompare(b));
     const next=rows.filter(([month,row])=>row.dueDate?row.dueDate>=today:month>=now);
     const earlier=rows.filter(([month,row])=>row.dueDate?row.dueDate<today:month<now).reverse();
     if(next.length)for(const row of next)section.append(invoiceRow(row));
     else section.append(textElement('p','Sem cobranças a crédito identificadas para os próximos vencimentos.','muted'));
-    if(omitted.size)section.append(textElement('p','Estimativa parcial: compras sem ciclo definido, forma de pagamento ambígua ou programadas sem cartão/competência identificados não entram. Confira a fatura no banco.','muted'));
-    if(overlaps.size)section.append(textElement('p','Há valores programados que podem corresponder a compras já identificadas na fatura. Não somamos esses valores novamente até conferir.','muted'));
+    appendCardWarnings(section,omitted,overlaps);
     if(earlier.length){
       const history=document.createElement('details');
       history.append(textElement('summary','Vencimentos anteriores'),...earlier.map(invoiceRow));section.append(history);
