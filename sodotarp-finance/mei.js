@@ -272,7 +272,7 @@
     }
     async function writeMonth(patch){
       const query=saved
-        ?client.from("finance_mei_mensal").update(patch).eq("user_id",uid).eq("mes",saved.mes).eq("entrada_revisao",saved.entrada_revisao)
+        ?client.from("finance_mei_mensal").update({...patch,entrada_revisao:null}).eq("user_id",uid).eq("mes",saved.mes).eq("entrada_revisao",saved.entrada_revisao)
         :client.from("finance_mei_mensal").insert({user_id:uid,mes:loaded+"-01",...patch});
       const {data,error}=await query.select(recordCols).maybeSingle();
       if(error||!data)throw error||new Error("Mês mudou em outra aba");
