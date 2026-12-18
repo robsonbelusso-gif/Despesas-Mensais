@@ -93,6 +93,7 @@
 <section class="card"><h2>Faturas estimadas</h2>
 <p class="muted">Estimativa com as compras registradas como Crédito ou Cartão. Compras após o fechamento entram no ciclo seguinte. Confira a fatura oficial do banco. Ajustar o ciclo recalcula os agrupamentos exibidos.</p>
 <details><summary>Configurar um cartão existente</summary><form id="invoice-settings"><label for="invoice-card-select">Cartão</label><select id="invoice-card-select"></select><div class="row"><div><label for="invoice-closing">Fecha dia</label><input id="invoice-closing" type="number" min="1" max="31" required></div><div><label for="invoice-due">Vence dia</label><input id="invoice-due" type="number" min="1" max="31" required></div></div><button class="btn-ghost" type="submit">Salvar ciclo</button></form></details>
+<form method="get" action="cartoes.html#invoice-list"><label for="invoice-month-input">Mês da fatura</label><input type="month" name="fatura" id="invoice-month-input" required><button class="btn-ghost" type="submit">Mostrar faturas</button> <a href="cartoes.html#invoice-list">Ver todos os meses</a></form>
 <div id="invoice-list"></div></section>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
@@ -103,12 +104,12 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-vigencia-fixa1"></script>
+<script src="app.js?v=20261218-fatura-detalhe1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
 <script src="finance-tools.js?v=156"></script>
-<script src="experience.js?v=20261218-fatura2"></script>
+<script src="experience.js?v=20261218-fatura-detalhe1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
