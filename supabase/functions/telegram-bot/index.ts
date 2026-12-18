@@ -945,9 +945,17 @@ function consultationRequest(text:string){
  const command=text.trim().match(/^\/(resumo|gastos|pendentes)(?:@\w+)?(?:\s|$)/i);
  const consultNorm=(value:string)=>value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
  const original=consultNorm(text);
- if(!command&&!/^(quanto (?:eu |nos |a gente )?(?:gastei|gastamos|gastou)|quais (?:as )?contas|o que (?:falta|temos).*pagar|contas .*pendentes)/.test(original))return null;
- const kind=command?.[1].toLowerCase()==='pendentes'||(!command&&/quais .*contas|pagar|pendentes/.test(original))?'pending':'summary';
- let rest=consultNorm(command?text.slice(command[0].length):text),space=/\b(casal|gastamos|nosso|nossas|nossos)\b/.test(original)?'casal':'pessoal';
+ const summaryQuestion=/^quanto\s+(?:(?:eu|nos|a gente|o casal|casal)\s+)?(?:gastei|gastamos|gastou)\b/.test(original);
+ const pendingQuestion=/^(?:(?:quais|que)\s+(?:(?:as|minhas|nossas)\s+)?contas\b|o que\s+(?:(?:ainda\s+)?(?:falta|temos|precisamos)|(?:eu|nos)\s+(?:preciso|precisamos))\b.*\bpagar\b|contas\b.*\bpendentes\b)/.test(original);
+ if(!command&&!summaryQuestion&&!pendingQuestion)return null;
+ const kind=(command?command[1].toLowerCase()==='pendentes':pendingQuestion)?'pending':'summary';
+ let rest=consultNorm(command?text.slice(command[0].length):text);
+ // "categoria Pessoal" é categoria, não uma escolha de espaço.
+ const scope=rest.replace(/\bcategoria pessoal\b/g,'');
+ const specifiedPersonal=/\b(pessoal|pessoais|minha|minhas|meu|meus)\b/.test(scope);
+ const specifiedCouple=/\bcasal\b/.test(scope);
+ if(specifiedPersonal&&specifiedCouple)return {error:'Você quer consultar Pessoal ou Casal? Informe só um espaço. Ex.: /resumo casal.'};
+ const space=specifiedCouple?'casal':specifiedPersonal?'pessoal':/\b(gastamos|nosso|nossa|nossas|nossos)\b/.test(scope)?'casal':'pessoal';
  const current=botToday().slice(0,7);let month=current;
  const previous=(value:string)=>{const y=Number(value.slice(0,4)),m=Number(value.slice(5));return m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0');};
  const explicit=rest.match(/\b(\d{4}-\d{2}|\d{1,2}\/\d{4})\b/);
@@ -959,13 +967,13 @@ function consultationRequest(text:string){
   const named=rest.match(new RegExp('\\b('+names.join('|')+')(?: de)?(?: (\\d{4}))?\\b'));
   if(named){month=(named[2]||current.slice(0,4))+'-'+String(names.indexOf(named[1])+1).padStart(2,'0');rest=rest.replace(named[0],'');}
  }
- rest=rest.replace(/\b(este mes|esse mes|neste mes|nesse mes|mes atual)\b/g,'');
+ rest=rest.replace(/\b(este mes|esse mes|neste mes|nesse mes|deste mes|desse mes|mes atual)\b/g,'');
  let category:string|null=null;
  if(/\bcategoria pessoal\b/.test(rest)){category="Pessoal";rest=rest.replace(/\bcategoria pessoal\b/," ");}
  rest=rest.replace(/\b(pessoal|casal)\b/g," ");
  const aliases=[...CATEGORIAS.flatMap(c=>[[consultNorm(c),c],[normalizar(c),c]]),['supermercado','Mercado'],['gasolina','Combustível'],['restaurante','Restaurante/Delivery'],['delivery','Restaurante/Delivery']].sort((a,b)=>b[0].length-a[0].length);
  for(const [name,value] of aliases){if(category)break;const pattern=new RegExp('(^|\\s)'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=\\s|[?!.,]|$)');if(pattern.test(rest)){category=value;rest=rest.replace(pattern,' ');break;}}
- rest=rest.replace(/\b(categoria|quanto|eu|nos|a gente|gastei|gastamos|gastou|quais|contas|conta|faltam|falta|temos|pagar|pendentes|pendente|gastos|gasto|pessoal|casal|nosso|nossa|nossas|nossos|no|na|nos|nas|em|com|de|do|da|dos|das|o|a|as|os|ao)\b/g,'').replace(/[\s?!.,]+/g,'').trim();
+ rest=rest.replace(/\b(categoria|quanto|eu|nos|a gente|gastei|gastamos|gastou|quais|que|contas|conta|faltam|falta|temos|preciso|precisamos|ainda|pagar|pendentes|pendente|gastos|gasto|pessoal|pessoais|casal|minha|minhas|meu|meus|nosso|nossa|nossas|nossos|no|na|nos|nas|em|com|de|do|da|dos|das|o|a|as|os|ao)\b/g,'').replace(/[\s?!.,]+/g,'').trim();
  if(rest)return {error:'Não reconheci a categoria ou o período. Ex.: /gastos mercado casal 12/2026 ou /pendentes pessoal.'};
  return {kind,space,month,category};
 }
@@ -1020,7 +1028,7 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
 }
 
 function botHelpText(){
- return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: quanto gastamos no mercado este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+ return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto o casal gastou este mês? Quais contas faltam pagar este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
 }
 
 const nativeCommands=[{command:"resumo",description:"Resumo de gastos por mês e espaço"},{command:"gastos",description:"Consultar gasto por categoria"},{command:"pendentes",description:"Consultar contas sem baixa"},{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
