@@ -2406,25 +2406,33 @@ function billDueHint(c,month,paid){
  return days===0?"Vence hoje":days<0?"Venceu há "+Math.abs(days)+" dia(s)":"Vence em "+days+" dia(s)";
 }
 
+function billFilterMode(c){
+ const mode=dashboardPaymentBucket(normDesc(c.forma_pagamento));
+ return mode==="credit"?"credit":mode==="other"?"other":"unknown";
+}
 function renderBillCard(c,st) {
- const escape=fixaEscape,parcelada=categoriaEfetiva(c)==="Parcelado";
- const overdue=!st.paga && (st.vencida || contasMes<currentMonth() || (contasMes===currentMonth() && Number(c.dia)<Number(todayISO().slice(8,10))));
- const missing=!st.paga&&c.valor_parcela==null;
- const variableMonth=contaTemValorMensal(c,contasMes);
- const status=st.paga?"Paga":missing?"Valor a confirmar":overdue?"Vencida":"Pendente";
+ const escape=fixaEscape,parcelada=categoriaEfetiva(c)==="Parcelado",due=billDueDate(c,contasMes);
+ const overdue=!st.paga&&(st.vencida||due<todayISO()),missing=!st.paga&&c.valor_parcela==null;
+ const variableMonth=contaTemValorMensal(c,contasMes),mode=billFilterMode(c);
+ const method=c.forma_pagamento||(mode==="unknown"?"Meio não definido":"");
+ const stamp=c.pago_em&&new Date(c.pago_em);
+ const snapshotDay=stamp&&!Number.isNaN(stamp.getTime())?new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(stamp):"";
+ const dateText=st.paga&&/^\d{4}-\d{2}-\d{2}$/.test(snapshotDay)?"Pago em "+formatISODate(snapshotDay):"Vencimento "+formatISODate(due);
  let split="";
  if(spaceTipo==="casal"&&!missing){
   const percent=minhaPartePct(c),mine=valorParteCasal(c,Store.uid),other=arredondar(c.valor_parcela-mine);
   const name=nomeDeMembro(Store.uid),partner=(membrosCasal||[]).map(m=>m.nome).find(n=>n&&n!==name)||"Outra pessoa";
   split='<div class="bill-split"><span><small>Sua parte ('+percent+'%)</small><strong>'+brl(mine)+'</strong></span><span><small>'+escape(partner)+'</small><strong>'+brl(other)+'</strong></span></div>';
  }
- return '<article class="bill-card" data-bill-state="'+(st.paga?'paid':overdue?'overdue':'upcoming')+'">'+
- '<div class="bill-heading"><div><h3>'+escape(c.descricao)+'</h3><div class="bill-tags"><span>'+escape(c.classe)+'</span><span>'+(parcelada?"Parcelada":variableMonth?"Mensal · valor variável":c.classe==="Fixa"?"Mensal":"Pagamento único")+'</span><span class="badge '+(st.paga?"badge-paga":"badge-pendente")+'">'+status+'</span></div></div><div class="bill-amount"><small>'+(parcelada?"Parcela do mês":"Valor do mês")+'</small><strong>'+(missing?'Valor a confirmar':brl(c.valor_parcela))+'</strong></div></div>'+
- '<p class="bill-due-hint">'+escape(billDueHint(c,contasMes,st.paga))+'</p><dl class="bill-details"><div><dt>Vencimento</dt><dd>'+escape(formatISODate(billDueDate(c,contasMes)))+'</dd></div><div><dt>Cartão / conta</dt><dd>'+escape(c.conta_pagamento||"Não informado")+'</dd></div>'+(c.banco?'<div><dt>Banco</dt><dd>'+escape(c.banco)+'</dd></div>':"")+(c.forma_pagamento?'<div><dt>Forma de pagamento</dt><dd>'+escape(c.forma_pagamento)+'</dd></div>':"")+'</dl>'+purchaseTimeline(c)+
- (parcelada?'<div class="bill-installments"><div><small>Parcelas restantes</small><strong>'+escape(st.faltam??Number(c.parcelas))+'</strong></div><div><small>Valor total cadastrado</small><strong>'+brl(c.valor_total)+'</strong></div></div>':"")+
- split+(variableMonth&&!st.paga?'<form class="actions bill-month-value" data-monthly-bill="'+escape(c.id)+'"><label>Valor de '+escape(monthName(contasMes))+'<input name="valor" inputmode="decimal" required placeholder="0,00" value="'+(missing?'':escape(formatMoneyValue(c.valor_parcela)))+'"></label><button type="submit" class="btn-ghost">Salvar valor do mês</button></form>':'')+
- '<div class="bill-actions">'+(st.paga?'<button class="btn-ghost btn-mini" data-desfazer-baixa="'+escape(c.id)+'" type="button">Desfazer baixa</button>':missing?'':'<button class="btn bill-pay-primary" data-dar-baixa="'+escape(c.id)+'" type="button">Dar baixa</button>')+
- '<button class="btn-ghost btn-mini" data-edit-conta="'+escape(c.id)+'" type="button">Editar</button><button class="btn-link" data-del-conta="'+escape(c.id)+'" type="button">Excluir</button></div></article>';
+ const form=variableMonth&&!st.paga?'<form class="actions bill-month-value" data-monthly-bill="'+escape(c.id)+'"><label>Valor de '+escape(monthName(contasMes))+'<input name="valor" inputmode="decimal" required placeholder="0,00" value="'+(missing?'':escape(formatMoneyValue(c.valor_parcela)))+'"></label><button type="submit" class="btn-ghost">Salvar valor do mês</button></form>':'';
+ const controls=st.paga?'<button class="btn-ghost btn-mini" data-desfazer-baixa="'+escape(c.id)+'" type="button">Desfazer baixa</button>':missing?'':'<button class="btn bill-pay-primary" data-dar-baixa="'+escape(c.id)+'" type="button">Dar baixa</button>';
+ return '<article class="bill-card bills-line" data-bill-state="'+(st.paga?'paid':missing?'unconfirmed':overdue?'overdue':'upcoming')+'">'+
+ '<div class="bill-heading"><div class="bill-line-name"><h3>'+escape(c.descricao)+'</h3><p class="bills-line-meta"><span>'+escape(dateText)+'</span> <span data-payment-mode="'+mode+'">'+escape(method)+'</span></p></div>'+
+ '<div class="bill-amount"><strong>'+(missing?'A confirmar':brl(c.valor_parcela))+'</strong></div></div>'+
+ (controls?'<div class="bill-actions bills-line-primary">'+controls+'</div>':'')+(missing?form:'')+
+ '<details class="bills-line-detail"><summary>Detalhes <span class="bills-sr-only">de '+escape(c.descricao)+'</span></summary>'+
+ '<dl class="bill-details"><div><dt>Vencimento</dt><dd>'+escape(formatISODate(due))+'</dd></div><div><dt>Tipo</dt><dd>'+escape(c.classe+" · "+(parcelada?"Parcelada":variableMonth?"Mensal, valor variável":c.classe==="Fixa"?"Mensal":"Pagamento único"))+'</dd></div><div><dt>Cartão / conta</dt><dd>'+escape(c.conta_pagamento||"Não informado")+'</dd></div>'+(c.banco?'<div><dt>Banco</dt><dd>'+escape(c.banco)+'</dd></div>':"")+(parcelada?'<div><dt>Parcelas restantes</dt><dd>'+escape(st.faltam??Number(c.parcelas))+'</dd></div><div><dt>Valor total cadastrado</dt><dd>'+brl(c.valor_total)+'</dd></div>':'')+'</dl>'+purchaseTimeline(c)+split+(!missing?form:'')+
+ '<div class="bill-actions bills-line-secondary"><button class="btn-ghost btn-mini" data-edit-conta="'+escape(c.id)+'" type="button">Editar cadastro</button><button class="btn-link" data-del-conta="'+escape(c.id)+'" type="button">Excluir</button></div></details></article>';
 }
 
 function guardBillAction(button,action){
@@ -2456,7 +2464,7 @@ function renderEarlierUnpaidBills(){
   }
  }
  host.hidden=!groups.size;host.replaceChildren();if(!groups.size)return;
- const title=document.createElement("h2");title.textContent="Pendências de meses anteriores";
+ const title=document.createElement("h3");title.textContent="Pendências de meses anteriores";
  const note=document.createElement("p");note.className="muted";note.textContent="Estas contas continuam na competência original. Escolha o mês para conferir e dar baixa; elas não são somadas novamente à previsão do mês exibido.";
  host.append(title,note);
  for(const [month,g] of [...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0]))){
@@ -2474,7 +2482,8 @@ function renderContas() {
   if (HAS_STORE && !Store.contasPorEspaco) {
     Store.loadContasAll({ reuseCurrent: true }).then(() => { syncContasFromStore(); render(); }).catch((e) => console.warn("Falha ao carregar contas dos dois espaços:", e));
   }
-  setText("contas-mes-titulo", `Contas a pagar — ${monthName(contasMes)}`);
+  setText("contas-mes-periodo",monthName(contasMes));
+  setText("bills-space",spaceTipo==="casal"?"Casal · contas compartilhadas":"Pessoal · só contas deste espaço");
   renderEarlierUnpaidBills();
   const review=el("bills-reconciliation");
   if(review){
@@ -2539,6 +2548,8 @@ function renderContas() {
          await Store.definirValorContaMes(form.dataset.monthlyBill,mes,amount);
          if(Store.space?.workspaceId!==workspace||contasMes!==mes)return;
          syncContasFromStore();render();setText("contas-msg","Valor do mês salvo. Faça a baixa só depois de pagar.");
+         const id=form.dataset.monthlyBill;
+         [...document.querySelectorAll("[data-dar-baixa]")].find(b=>b.dataset.darBaixa===id)?.focus({preventScroll:true});
         })();
       });
     });
@@ -2556,13 +2567,16 @@ function renderContas() {
         const feedback=el("contas-msg");
         if(feedback){clearTimeout(feedback.financeFeedbackTimer);feedback.financeFeedbackTimer=setTimeout(()=>{if(feedback.textContent==="Baixa registrada — só marca como paga, não cria lançamento.")feedback.textContent="";},5000);}
         render();
+        el("contas-msg")?.focus({preventScroll:true});
       }));
     });
     host.querySelectorAll("[data-desfazer-baixa]").forEach((btn) => {
       btn.addEventListener("click", guardBillAction(btn,async () => {
         await persistDesfazerBaixa(btn.dataset.desfazerBaixa, contasMes);
+        const id=btn.dataset.desfazerBaixa;
         setText("contas-msg", "Baixa desfeita — a conta voltou para Pendente.");
         render();
+        [...document.querySelectorAll("[data-dar-baixa]")].find(b=>b.dataset.darBaixa===id)?.focus({preventScroll:true});
       }));
     });
     host.querySelectorAll("[data-edit-conta]").forEach((btn) => {
@@ -2586,18 +2600,33 @@ function renderContas() {
       return {conta:billForPeriod(c,p,contasMes,contasPag,currentAdjustments),st};
     })
     .filter((x) => x.st.visivel);
-  const estaVencida = (item) => !item.st.paga && (item.st.vencida || contasMes < mesAtual || (contasMes === mesAtual && Number(item.conta.dia) < Number(todayISO().slice(8,10))));
-  const grupos = [
-    ["vencidas", visiveis.filter(estaVencida), "Nenhuma conta vencida."],
-    ["proximas", visiveis.filter((item) => !item.st.paga && !estaVencida(item)), "Nenhuma conta pendente neste período."],
-    ["pagas", visiveis.filter((item) => item.st.paga), "Nenhuma conta paga neste período."],
+  const mode=el("bills-payment-filter")?.value||"";
+  const shown=mode?visiveis.filter(item=>billFilterMode(item.conta)===mode):visiveis;
+  const estaVencida=item=>!item.st.paga&&(item.st.vencida||billDueDate(item.conta,contasMes)<todayISO());
+  const missing=item=>!item.st.paga&&item.conta.valor_parcela==null;
+  const grupos=[
+   ["vencidas",shown.filter(item=>!missing(item)&&estaVencida(item))],
+   ["semvalor",shown.filter(missing)],
+   ["proximas",shown.filter(item=>!item.st.paga&&!missing(item)&&!estaVencida(item))],
+   ["pagas",shown.filter(item=>item.st.paga)],
   ];
-  const overview=el("bills-overview");
-  if(overview)overview.innerHTML=grupos.map(([name,items])=>'<a class="bills-state-summary" data-state="'+name+'" href="#bills-'+name+'"><span>'+({vencidas:"Vencidas",proximas:"Próximas",pagas:"Pagas"}[name])+'</span><strong>'+brl(items.reduce((total,x)=>total+Number(x.conta.valor_parcela),0))+'</strong><small>'+items.length+' conta(s)</small></a>').join("");
-  for (const [nome, itens, vazio] of grupos) {
-    itens.sort((a, b) => Number(a.conta.dia) - Number(b.conta.dia));
-    setText(`contas-${nome}-total`, `${itens.length} conta(s) · ${brl(itens.reduce((total, item) => total + Number(item.conta.valor_parcela), 0))}`);
-    renderLista(`contas-${nome}-list`, itens, vazio);
+  for(const [nome,itens] of grupos){
+   itens.sort((a,b)=>Number(a.conta.dia)-Number(b.conta.dia)||a.conta.descricao.localeCompare(b.conta.descricao,"pt-BR"));
+   const group=el("bills-"+nome);if(group)group.hidden=!itens.length;
+   const count=itens.length+(itens.length===1?" conta":" contas");
+   setText("contas-"+nome+"-total",!itens.length?"":nome==="semvalor"?count:count+" · "+brl(itens.reduce((sum,item)=>sum+Number(item.conta.valor_parcela),0)));
+   renderLista("contas-"+nome+"-list",itens,"");
+  }
+  const empty=el("bills-empty-month");
+  if(empty){
+   empty.hidden=shown.length>0;
+   empty.replaceChildren();
+   if(!shown.length){
+    const title=document.createElement("h2"),note=document.createElement("p");note.className="muted";
+    title.textContent=visiveis.length?"Nenhuma conta com esse filtro":"Nenhuma conta neste mês";
+    note.textContent=visiveis.length?"Escolha Todos os meios para ver a lista completa.":"Troque o mês ou cadastre uma conta em Despesas programadas.";
+    empty.append(title,note);
+   }
   }
   const quitadas = contas.filter((c) => contaQuitada(c, mesAtual, contasPag));
   const qCard = el("contas-quitadas-card");
@@ -3156,6 +3185,7 @@ function initContas() {
 
   }));
   }
+  el("bills-payment-filter")?.addEventListener("change",renderContas);
   el("btn-mes-ant")?.addEventListener("click", () => { contasMes = addMonths(contasMes, -1); render(); });
   el("btn-mes-prox")?.addEventListener("click", () => { contasMes = addMonths(contasMes, 1); render(); });
   el("btn-mes-atual")?.addEventListener("click", () => { contasMes = currentMonth(); render(); });
