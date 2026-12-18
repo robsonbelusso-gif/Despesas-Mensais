@@ -8,6 +8,21 @@ vm.runInContext('renderPaymentSuggestions=()=>{}',c);
  const defaults=c.buildPaymentSuggestions([],[]);assert(!defaults.payments.some(n=>/Robson|Yanca|Pessoa/.test(n)));
  const separate=c.buildPaymentSuggestions([{banco:'Pix',conta_pagamento:'Conta teste',forma_pagamento:'Pix'}],[]);assert(!separate.banks.includes('Pix'));assert(!separate.payments.includes('Crédito'));assert(separate.payments.includes('Conta teste'));
  const options=c.buildPaymentSuggestions([{banco:'Banco Exemplo',conta_pagamento:'Conta Pessoa A'}],[{nome:'Cartão Pessoa B',banco:'Banco Exemplo'}]);assert(options.payments.includes('Conta Pessoa A'));assert(options.payments.includes('Cartão Pessoa B'));assert.equal(options.banks.filter(b=>b==='Banco Exemplo').length,1);
+
+ const sicoob={nome:"Sicoob Conjunta",banco:"Sicoob"},alias={nome:"Conta Conjunta",banco:"Banco Exemplo"};
+ const canonicalAccount={conta_pagamento:"Sicoob Conjunta",banco:"Sicoob",forma_pagamento:"Pix"};
+ const local=(type,accounts,cards)=>({type,accounts,cards});
+ // Canonical current Casal: the synthetic fallback disappears.
+ assert.deepEqual(Array.from(c.buildPaymentSuggestions([], [sicoob],local("casal",[],[sicoob])).payments),["Outro","Sicoob Conjunta"]);
+ assert(!c.buildPaymentSuggestions([canonicalAccount],[],local("casal",[canonicalAccount],[])).payments.includes("Conta Conjunta"));
+ // Another allowed workspace may suggest the name but cannot suppress a local default.
+ assert(c.buildPaymentSuggestions([], [sicoob],local("casal",[],[])).payments.includes("Conta Conjunta"));
+ // Keep the default for Pessoal, other Casal workspaces and a name at another bank.
+ assert(c.buildPaymentSuggestions([], [sicoob],local("pessoal",[],[sicoob])).payments.includes("Conta Conjunta"));
+ const wrongBank={...sicoob,banco:"Banco Exemplo"};
+ assert(c.buildPaymentSuggestions([], [wrongBank],local("casal",[],[wrongBank])).payments.includes("Conta Conjunta"));
+ // A real account named Conta Conjunta is not the synthetic fallback.
+ assert(c.buildPaymentSuggestions([], [sicoob,alias],local("casal",[],[sicoob,alias])).payments.includes("Conta Conjunta"));
  await c.refreshPaymentSuggestions();assert.deepEqual([...new Set(calls)].sort(),['a','couple']);assert(!calls.includes('b'));
  const releases=[];client.from=()=>({select:()=>({eq:()=>new Promise(r=>releases.push(r))})});
  // Same-user data must not be installed after a session changes.
