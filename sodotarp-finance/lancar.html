@@ -75,10 +75,14 @@
       </div>
       <div class="row">
         <div><label for="f-pagamento">Forma de pagamento</label>
-          <select id="f-pagamento"><option>Pix</option><option>Débito</option><option>Crédito</option><option>Cartão</option><option>Dinheiro</option></select></div>
-        <div><label for="f-cartao">Cartão / conta</label>
-          <select id="f-cartao"></select></div>
+          <select id="f-pagamento" required><option value="">Escolha a forma</option><option>Pix</option><option>Débito</option><option>Crédito</option><option>Dinheiro</option></select></div>
+        <div id="gasto-cartao-field" hidden><label for="f-cartao">Cartão / conta</label>
+          <select id="f-cartao" aria-describedby="gasto-ciclo-aviso"></select>
+          <a href="cartoes.html" id="gasto-cartao-cadastro" hidden>Conferir cartões do espaço</a></div>
       </div>
+      <p class="muted" id="gasto-ciclo-aviso" role="status"></p>
+      <label class="check" id="gasto-confirma-corte" hidden><input type="checkbox" id="f-gasto-confirma-corte" disabled>
+        <span>Conferi a fatura para esta compra feita no dia do fechamento</span></label>
       <div class="row">
         <div><label for="f-categoria">Categoria</label>
           <select id="f-categoria"></select></div>
@@ -90,7 +94,7 @@
       <button class="login-secondary-link" id="favorite-save" type="button">Salvar como favorito</button>
       <p id="form-msg" role="status"></p>
     </form>
-    <p class="muted">Data de hoje e quem gastou já vêm preenchidos; pagamento, cartão e categoria lembram o último uso. O gasto aparece na hora no Dashboard e na lista de Despesas, no espaço que tu selecionar no formulário.</p>
+    <p class="muted">Data de hoje e quem gastou já vêm preenchidos; escolha a forma de pagamento e, no crédito, o cartão a cada lançamento. A categoria pode lembrar o último uso. O gasto aparece na hora no Dashboard e na lista de Despesas, no espaço que tu selecionar no formulário.</p>
   </section>
 
   <section class="card">
@@ -106,13 +110,13 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-sair1"></script>
+<script src="app.js?v=20261218-validar-entrada1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
 <script src="finance-tools.js?v=156"></script>
 <script src="voice.js?v=147"></script>
-<script src="experience.js?v=153"></script>
+<script src="experience.js?v=20261218-validar-entrada1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
