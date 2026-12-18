@@ -26,8 +26,8 @@ body[data-page="contas"] .bills-month .month-controls{display:grid;grid-template
 .bills-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 body[data-page="contas"] .bill-card.bills-line{margin:0;padding:12px 0 8px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:4px 12px}
 body[data-page="contas"] .bills-line .bill-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:10px;align-items:start}
-.bills-line-name{min-width:0}
-.bills-line-name h3{font-size:1rem;margin:0;line-height:1.35;overflow-wrap:anywhere}
+.bill-line-name{min-width:0}
+.bill-line-name h3{font-size:1rem;margin:0;line-height:1.35;overflow-wrap:anywhere}
 .bills-line .bill-amount{text-align:right;max-width:100%;min-width:0}
 .bills-line .bill-amount strong{margin:0;font-variant-numeric:tabular-nums;font-size:1.03rem;overflow-wrap:anywhere}
 .bills-line[data-bill-state="unconfirmed"] .bill-amount strong{font-size:.88rem;color:var(--muted)}
@@ -57,4 +57,26 @@ body[data-page="contas"] .bills-line .bill-actions button,.bill-month-value butt
  .bills-line>.bills-line-detail{grid-column:1;grid-row:2}
  .bills-line[data-bill-state="unconfirmed"]>.bills-line-detail{grid-row:3}
  .bills-line>.bill-month-value{grid-column:1/-1;max-width:480px}
+}
+
+/* A área do menu lateral só fornece espaço: o main deve ocupá-lo
+   explicitamente, em vez de encolher pela largura natural da lista. */
+body[data-page="contas"] > main{box-sizing:border-box;width:100%;min-width:0;max-width:1180px}
+@media(min-width:900px){
+ .bills-controls{grid-template-columns:minmax(0,300px) minmax(0,250px)}
+}
+@media(min-width:1024px){
+ body[data-page="contas"] .bill-card.bills-line{
+  grid-template-columns:minmax(0,1fr) minmax(144px,20%) minmax(106px,16%) minmax(104px,14%);
+  align-items:center;gap:0 16px;padding:7px 0 1px;
+ }
+ body[data-page="contas"] .bills-line .bill-heading,.bill-line-name{display:contents}
+ .bill-line-name h3{grid-column:1;grid-row:1}
+ .bills-line-meta{grid-column:2;grid-row:1;margin:0}
+ .bills-line>.bill-heading>.bill-amount{grid-column:3;grid-row:1}
+ body[data-page="contas"] .bills-line>.bills-line-primary{grid-column:4;grid-row:1;justify-content:flex-end}
+ .bills-line>.bills-line-detail{grid-column:1/-1;grid-row:2}
+ .bills-line-detail>summary{min-height:32px;padding:5px 0 9px}
+ .bills-line[data-bill-state="unconfirmed"]>.bill-month-value{grid-column:1/4;grid-row:2;width:100%;max-width:390px}
+ .bills-line[data-bill-state="unconfirmed"]>.bills-line-detail{grid-row:3}
 }
