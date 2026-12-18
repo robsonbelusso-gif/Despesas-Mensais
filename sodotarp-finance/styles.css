@@ -829,6 +829,14 @@ body.finance-menu-ready .space-switch button { flex:1; text-align:center; min-wi
   body.finance-menu-ready > main { grid-area:main; }
   body.finance-menu-ready > footer { grid-area:footer; }
 }
+/* Mesmo botão de saída do cabeçalho do Sodotarp Futebol. */
+.finance-header-actions > button.finance-header-signout {
+  display:inline-grid; border:1px solid #ffffff38; border-radius:11px;
+  color:#f3f7fc; background:#ffffff0a;
+}
+.finance-header-actions > button.finance-header-signout:hover { color:#ffe2e4; background:#ffffff21; border-color:#ffffff75; }
+.finance-header-actions > button.finance-header-signout:focus-visible { outline:2px solid #93c9ff; outline-offset:2px; }
+.finance-header-actions > button.finance-header-signout svg { width:19px; height:19px; }
 /* Keep the fallback sign-out only when the signed-in header is unavailable. */
 body:has(.finance-header-signout) .finance-nav-utilities #btn-sair { display:none; }
 @media(max-width:899px) {
