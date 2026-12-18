@@ -326,6 +326,8 @@ const Store = {
       valor: Math.round(Number(e.valor) * 100) / 100,
       dia: e.dia === null || e.dia === undefined || e.dia === "" ? null : Math.min(31, Math.max(1, Number(e.dia) || 1)),
       pessoa: String(e.pessoa || "").trim(),
+      inicio_mes: typeof e.inicio_mes==="string" ? e.inicio_mes : null,
+      vigencias: e.vigencias&&typeof e.vigencias==="object"&&!Array.isArray(e.vigencias)?e.vigencias:{},
     };
   },
 
@@ -659,7 +661,7 @@ const Store = {
       const ent=await this._fetchAll(()=>client.from(SUPABASE_ENTRADAS).select("*").eq("workspace_id",space.workspaceId).order("id",{ascending:true}));
       let entradas = (ent || []).map((r) => this.normalizeEntrada({
         id: r.id, espaco: space.tipo, workspace_id: r.workspace_id, user_id: r.user_id,
-        descricao: r.descricao, valor: Number(r.valor), dia: r.dia, pessoa: r.pessoa,
+        descricao: r.descricao, valor: Number(r.valor), dia: r.dia, pessoa: r.pessoa, inicio_mes:r.inicio_mes, vigencias:r.vigencias,
       }));
       this._preserveUnconfirmed("entradas",space,localEnt,entradas);
       this.saveLocalEntradas([...localEntAll.filter(e=>(e.espaco||"casal")!==space.tipo),...entradas]);
@@ -1081,17 +1083,25 @@ const Store = {
   async addEntrada(entrada){
     const item=this.normalizeEntrada({...entrada,espaco:this.space.tipo,workspace_id:this.space.workspaceId,user_id:this.uid});
     if(this._isRemote()){
-      const client=await this._ensureClient(),r=await client.from(SUPABASE_ENTRADAS).insert({id:item.id,workspace_id:this.space.workspaceId,user_id:this.uid,descricao:item.descricao,valor:item.valor,dia:item.dia,pessoa:item.pessoa}).select("id");
+      const client=await this._ensureClient(),r=await client.from(SUPABASE_ENTRADAS).insert({id:item.id,workspace_id:this.space.workspaceId,user_id:this.uid,descricao:item.descricao,valor:item.valor,dia:item.dia,pessoa:item.pessoa,inicio_mes:item.inicio_mes}).select("id");
       if(r.error)throw r.error;if(!r.data?.length)throw new Error("Entrada não confirmada.");this._setStatus("sync");
     }
     this.entradas=[...this.entradas,item];this._saveEntradasLocal();return this.entradas;
   },
   async updateEntrada(id,patch){
     const cur=this.entradas.find(e=>e.id===id);if(!cur)throw new Error("Entrada não encontrada.");
-    const merged=this.normalizeEntrada({...cur,...patch,id});
+    const mes=patch.vigencia,space=this.space,uid=this.uid;
+    if(!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(mes||"")||(cur.inicio_mes&&mes<cur.inicio_mes))throw new Error("Escolha um mês a partir do início da entrada.");
+    const normalized=this.normalizeEntrada({...cur,...patch,id});
+    const {descricao,valor,dia,pessoa}=normalized;
+    const vigencias={...cur.vigencias,[mes]:{descricao,valor,dia,pessoa}};
+    const merged={...cur,vigencias};
     if(this._isRemote()){
-      const client=await this._ensureClient(),r=await client.from(SUPABASE_ENTRADAS).update({descricao:merged.descricao,valor:merged.valor,dia:merged.dia,pessoa:merged.pessoa}).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
-      if(r.error)throw r.error;if(!r.data?.length)throw new Error("Edição não confirmada.");this._setStatus("sync");
+      const client=await this._ensureClient(),r=await client.from(SUPABASE_ENTRADAS).update({vigencias}).eq("id",id).eq("workspace_id",space.workspaceId).eq("user_id",uid).eq("vigencias",JSON.stringify(cur.vigencias||{})).select("id");
+      if(r.error)throw r.error;
+      if(!r.data?.length)throw new Error("Edição não confirmada. Atualize a tela antes de tentar novamente.");
+      if(this.uid!==uid||this.space?.workspaceId!==space.workspaceId)return this.entradas;
+      this._setStatus("sync");
     }
     this.entradas=this.entradas.map(e=>e.id===id?merged:e);this._saveEntradasLocal();return this.entradas;
   },
