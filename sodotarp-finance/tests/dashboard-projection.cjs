@@ -66,13 +66,13 @@ assert.equal(c.buildDashboardProjection({...input,uid:"memberB"}).month.cents,35
 assert.equal(c.buildDashboardProjection({...input,period:"2027-02",shared:null}).month.cents,22133);
 assert.equal(JSON.stringify({raw,accounts,paid,paired}),before);
 const odd={accounts:[{...coveredBill,id:"odd",valor_parcela:0.03}],payments:[]};
-assert.equal(c.projectionAccountCents(odd,'2026-12','2026-12',{share:true,uid:'memberA',memberIds:['memberB','memberA']}),2);
-assert.equal(c.projectionAccountCents(odd,'2026-12','2026-12',{share:true,uid:'memberB',memberIds:['memberB','memberA']}),1);
+assert.equal(c.projectionAccountCents(odd,'2026-12','2026-12',{share:true,uid:'memberA',memberIds:['memberB','memberA']}).cents,2);
+assert.equal(c.projectionAccountCents(odd,'2026-12','2026-12',{share:true,uid:'memberB',memberIds:['memberB','memberA']}).cents,1);
 const oldDefault={accounts:[{...odd.accounts[0],split_user_id:'memberB',split_pct:100}],payments:[{conta_id:'odd',mes:'2026-12',valor_pago:0.03,split_user_id_pago:null,split_pct_pago:50}]};
-assert.equal(c.projectionAccountCents(oldDefault,'2026-12','2026-12',{share:true,uid:'memberA',memberIds:['memberB','memberA']}),2);
-assert.equal(c.projectionAccountCents(oldDefault,'2026-12','2026-12',{share:true,uid:'memberB',memberIds:['memberB','memberA']}),1);
+assert.equal(c.projectionAccountCents(oldDefault,'2026-12','2026-12',{share:true,uid:'memberA',memberIds:['memberB','memberA']}).cents,2);
+assert.equal(c.projectionAccountCents(oldDefault,'2026-12','2026-12',{share:true,uid:'memberB',memberIds:['memberB','memberA']}).cents,1);
 const imported={...installments,id:"imported",parcelas_total:null,parcelas:1,valor_total:20.01,valor_parcela:10,compra_lancamento_id:null};
-assert.equal(c.projectionAccountCents({accounts:[imported],payments:[{conta_id:"imported",mes:"2027-01",valor_pago:10}]},'2027-02','2026-12'),1001);
+assert.equal(c.projectionAccountCents({accounts:[imported],payments:[{conta_id:"imported",mes:"2027-01",valor_pago:10}]},'2027-02','2026-12').cents,1001);
 
  // Baixa histórica imutável, valor apurado só se o vínculo for explícito e inequívoco.
  const ws="casal-ficticio";
@@ -103,8 +103,8 @@ assert.equal(c.projectionAccountCents({accounts:[imported],payments:[{conta_id:"
  assert.equal(projection.month.cents,6540);assert.equal(projection.month.unknownCount,0);
  assert.equal(projection.next.cents,6490); // manter previsão futura da assinatura
  const splitShare={accounts:[tv],payments:[audit],adjustments:actual.paymentAdjustments};
- assert.equal(c.projectionAccountCents(splitShare,"2026-12","2026-12",{share:true,uid:"a",memberIds:["a","b"]}),2453);
- assert.equal(c.projectionAccountCents(splitShare,"2026-12","2026-12",{share:true,uid:"b",memberIds:["a","b"]}),4087);
+ assert.equal(c.projectionAccountCents(splitShare,"2026-12","2026-12",{share:true,uid:"a",memberIds:["a","b"]}).cents,2453);
+ assert.equal(c.projectionAccountCents(splitShare,"2026-12","2026-12",{share:true,uid:"b",memberIds:["a","b"]}).cents,4087);
  assert.equal(audit.valor_pago,64.90);
  const amazon={...installments,id:"amazon",workspace_id:ws,valor_total:137.40,valor_parcela:34.35,parcelas_total:4,compra_lancamento_id:"amazon-real"};
  const amazonTx={...tx("amazon-real","2026-12-05",137.40,{pagamento:"Crédito"}),workspace_id:ws};

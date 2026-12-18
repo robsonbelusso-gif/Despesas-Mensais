@@ -919,13 +919,14 @@ function dashboardPaymentBucket(raw,recorded=""){
 function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decisions=[],baseMonth,workspaceId=null}){
  const inScope=row=>!workspaceId||!row.workspace_id||row.workspace_id===workspaceId;
  cards=cards.filter(inScope);accounts=accounts.filter(inScope);
- const invoiceByCard=new Map(cards.map(c=>[c,{card:c,months:new Map(),omitted:new Set()}]));
+ const invoiceByCard=new Map(cards.map(c=>[c,{card:c,months:new Map(),omitted:new Set(),overlaps:new Set()}]));
  const floating=new Set(), validMonth=m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m||""));
  const paymentKey=(id,month)=>id+":"+month;
  const accountsById=new Map(accounts.map(c=>[c.id,c]));
  const scheduled=new Map(), paidByAccount=new Map();
  const payByKey=new Map(payments.map(p=>[paymentKey(p.conta_id,p.mes),p]));
- const reviewKeys=new Set(decisions.filter(d=>d.lancamento_id&&!d.manter_separado&&!(d.gastos_diferentes||[]).includes(d.lancamento_id)).map(d=>paymentKey(d.conta_id,d.mes)));
+ const reviewByKey=new Map(decisions.map(d=>[paymentKey(d.conta_id,d.mes),d]));
+ const standalone=[],scheduledHorizon=12;
  for(const p of payments){const a=paidByAccount.get(p.conta_id)||[];a.push(p);paidByAccount.set(p.conta_id,a);}
  for(const c of accounts){
   if(!c.compra_lancamento_id)continue;
@@ -938,10 +939,10 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
   const day=Number(card.vencimento_dia);
   return Number.isInteger(day)&&day>=1&&day<=31?month+"-"+String(Math.min(day,daysInMonth(month))).padStart(2,"0"):null;
  };
- const push=(card,month,cents,id,{cutoff=false,part=false,paid=false}={})=>{
+ const push=(card,month,cents,id,{cutoff=false,part=false,paid=false,programmed=false}={})=>{
   if(!validMonth(month)||!Number.isSafeInteger(cents)||cents<=0){unknown(id,card);return;}
-  const group=invoiceByCard.get(card),prev=group.months.get(month)||{cents:0,dueDate:dueDate(month,card),cutoff:0,parts:0,paid:0};
-  prev.cents+=cents;if(cutoff)prev.cutoff++;if(part)prev.parts++;if(paid)prev.paid++;
+  const group=invoiceByCard.get(card),prev=group.months.get(month)||{cents:0,dueDate:dueDate(month,card),cutoff:0,parts:0,paid:0,programmed:0};
+  prev.cents+=cents;if(cutoff)prev.cutoff++;if(part)prev.parts++;if(paid)prev.paid++;if(programmed)prev.programmed++;
   group.months.set(month,prev);
  };
  const matchesByTx=new Map(ledger.matches.filter(m=>!m.separate&&!m.pending&&inScope(m.transaction)&&inScope(m.account)).map(m=>[m.transaction.id,m]));
@@ -970,8 +971,7 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
   if(!card||isForeign(c,t)||plans.length>1){unknown(id,card);continue;}
   if(match){
    handledPaid.add(match.key);
-   if(c?.categoria==="Parcelado"&&!c.compra_lancamento_id){unknown(id,card);continue;}
-   push(card,p.mes,match.amountAdjustment?.actual??projectionCents(t.valor),id,{paid:true});
+   push(card,p.mes,match.amountAdjustment?.actual??projectionCents(t.valor),id,{paid:true,programmed:true});
    continue;
   }
   if(plans.length===1){
@@ -990,28 +990,57 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
   }
   const cycle=projectionInvoiceCycle(t.data,card);
   if(!cycle){unknown(id,card);continue;}
-  push(card,cycle.dueMonth,projectionCents(t.valor),id,{cutoff:cycle.atCutoff});
+  const cents=projectionCents(t.valor);
+  push(card,cycle.dueMonth,cents,id,{cutoff:cycle.atCutoff});
+  if(cents>0)standalone.push({card,month:cycle.dueMonth,cents,t});
  }
- // A baixa de uma conta sem lançamento só é uma cobrança do cartão
- // quando o próprio snapshot registra crédito e identifica o cartão.
+ // Uma despesa programada sem compra vinculada entra só pelo valor
+ // registrado para aquela competência. Não criamos uma compra antiga.
+ const addProgrammed=(card,month,cents,account,payment=null)=>{
+  const key=paymentKey(account.id,month),decision=reviewByKey.get(key);
+  const distinct=id=>(decision?.gastos_diferentes||[]).includes(id)||
+   (decision?.manter_separado&&!(decision.gastos_diferentes||[]).length&&(!decision.lancamento_id||decision.lancamento_id===id));
+  const labels=new Set([account.descricao,payment?.descricao_paga].map(normDesc).filter(Boolean));
+  const overlaps=standalone.some(raw=>raw.card===card&&raw.month===month&&!distinct(raw.t.id)&&
+   ((decision?.lancamento_id&&decision.lancamento_id===raw.t.id)||raw.t.conta_id===account.id||(raw.cents===cents&&labels.has(normDesc(raw.t.local)))));
+  if(overlaps){
+   // Não conclui a conciliação nem dá baixa: apenas não repete um valor
+   // possivelmente já contabilizado na mesma fatura.
+   invoiceByCard.get(card).overlaps.add(key);
+   return;
+  }
+  if(decision?.lancamento_id&&!distinct(decision.lancamento_id)){
+   unknown(key,card);return;
+  }
+  push(card,month,cents,key,{paid:Boolean(payment),programmed:true});
+ };
+ // Baixa de competência anterior só vale com forma e cartão no snapshot,
+ // ou com o lançamento conciliado já contado acima.
  for(const p of payments){
   const key=paymentKey(p.conta_id,p.mes),c=accountsById.get(p.conta_id);
-  if(!c||handledPaid.has(key)||scheduled.has(c.compra_lancamento_id)||c.compra_lancamento_id||matchedPaymentKeys.has(key))continue;
-  const card=registeredCard(snapName(p),null);
-  const recorded=method(p.forma_registrada);
-  if(recorded!=="credito"||!card||c.categoria==="Parcelado"||reviewKeys.has(key)){
-   if(recorded==="credito"||(card&&c.categoria==="Parcelado"&&!recorded))unknown(key,card);
+  if(!c||handledPaid.has(key)||c.compra_lancamento_id||matchedPaymentKeys.has(key))continue;
+  const card=registeredCard(snapName(p),null),recorded=method(p.forma_registrada);
+  if(recorded!=="credito"||!card){
+   if(recorded==="credito"||(card&&!recorded))unknown(key,card);
    continue;
   }
-  push(card,p.mes,projectionCents(p.valor_pago),key,{paid:true});
+  addProgrammed(card,p.mes,projectionCents(p.valor_pago),c,p);
  }
- // Parcela sem compra de origem ou forma indefinida: avisa, sem somar.
  for(const c of accounts){
-  if(c.categoria!=="Parcelado"||c.compra_lancamento_id||c.ativa===false)continue;
+  if(c.compra_lancamento_id||c.ativa===false)continue;
   const recorded=method(c.forma_pagamento),card=registeredCard(c.conta_pagamento,null);
-  if(recorded==="credito"||(card&&(!recorded||recorded==="cartao")))unknown(c.id,card);
+  if(recorded!=="credito"||!card||!validMonth(c.inicio_mes)){
+   if(recorded==="credito"||(card&&c.categoria==="Parcelado"&&(!recorded||recorded==="cartao")))unknown(c.id,card);
+   continue;
+  }
+  const ownPayments=paidByAccount.get(c.id)||[];
+  for(let offset=0;offset<scheduledHorizon;offset++){
+   const month=addMonths(baseMonth,offset),key=paymentKey(c.id,month);
+   if(payByKey.has(key)||!contaNoMes(c,month,ownPayments,baseMonth).visivel)continue;
+   addProgrammed(card,month,projectionCents(valorContaNoMes(c,month,ownPayments)),c);
+  }
  }
- return {cards:[...invoiceByCard.values()],unassigned:floating.size};
+ return {cards:[...invoiceByCard.values()],unassigned:floating.size,scheduledHorizon};
 }
 
 function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,memberIds=[],purchaseMethods=null,linkedMethods=null}={}){
@@ -1144,7 +1173,7 @@ function renderOverviewBudget(host,mes,{showBreakdown=false}={}){
    value.textContent=brl(cents/100);row.append(label+": ",value);return row;
   });
   const note=document.createElement("div");
-  note.textContent=monthName(next)+" · "+(personal?"Inclui sua parte das contas do Casal. ":"Somente registros do Casal. ")+"Contas previstas só são pagas após a baixa. "+estimate(projected)+(Store.status==="offline"?" Dados offline.":"");
+  note.textContent=monthName(next)+" · "+(personal?"Inclui sua parte das contas do Casal. ":"Somente registros do Casal. ")+"É o total do espaço, não a fatura de um cartão. Contas previstas só são pagas após a baixa. "+estimate(projected)+(Store.status==="offline"?" Dados offline.":"");
   committed.sub.replaceChildren(...lines,note);
  };
  drawCommitted(p.next);
