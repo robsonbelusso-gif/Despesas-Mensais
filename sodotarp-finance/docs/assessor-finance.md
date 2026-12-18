@@ -31,3 +31,9 @@ Também há leitura de foto de comprovante já existente, separada de consultas 
 3. Reduzir perguntas no lançamento quando cartão, espaço e categoria estiverem inequívocos. Quando ambíguo, perguntar só o campo ausente ou manter o menu. Continuar mostrando o resumo antes de cada gravação.
 4. Se necessário, avaliar separadamente desfazer um lançamento confirmado: identificar o item e o espaço, checar vínculos com parcelas/baixas, pedir confirmação e preservar trilha de alteração. Não tratar como simples cancelamento.
 5. Continuar com ditado pelo teclado como caminho sem serviço novo. Transcrever um áudio gravado é decisão separada, condicionada à opção de privacidade, ao custo e à autorização explícita antes de integrar qualquer fornecedor.
+
+## Fonte e revisão de releases do Telegram
+
+O artefato da função `telegram-bot` é `supabase/functions/telegram-bot/index.ts`, **a partir da raiz deste repositório**. O caminho sob `sodotarp-finance/supabase/functions/telegram-bot/` é legado e **não deve ser usado em publicação ou rollback**. Não use a pasta do site como raiz do release da função.
+
+Antes de publicar, confirme que o arquivo selecionado é o canônico e execute `node sodotarp-finance/tests/bot-numbered-merchant.cjs` na raiz (Node 24). O teste roda sem rede e não grava lançamentos. Em uma reversão, use o arquivo canônico de uma versão conhecida e identifique explicitamente se a correção de estabelecimento numerado será revertida. Depois do release, confira no painel da função a versão ativa e o conteúdo da origem publicada. Preserve a configuração do webhook.
