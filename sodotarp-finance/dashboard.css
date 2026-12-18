@@ -220,3 +220,22 @@ body[data-page="dashboard"] main>.kpis>.kpi .value{font-variant-numeric:tabular-
 @media(max-width:540px){.dashboard-top-spend .dashboard-visual-header h3{font-size:.94rem}}
 
 #dashboard-open-report { color:#953706; display:inline-flex; align-items:center; min-height:44px; }
+
+/* Painel inicial: quatro números primeiro, detalhes nos atalhos. */
+body[data-page="dashboard"] .dashboard-brief-layout{display:block}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals{
+ grid-template-columns:repeat(4,minmax(0,1fr));gap:12px
+}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals>.kpi{padding:14px;min-height:100px}
+body[data-page="dashboard"] #dashboard-planned-totals .label{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;min-height:26px}
+body[data-page="dashboard"] #dashboard-planned-totals .info-btn{position:relative;flex:0 0 24px;width:24px;height:24px;margin:0;font-size:.8rem}
+body[data-page="dashboard"] #dashboard-planned-totals .info-btn::after{content:"";position:absolute;inset:-5px}
+body[data-page="dashboard"] [data-overview="committed"]{background:#fff5e9}
+.dashboard-projection-note{margin:10px 0 0;font-size:.8rem;color:#744b22;line-height:1.4}
+@media(max-width:900px){
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals>.kpi{padding:10px;min-height:0}
+}
+
+@media(min-width:1050px){body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals:has([data-overview="couple-share"]){grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:1049px){body[data-page="dashboard"] #dashboard-planned-totals>[data-overview="couple-share"]{grid-column:1/-1}}

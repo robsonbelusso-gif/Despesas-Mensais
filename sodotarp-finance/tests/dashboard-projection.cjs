@@ -117,3 +117,22 @@ assert.equal(c.projectionAccountCents({accounts:[imported],payments:[{conta_id:"
  assert.equal(ledAmazon.paymentAdjustments.size,0);
 
 console.log("PASS: caixa por vencimento, conciliação, parcelas, créditos sem ciclo, fechamento, mudança de ano, rateio histórico e nenhum dado alterado.");
+
+const cashBill={...recurring,id:"cash-bill",descricao:"Conta paga por Pix",valor_parcela:20};
+const pendingBill={...recurring,id:"pending-cash",descricao:"Ainda não pago",valor_parcela:180,forma_pagamento:"Pix"};
+const cashBundle={accounts:[cashBill,pendingBill],payments:[
+ {conta_id:cashBill.id,mes:"2027-01",forma_registrada:"Pix",pago_em:"2026-12-19T01:00:00Z",valor_pago:20},
+ {conta_id:cashBill.id,mes:"2026-10",forma_registrada:"Crédito",pago_em:"2026-12-16T12:00:00Z",valor_pago:500}
+]};
+const paidCashLedger=c.buildRealizedExpenses([
+ tx("pix","2026-12-13",11),tx("dinheiro","2026-12-12",9,{pagamento:"Dinheiro"}),
+ tx("debito","2026-12-01",13,{pagamento:"Débito"}),tx("future","2026-12-23",178),
+ tx("card","2026-12-01",150,{pagamento:"Crédito"}),tx("unknown","2026-12-12",82,{pagamento:"Cartão"}),
+ tx("transfer","2026-12-03",380,{kind:"internal_transfer"}),
+ tx("match","2026-12-12",20,{local:cashBill.descricao})
+],cashBundle.accounts,cashBundle.payments,{valueForMonth:c.valorContaNoMes,decisions:[{conta_id:cashBill.id,mes:"2027-01",lancamento_id:"match"}]});
+assert.equal(c.dashboardPaidWithoutCredit("2026-12","2026-12-18",cashBundle,paidCashLedger),5300);
+assert.equal(c.dashboardPaidWithoutCredit("2027-01","2026-12-18",cashBundle,paidCashLedger),0);
+assert.equal(jan.month.sharedCents,2401);
+assert.equal(jan.next.sharedCents,3333);
+console.log("PASS: saídas pagas sem crédito, baixa na data local, nenhuma duplicação e rateio separado.");
