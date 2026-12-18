@@ -4,7 +4,7 @@
   const agent = navigator.userAgent || '';
   const iphone = /iPad|iPhone|iPod/i.test(agent) ||
     (/Mac/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
-  const mobile = iphone || /Android/i.test(agent);
+  const android = /Android/i.test(agent);
   let pending = null;
   let installed = false;
 
@@ -13,7 +13,9 @@
     const line = document.createElement('p');
     line.textContent = iphone
       ? 'Abra este app no Safari. Toque em Compartilhar → Adicionar à Tela de Início. Se aparecer Abrir como App da Web, ative a opção e toque em Adicionar.'
-      : 'Abra o menu do navegador e procure Instalar app ou Adicionar à tela inicial. Se não aparecer, tente no Chrome ou Edge.';
+      : android
+        ? 'Abra o menu do navegador e procure Instalar app ou Adicionar à tela inicial. Se não aparecer, tente no Chrome ou Edge.'
+        : 'No celular, abra finance.sodotarp.com.br e toque em Instalar aplicativo. Neste computador, você também pode usar Instalar app no menu do navegador, se essa opção aparecer.';
     panel.append(line);
     panel.hidden = false;
     action.setAttribute('aria-expanded', 'true');
@@ -21,7 +23,7 @@
 
   function refresh() {
     for (const slot of document.querySelectorAll('[data-install-app]')) {
-      const show = !installed && navigator.standalone !== true && !standalone.matches && (mobile || !!pending);
+      const show = !installed && navigator.standalone !== true && !standalone.matches;
       if (slot.hidden === show) slot.hidden = !show;
       if (!show || slot.querySelector('button')) continue;
       const action = document.createElement('button');
