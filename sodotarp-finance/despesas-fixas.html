@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/despesas-fixas.html">
 <link rel="stylesheet" href="styles.css?v=20261218-clean1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="monthly.css?v=142">
+<link rel="stylesheet" href="monthly.css?v=20261218-programadas1">
 <link rel="stylesheet" href="review.css?v=148">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=family-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png?v=family-1">
@@ -50,45 +50,47 @@
 </nav>
 <main>
 <p class="error-banner" id="error-banner" role="alert" hidden></p>
-<section class="card monthly-registry finance-page-head"><div class="monthly-page-heading"><div><h2>Despesas programadas</h2><p>Cadastre despesas fixas, variáveis e extras, à vista ou parceladas. Para um gasto avulso do dia a dia, use Lançar gasto avulso.</p></div><a class="btn-ghost" href="#cadastro-conta">Ir para cadastro</a></div><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted" role="status"></p><div id="mensais-summary" class="monthly-summary" aria-label="Cadastros por classe"></div><div id="mensais-list"></div><p class="monthly-registry-note">Esta lista organiza os cadastros. Para conferir o mês e confirmar pagamentos, abra <a href="contas.html">Contas a pagar</a>.</p></section>
-  <details class="card registration-review" id="registration-review"><summary>Revisar cadastros</summary><div id="registration-review-body"></div></details>
-  <section class="card" id="cadastro-conta">
-    <h2>Cadastrar ou editar uma despesa programada <button class="info-btn" type="button" data-info="Cadastre uma despesa fixa, variável ou extra. Informe o valor, vencimento e primeiro mês. Para parcelar, escolha Parcelado. O cadastro aparece em Contas a pagar; gastos já registrados permanecem no Histórico de gastos." aria-label="O que é isto?">i</button></h2>
+<section class="card finance-page-head programadas-top"><div class="monthly-page-heading"><div><h2>Despesas programadas</h2><p>Organize contas recorrentes, despesas extras e compras parceladas.</p></div><div class="programadas-links"><a class="btn-ghost" href="#cadastro-conta">Ir para cadastro</a><a href="#despesas-cadastradas">Ver despesas</a></div></div></section>
+  <section class="card programadas-cadastro" id="cadastro-conta" tabindex="-1">
+    <div class="monthly-form-intro"><h2>Cadastro de despesa</h2><p>Monte a previsão. Confirme o pagamento depois, em Contas a pagar.</p></div>
     <form id="conta-form">
       <input type="hidden" id="f-conta-edit-id" value="">
-      <fieldset class="monthly-form-section"><legend>1. Descrição e valor</legend>
+      <fieldset class="monthly-form-section"><legend>Despesa</legend>
       <div class="row">
-        <div><label for="f-conta-desc">Descrição</label><input id="f-conta-desc" placeholder="Ex.: Aluguel, Geladeira" required></div>
+        <div><label for="f-conta-desc">Descrição</label><input id="f-conta-desc" placeholder="Ex.: Aluguel ou geladeira" required></div>
         <div><label for="f-conta-total">Valor total (R$)</label><input id="f-conta-total" inputmode="decimal" placeholder="0,00" required></div>
       </div>
       <div class="row">
-        <div><label for="f-conta-classe">Classe</label><select id="f-conta-classe">
+        <div><label for="f-conta-classe">Tipo de despesa</label><select id="f-conta-classe">
           <option value="Fixa">Fixa</option>
           <option value="Variável">Variável</option>
           <option value="Extra">Extra</option>
         </select></div>
-        <div><label for="f-conta-categoria">Forma de cobrança</label><select id="f-conta-categoria">
-          <option value="Única">Valor cheio — mensal se Fixa; único se Variável/Extra</option>
-          <option value="Parcelado">Parcelado — dividido em parcelas</option>
+        <div><label for="f-conta-categoria">Cobrança</label><select id="f-conta-categoria" aria-describedby="conta-cobranca-ajuda">
+          <option value="Única">Sem parcelas</option>
+          <option value="Parcelado">Parcelada</option>
         </select></div>
       </div>
+      <p id="conta-cobranca-ajuda" class="monthly-form-hint">Sem parcelas: a fixa se repete; as variáveis e extras são lançadas uma vez.</p>
       <div><label for="f-conta-gasto-categoria">Categoria do gasto</label><select id="f-conta-gasto-categoria"></select></div>
       <div class="row" id="f-conta-parcelas-row" hidden>
-        <div><label for="f-conta-parcelas">Quantidade total de parcelas</label><input id="f-conta-parcelas" type="number" min="1" max="600" value="1"></div>
+        <div><label for="f-conta-parcelas">Número de parcelas</label><input id="f-conta-parcelas" type="number" min="1" max="600" value="1"></div>
       </div>
-      <p class="muted" id="conta-parcela-info"></p>
+      <div class="muted" id="conta-parcela-info"></div>
       </fieldset>
-      <fieldset class="monthly-form-section"><legend>2. Conta e pagamento</legend>
+      <fieldset class="monthly-form-section"><legend>Pagamento</legend>
       <div class="row" id="conta-payment-fields">
-        <div><label for="f-conta-pagamento">Cartão / conta</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Ex.: Sicoob Conjunta"><datalist id="conta-pagamento-list"></datalist></div>
-        <div><label for="f-conta-banco">Banco</label><input id="f-conta-banco" list="conta-banco-list" placeholder="Ex.: Sicoob"><datalist id="conta-banco-list"></datalist></div>
-        <div><label for="f-conta-forma">Forma de pagamento</label><select id="f-conta-forma"><option value="">Escolha a forma</option><option>Pix</option><option>Boleto</option><option>Crédito</option><option>Débito</option><option>Débito automático</option><option>Dinheiro</option><option>Outro</option></select></div>
+        <div><label for="f-conta-forma">Meio de pagamento</label><select id="f-conta-forma"><option value="">Escolha a forma</option><option>Pix</option><option>Boleto</option><option>Crédito</option><option>Débito</option><option>Débito automático</option><option>Dinheiro</option><option>Outro</option></select></div>
+        <div><label for="f-conta-pagamento">Conta ou cartão</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Escolha ou digite" aria-describedby="conta-cartao-ajuda"><datalist id="conta-pagamento-list"></datalist></div>
       </div>
-      <p class="muted" id="conta-payment-note" role="status"></p>
-      <p class="muted">Para pagar no crédito, selecione um cartão deste espaço. <a href="cartoes.html">Conferir cartões cadastrados</a>.</p>
-      <p class="muted">A conta identifica de onde sai o dinheiro; o banco identifica a instituição; a forma indica como você paga. Selecione uma conta cadastrada para preencher o banco.</p>
+      <p class="monthly-form-hint" id="conta-cartao-ajuda">No crédito, selecione um <a href="cartoes.html">cartão deste espaço</a>.</p>
+      <details class="monthly-form-details">
+        <summary>Banco (opcional)</summary>
+        <label for="f-conta-banco">Banco</label><input id="f-conta-banco" list="conta-banco-list" placeholder="Ex.: Sicoob"><datalist id="conta-banco-list"></datalist>
+      </details>
+      <p class="muted monthly-form-status" id="conta-payment-note" role="status"></p>
       </fieldset>
-      <fieldset class="monthly-form-section"><legend>3. Datas e divisão</legend>
+      <fieldset class="monthly-form-section"><legend>Vencimentos</legend>
       <div id="conta-data-gasto-field" hidden><label for="f-conta-data-gasto">Data da compra</label><input id="f-conta-data-gasto" type="date" aria-describedby="conta-ciclo-nota"></div>
       <div id="conta-ciclo-cartao" hidden>
         <p class="muted" id="conta-ciclo-nota" role="status"></p>
@@ -101,12 +103,12 @@
       </div>
       <fieldset id="conta-compra-fields" hidden>
         <legend>Registrar a compra no histórico</legend>
-        <label class="purchase-choice"><input id="f-conta-registrar-gasto" type="checkbox"> Registrar o gasto no mês do lançamento</label>
-        <p class="muted" id="conta-compra-info">Opcional. Registra o valor total uma única vez no Histórico de gastos. As parcelas começam no primeiro mês de pagamento escolhido acima e suas baixas não geram outro gasto. Se já houver um gasto com mesmo nome, data e valor, você poderá confirmar o vínculo sem criar outro gasto.</p>
+        <label class="purchase-choice"><input id="f-conta-registrar-gasto" type="checkbox"> Registrar a compra no Histórico</label>
+        <p class="muted" id="conta-compra-info">O valor total entra uma vez, na data da compra. Se o gasto já existir, confira o vínculo para não duplicar.</p>
         <p class="muted" id="conta-compra-preview" role="status"></p>
       </fieldset>
       <div class="row" id="f-conta-split-row">
-        <div><label for="f-conta-split" id="f-conta-split-label">Minha parte (%)</label><input id="f-conta-split" type="number" min="0" max="100" value="50"><p class="muted">A outra pessoa fica com o resto (100% − sua parte). Padrão 50/50.</p></div>
+        <div><label for="f-conta-split" id="f-conta-split-label">Minha parte (%)</label><input id="f-conta-split" type="number" min="0" max="100" value="50"><p class="muted">O restante fica com a outra pessoa. Padrão: 50/50.</p></div>
       </div>
       </fieldset>
       <div class="actions monthly-form-actions">
@@ -115,8 +117,11 @@
       </div>
     </form>
     <p id="conta-msg" role="status"></p>
-    <p class="muted">“Dar baixa” confirma o pagamento da parcela no mês escolhido. Se você marcou para registrar a compra em Despesas, o valor total já entra na data do gasto e as baixas das parcelas não somam esse valor novamente. O primeiro mês de pagamento define o calendário das parcelas, inclusive na virada do ano. Os gastos já registrados são preservados ao editar ou excluir o cadastro mensal.</p>
+    <p class="muted">Editar ou excluir o cadastro não apaga os gastos já registrados no Histórico.</p>
   </section>
+
+<section class="card monthly-registry" id="despesas-cadastradas" tabindex="-1"><h2>Despesas cadastradas</h2><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted" role="status"></p><div id="mensais-summary" class="monthly-summary" aria-label="Cadastros por classe"></div><div id="mensais-list"></div><p class="monthly-registry-note">Esta lista organiza os cadastros. Para conferir o mês e confirmar pagamentos, abra <a href="contas.html">Contas a pagar</a>.</p></section>
+  <details class="card registration-review" id="registration-review"><summary>Revisar cadastros</summary><div id="registration-review-body"></div></details>
 
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
