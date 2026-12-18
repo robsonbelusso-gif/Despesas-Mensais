@@ -1882,8 +1882,9 @@ function paymentFields(c={}) {
 }
 function syncPaymentBank(){
  const label=el("f-conta-pagamento")?.value.trim();
- const card=[...cartoes,...paymentSuggestionCards].find(c=>c.nome===label);
- if(el("f-conta-banco"))el("f-conta-banco").value=card?.banco||"";
+ const credit=el("f-conta-forma")?.value==="Crédito";
+ const card=credit?entryCardByLabel(label):[...cartoes,...paymentSuggestionCards].find(c=>c.nome===label);
+ if(el("f-conta-banco")&&card?.banco)el("f-conta-banco").value=card.banco;
 }
 const CONTAS_BANCO_OPCOES = ["Banco do Brasil", "Bradesco", "C6 Bank", "Caixa", "Cresol", "Inter", "Itaú", "Mercado Pago", "Nubank", "Santander", "Sicoob", "Sicredi", "Outro"];
 let paymentSuggestionAccounts=[],paymentSuggestionCards=[];
@@ -1910,7 +1911,9 @@ function buildPaymentSuggestions(accounts,cards,current={}){
 function renderPaymentSuggestions(){
  if(!document.querySelector("#conta-pagamento-list,#conta-banco-list,#bancos-list,#f-cartao,#f-cartao-f"))return;
  const values=buildPaymentSuggestions([...paymentSuggestionAccounts,...contas],[...paymentSuggestionCards,...cartoes],{type:spaceTipo,accounts:contas,cards:cartoes});
- for(const [id,list] of [["conta-pagamento-list",values.payments],["conta-banco-list",values.banks],["bancos-list",values.banks]]){
+ const credit=el("f-conta-forma")?.value==="Crédito";
+ const paymentOptions=credit?entryCardsInCurrentSpace().filter(c=>entryCardByLabel(c.nome)===c).map(c=>c.nome):values.payments;
+ for(const [id,list] of [["conta-pagamento-list",paymentOptions],["conta-banco-list",values.banks],["bancos-list",values.banks]]){
   const host=el(id);if(host)host.replaceChildren(...list.map(value=>new Option(value,value)));
  }
  atualizarSelectsCartao();
@@ -2412,8 +2415,7 @@ function syncPurchaseSchedule(){
   if(changedScope){register.checked=false;confirmation.checked=false;}
  }
  const label=normDesc(el("f-conta-pagamento")?.value);
- const matching=label?cartoes.filter(c=>normDesc(c.nome)===label):[];
- const card=matching.length===1?matching[0]:null;
+ const card=entryCardByLabel(label);
  const cycle=card?projectionInvoiceCycle(date.value,card):null;
  if(!state.manualDates){
   day.value=cycle?String(card.vencimento_dia):"";
@@ -2576,8 +2578,9 @@ function initContas() {
   });
   el("f-conta-pagamento")?.addEventListener("input",atualizarFormConta);
   const onCat = () => atualizarFormConta();
-  for(const id of ["f-conta-categoria","f-conta-forma","f-conta-data-gasto"])
+  for(const id of ["f-conta-categoria","f-conta-data-gasto"])
     el(id)?.addEventListener("change",onCat);
+  el("f-conta-forma")?.addEventListener("change",()=>{syncPaymentBank();renderPaymentSuggestions();onCat();});
   el("f-conta-registrar-gasto")?.addEventListener("change",()=>{
    if(purchaseScheduleState)purchaseScheduleState.manualRegistration=true;
    onCat();
@@ -2603,29 +2606,44 @@ function initContas() {
   el("conta-cancel-edit")?.addEventListener("click", () => { limparFormConta(); mensalEditingWorkspace=null; setText("conta-msg", "Formulário limpo. Nenhuma alteração foi salva."); });
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
+    if(!appPronto||atualizando||el("conta-submit-btn")?.disabled)return;
     const schedule=syncPurchaseSchedule();
     if(schedule.atCutoff&&!el("f-conta-confirmar-corte")?.checked){
      setText("conta-msg","Confira o mês da compra na fatura do banco e confirme antes de salvar.");return;
     }
     const descricao = el("f-conta-desc").value.trim();
-    const total = parseValor(el("f-conta-total").value);
+    const total = manualEntryAmount(el("f-conta-total").value);
     const dia = Number(el("f-conta-dia").value);
     const categoria = el("f-conta-categoria").value;
+    const classe=el("f-conta-classe").value;
+    if(!["Única","Parcelado"].includes(categoria)||!["Fixa","Variável","Extra"].includes(classe)){
+      setText("conta-msg","Confira a classe e a forma de cobrança da despesa.");return;
+    }
     // "Parcelas" = quantas FALTAM (número da planilha). O valor da parcela
     // é fixo: na criação é total/restantes; na edição, preserva o valor
     // mensal já cadastrado (corrigir o restante não muda a parcela).
-    const parcelas = categoria === "Parcelado" ? Math.max(1, Number(el("f-conta-parcelas").value) || 1) : 1;
+    const parcelas = categoria === "Parcelado" ? Number(el("f-conta-parcelas").value) : 1;
     const editId = el("f-conta-edit-id").value;
     const atual = editId ? contas.find((x) => x.id === editId) : null;
-    const inicio = el("f-conta-inicio").value || contasMes;
+    const inicio = el("f-conta-inicio").value;
+    const forma=el("f-conta-forma")?.value||"",cardLabel=el("f-conta-pagamento").value.trim();
+    const existingDetails=atual?paymentFields(atual):null;
+    const preserveLegacy=Boolean(existingDetails&&existingDetails.forma_pagamento===forma&&existingDetails.conta_pagamento===cardLabel);
+    if((!forma||!FORMAS_PAGAMENTO.includes(forma))&&!preserveLegacy){
+      setText("conta-msg","Escolha a forma de pagamento. Não vou assumir a forma de uma despesa nova.");return;
+    }
+    const pickedCard=entryCardByLabel(cardLabel);
+    if((forma==="Crédito"||forma==="Débito"&&cardLabel)&&!pickedCard&&!preserveLegacy){
+      setText("conta-msg",forma==="Crédito"?"Crédito precisa de um cartão cadastrado neste espaço. Confira a opção em Cartões.":"Use uma conta deste espaço ou deixe o débito sem conta indicada.");return;
+    }
     const registerPurchase=categoria==="Parcelado"&&!!el("f-conta-registrar-gasto")?.checked;
     const purchaseDate=registerPurchase?(atual?.data_gasto||el("f-conta-data-gasto")?.value):null;
     if (!descricao) { setText("conta-msg", "Informe a descrição da conta."); return; }
     if (!Number.isFinite(total) || total <= 0) { setText("conta-msg", "Informe um valor total válido maior que zero."); return; }
-    if (!Number.isFinite(dia) || dia < 1 || dia > 31) { setText("conta-msg", "O dia do vencimento vai de 1 a 31."); return; }
+    if (!Number.isInteger(dia) || dia < 1 || dia > 31) { setText("conta-msg", "O dia do vencimento vai de 1 a 31."); return; }
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(inicio)) { setText("conta-msg", "Informe o primeiro mês (AAAA-MM)."); return; }
     const scheduleDate=schedule.active?el("f-conta-data-gasto")?.value:purchaseDate;
-    if((registerPurchase||schedule.active)&&(!/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate||"")||scheduleDate.slice(0,7)>inicio)){
+    if((registerPurchase||schedule.active)&&(!manualEntryDate(scheduleDate)||scheduleDate.slice(0,7)>inicio)){
       setText("conta-msg","Informe a data do gasto. O primeiro mês de pagamento deve ser no mesmo mês do gasto ou depois.");return;
     }
     if(registerPurchase&&!atual?.compra_lancamento_id&&(!HAS_STORE||!Store._isRemote())){
@@ -2638,11 +2656,11 @@ function initContas() {
     const dados = {
       descricao,
       categoria_gasto: el("f-conta-gasto-categoria")?.value || atual?.categoria_gasto || "Outros",
-      classe: el("f-conta-classe").value,
+      classe,
       categoria,
-      conta_pagamento: el("f-conta-pagamento").value.trim(),
-      forma_pagamento: el("f-conta-forma")?.value || "",
-      banco: el("f-conta-banco").value.trim(),
+      conta_pagamento: (forma==="Crédito"||forma==="Débito")&&pickedCard?pickedCard.nome:cardLabel,
+      forma_pagamento: forma,
+      banco: (forma==="Crédito"||forma==="Débito")&&pickedCard?pickedCard.banco||"":el("f-conta-banco").value.trim(),
       dia,
       valor_total: Math.round(total * 100) / 100,
       parcelas:categoria==="Parcelado"?Math.max(1,parcelas-contasPag.filter(p=>p.conta_id===editId).length):1,
@@ -2693,6 +2711,7 @@ function initContas() {
           dados.compra_lancamento_id=matches[0].id;
         }
       }
+      if(Store.space.workspaceId!==workspace)throw new Error("O espaço mudou. Revise o cadastro novamente.");
       if(editId){await persistContaUpdate(editId,dados);setText("conta-msg","Despesa mensal atualizada. Os pagamentos anteriores foram preservados.");}
       else {await persistContaAdd(dados);setText("conta-msg","Despesa mensal cadastrada. Ela já aparece em Contas a pagar.");}
       if(HAS_STORE){
@@ -3964,11 +3983,76 @@ function saveUltimoUso(o) {
   try { localStorage.setItem(LS_ULTIMO_USO, JSON.stringify(o)); } catch (e) { /* sem localStorage, segue */ }
 }
 
+const MANUAL_EXPENSE_METHODS=["Pix","Débito","Crédito","Dinheiro"];
+function manualEntryDate(date){
+ return /^[1-9]\d{3}-(0[1-9]|1[0-2])-([012]\d|3[01])$/.test(date||"")&&
+   Number(date.slice(8,10))>=1&&Number(date.slice(8,10))<=daysInMonth(date.slice(0,7))&&date<=todayISO();
+}
+function manualEntryAmount(input){
+ const text=String(input||"").trim().replace(/^R\$\s*/i,"").replace(/\s/g,"");
+ if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)&&!/^\d+\.\d{1,2}$/.test(text))return NaN;
+ const number=parseValor(input);
+ return Number.isFinite(number)&&Number.isSafeInteger(Math.round(number*100))&&Math.round(number*100)>0?number:NaN;
+}
+function entryCardsInCurrentSpace(){
+ const workspace=HAS_STORE?Store.space?.workspaceId:null;
+ return (cartoes||[]).filter(c=>(
+   !c.workspace_id||c.workspace_id===workspace
+ )&&String(c.nome||"").trim()&&!/^(nao se aplica|nao identificado|sem conta|outro|pix dinheiro)$/.test(normDesc(c.nome)));
+}
+function entryCardByLabel(label){
+ const key=normDesc(label),cards=key?entryCardsInCurrentSpace().filter(c=>normDesc(c.nome)===key):[];
+ return cards.length===1?cards[0]:null;
+}
+function syncManualExpenseChoices(){
+ const form=el("gasto-form"),method=el("f-pagamento"),select=el("f-cartao");
+ if(!form||form._readOnlyManualExpense||!method||!select)return {};
+ const old=form._manualExpenseEdit||null,value=method.value;
+ const scope=String(HAS_STORE?Store.space?.workspaceId||spaceTipo:spaceTipo);
+ const sameScope=form._manualExpenseScope===scope;
+ const selected=sameScope?select.value:"";
+ form._manualExpenseScope=scope;
+ const legacyMethod=Boolean(old&&old.pagamento===value&&!MANUAL_EXPENSE_METHODS.includes(value));
+ const show=value==="Crédito"||value==="Débito"||legacyMethod;
+ el("gasto-cartao-field").hidden=!show;
+ select.disabled=!show;
+ select.required=value==="Crédito";
+ el("gasto-cartao-cadastro").hidden=!show;
+ const allowed=entryCardsInCurrentSpace().filter(c=>entryCardByLabel(c.nome)===c);
+ select.replaceChildren(new Option(value==="Débito"?"Sem conta indicada":"Escolha o cartão / conta",""),...allowed.map(c=>new Option(c.nome,c.nome)));
+ if(old&&old.pagamento===value&&old.cartao&&!Array.from(select.options).some(o=>o.value===old.cartao)){
+   select.add(new Option("Salvo anteriormente: "+old.cartao,old.cartao));
+ }
+ if(show&&Array.from(select.options).some(o=>o.value===selected))select.value=selected;
+ const card=entryCardByLabel(select.value);
+ const date=el("f-data").value,unchanged=Boolean(old&&old.data===date&&old.pagamento===value&&old.cartao===select.value);
+ const cutoff=value==="Crédito"&&!unchanged&&Boolean(card&&projectionInvoiceCycle(date,card)?.atCutoff);
+ const confirm=el("f-gasto-confirma-corte"),row=el("gasto-confirma-corte"),hint=el("gasto-ciclo-aviso");
+ const signature=[scope,value,select.value,card?.id,card?.fechamento_dia,card?.vencimento_dia,date].join("|");
+ if(form._manualExpenseConfirmation!==signature){confirm.checked=false;form._manualExpenseConfirmation=signature;}
+ row.hidden=!cutoff;confirm.disabled=!cutoff;confirm.required=cutoff;
+ hint.textContent=cutoff?"A compra foi no dia do fechamento estimado. Confira em qual fatura entrou. O Finance não consulta o banco.":
+   value==="Crédito"&&!card?"Escolha um cartão cadastrado neste espaço. Para adicionar um, abra Cartões.":
+   value==="Crédito"&&!projectionInvoiceCycle(date,card)&&manualEntryDate(date)?"Cartão sem ciclo configurado: o gasto será salvo, mas não entra na projeção de faturas até configurar o ciclo.":
+   legacyMethod?"Forma antiga preservada neste lançamento. Se quiser corrigi-la, escolha Crédito, Débito, Pix ou Dinheiro.":"";
+ return {card,cutoff};
+}
+function setManualExpenseLegacyOptions(form,tx){
+ form._manualExpenseEdit=tx;
+ const method=el("f-pagamento"),select=el("f-cartao");
+ if(tx.pagamento&&!Array.from(method.options).some(o=>o.value===tx.pagamento))
+  method.add(new Option("Forma anterior: "+tx.pagamento,tx.pagamento));
+ method.value=tx.pagamento;
+ syncManualExpenseChoices();
+ if(Array.from(select.options).some(o=>o.value===tx.cartao))select.value=tx.cartao;
+ syncManualExpenseChoices();
+}
+
 function initForm() {
   const form = el("gasto-form");
   if (!form) return;
   fillSelect("f-categoria", CATEGORIAS);
-  fillSelect("f-cartao", cartoesAtivos());
+  syncManualExpenseChoices();
   el("f-data").value = todayISO();
   el("f-data").max = todayISO();
   // Botão do Telegram na página de lançar: abre a conversa com o bot.
@@ -3977,11 +4061,9 @@ function initForm() {
   if (btnTg && bot) btnTg.href = `https://t.me/${bot}`;
   // "Quem gastou": no Pessoal, só a pessoa logada; no Casal, os membros do espaço.
   fillPessoaOptions();
-  // Memória do último uso: pré-preenche quem gastou, pagamento, cartão e categoria.
+  // Pessoa/categoria podem reaparecer; pagamento e cartão são escolhidos a cada novo gasto.
   const ultimo = loadUltimoUso();
   if (ultimo.pessoa) { const sel = el("f-pessoa"); if (sel && [...sel.options].some((o) => o.value === ultimo.pessoa)) sel.value = ultimo.pessoa; }
-  if (ultimo.pagamento && PAGAMENTOS.includes(ultimo.pagamento)) el("f-pagamento").value = ultimo.pagamento;
-  if (ultimo.cartao && cartoesAtivos().includes(ultimo.cartao)) el("f-cartao").value = ultimo.cartao;
   if (ultimo.categoria && CATEGORIAS.includes(ultimo.categoria)) el("f-categoria").value = ultimo.categoria;
 
   // Modo edição (?edit=<id>): pré-preenche o formulário com o lançamento
@@ -3995,6 +4077,7 @@ function initForm() {
   const expenseSpace = el("f-espaco");
   const moveButton = el("gasto-mover");
   if (editId && !editTx && !partnerMove) {
+    form._readOnlyManualExpense=true;
     Array.from(form.elements).forEach(control => control.disabled = true);
     setText("form-msg", "Este lançamento não está disponível para edição nesta conta e neste espaço.");
     return;
@@ -4065,8 +4148,8 @@ function initForm() {
     el("f-local").value = editTx.local;
     el("f-data").value = editTx.data;
     if ([...el("f-pessoa").options].some((o) => o.value === editTx.pessoa)) el("f-pessoa").value = editTx.pessoa;
-    if (PAGAMENTOS.includes(editTx.pagamento)) el("f-pagamento").value = editTx.pagamento;
-    if (cartoesAtivos().includes(editTx.cartao)) el("f-cartao").value = editTx.cartao;
+    setManualExpenseLegacyOptions(form,editTx);
+    el("f-interna").checked=editTx.kind==="internal_transfer";
     if (CATEGORIAS.includes(editTx.categoria)) el("f-categoria").value = editTx.categoria;
     const btnSubmit = form.querySelector('button[type="submit"]');
     if (btnSubmit) btnSubmit.textContent = "Salvar edição";
@@ -4075,6 +4158,7 @@ function initForm() {
       : `Editando: ${editTx.local} — ${brl(editTx.valor)} (${formatISODate(editTx.data)}).`);
   }
   if (partnerMove) {
+    form._readOnlyManualExpense=true;
     for (const control of form.elements) {
       if (control !== expenseSpace && control !== moveButton) control.disabled = true;
     }
@@ -4091,38 +4175,64 @@ function initForm() {
       form.dataset.repeatSource=repeatId;
       el("f-valor").value=formatMoneyValue(original.valor);el("f-local").value=original.local;el("f-data").value=todayISO();el("f-interna").checked=false;
       const choose=(id,value,label)=>{const select=el(id);if([...select.options].some(o=>o.value===value)){select.value=value;return;}if(![...select.options].some(o=>o.value===""))select.prepend(new Option(label,""));select.value="";select.required=true;};
-      choose("f-categoria",original.categoria,"Escolha a categoria");choose("f-pagamento",original.pagamento,"Escolha o pagamento");
-      choose("f-cartao",original.cartao,"Escolha o cartão / conta");
-      const cardRequired=()=>{el("f-cartao").required=["Crédito","Débito","Cartão"].includes(el("f-pagamento").value);};cardRequired();el("f-pagamento").addEventListener("change",cardRequired);
+      choose("f-categoria",original.categoria,"Escolha a categoria");
+      // Repetir é um novo gasto. Não copia forma ou cartão do registro antigo.
+      el("f-pagamento").value="";el("f-cartao").value="";
       form.querySelector('button[type="submit"]').textContent="Salvar novo gasto";
       setText("form-msg","Repetindo: "+original.local+". A data é hoje e a pessoa segue sua seleção atual. Confira valor, categoria, pagamento e espaço antes de salvar. O original será preservado.");
     }else setText("form-msg","O gasto original não está disponível neste espaço. Preencha um novo lançamento; nenhum registro foi criado.");
   }
 
+  for(const id of ["f-pagamento","f-cartao","f-data","f-interna"])
+    el(id)?.addEventListener("change",syncManualExpenseChoices);
+  syncManualExpenseChoices();
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     const submit = form.querySelector('button[type="submit"]');
     if (submit.disabled || !appPronto || atualizando) return;
     if (editTx && editTx.workspace_id && Store.space.workspaceId !== editTx.workspace_id) return;
     setText("form-msg", "");
-    const valor = parseValor(el("f-valor").value);
+    const submitWorkspace=HAS_STORE?Store.space?.workspaceId:null;
+    const expectedType=spaceTipo;
+    const valor = manualEntryAmount(el("f-valor").value);
     if (!Number.isFinite(valor) || valor <= 0) { setText("form-msg", "Informe um valor válido maior que zero."); return; }
     const local = el("f-local").value.trim();
     if (!local) { setText("form-msg", "Informe o local / descrição."); return; }
     const data = el("f-data").value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setText("form-msg", "Informe uma data válida."); return; }
-    const pagamento = el("f-pagamento").value;
+    if (!manualEntryDate(data)) { setText("form-msg", "Informe uma data válida, até hoje."); return; }
+    const pagamento = el("f-pagamento").value, chosenCard=el("f-cartao").value;
+    const pessoa=el("f-pessoa").value,categoria=el("f-categoria").value;
+    if(!nomesDoEspaco.includes(pessoa)||!CATEGORIAS.includes(categoria)){
+      setText("form-msg","Confira quem gastou e escolha uma categoria deste espaço.");return;
+    }
     const interna = el("f-interna").checked;
+    const unchangedPayment=Boolean(editTx&&editTx.pagamento===pagamento&&editTx.cartao===chosenCard);
+    const oldUnknown=unchangedPayment&&!MANUAL_EXPENSE_METHODS.includes(pagamento);
+    if(!pagamento||(!MANUAL_EXPENSE_METHODS.includes(pagamento)&&!oldUnknown)){
+      setText("form-msg","Escolha Pix, Débito, Crédito ou Dinheiro. Cartão sem tipo não vale para um gasto novo.");return;
+    }
+    if(interna&&pagamento!=="Pix"){
+      setText("form-msg","Para transferência interna entre contas, confirme a forma Pix; não registre cartão como transferência.");return;
+    }
+    const checkedCard=entryCardByLabel(chosenCard);
+    const keepOldCard=unchangedPayment&&data===editTx.data;
+    if((pagamento==="Crédito"||pagamento==="Débito"&&chosenCard)&&!checkedCard&&!keepOldCard){
+      setText("form-msg",pagamento==="Crédito"?"Crédito precisa de um cartão cadastrado neste espaço. Confira a opção em Cartões.":"Escolha uma conta deste espaço ou deixe Sem conta indicada.");return;
+    }
+    const {cutoff}=syncManualExpenseChoices();
+    if(cutoff&&!el("f-gasto-confirma-corte")?.checked){
+      setText("form-msg","Confira a fatura do banco e marque a confirmação do dia de corte antes de salvar.");return;
+    }
 
     // Regra do Seiva (movement-semantics): transferência interna não é despesa.
     const kind = classifyMovement({ rail: railOf(pagamento), direction: "out", verifiedInternal: interna });
     const tx = {
       id:editTx?.id||(HAS_STORE?Store.newId():crypto.randomUUID()),
       data, hora: editTx ? (editTx.hora || "") : new Date().toTimeString().slice(0, 5),
-      pessoa: el("f-pessoa").value, origem: "App",
+      pessoa, origem: "App",
       pagamento, local, valor: Math.round(valor * 100) / 100,
-      cartao: pagamento === "Pix" || pagamento === "Dinheiro" ? "Não se aplica" : el("f-cartao").value,
-      categoria: el("f-categoria").value, kind, base: false,
+      cartao: pagamento==="Pix"||pagamento==="Dinheiro"||pagamento==="Débito"&&!chosenCard?"Não se aplica":checkedCard?.nome||chosenCard,
+      categoria, kind, base: false,
     };
     // Na edição, só os campos do formulário mudam: a hora original, a origem
     // (App/Telegram) e o id ficam como estavam.
@@ -4130,6 +4240,9 @@ function initForm() {
       ? { data: tx.data, hora: tx.hora, pessoa: tx.pessoa, pagamento: tx.pagamento, local: tx.local, valor: tx.valor, cartao: tx.cartao, categoria: tx.categoria, kind: tx.kind }
       : tx;
     const salvar = async (dados) => {
+      if(spaceTipo!==expectedType||HAS_STORE&&Store.space?.workspaceId!==submitWorkspace){
+        throw new Error("O espaço mudou. Revise o lançamento antes de salvar.");
+      }
       submit.disabled = true;
       const spaceControls = [expenseSpace, ...document.querySelectorAll("[data-espaco]")].filter(Boolean);
       const previousDisabled = spaceControls.map(control => control.disabled);
@@ -4161,6 +4274,7 @@ function initForm() {
       form.reset();
       if (expenseSpace) expenseSpace.value = spaceTipo;
       el("f-data").value = todayISO();
+      syncManualExpenseChoices();
       return;
     }
     // Regra do Seiva (duplicate-candidate): avisar, nunca mesclar sozinho.
@@ -4180,12 +4294,10 @@ function initForm() {
     form.reset();
     if (expenseSpace) expenseSpace.value = spaceTipo;
     el("f-data").value = todayISO();
-    // Mantém quem gastou / pagamento / cartão / categoria do último uso.
     const u = loadUltimoUso();
     if (nomesDoEspaco.includes(u.pessoa)) el("f-pessoa").value = u.pessoa;
-    if (u.pagamento) el("f-pagamento").value = u.pagamento;
-    if (u.cartao) el("f-cartao").value = u.cartao;
     if (u.categoria) el("f-categoria").value = u.categoria;
+    syncManualExpenseChoices();
   }));
 }
 
@@ -4206,12 +4318,7 @@ function fillPessoaOptions() {
 // de espaço), preservando a escolha se ela ainda existir na lista.
 function atualizarSelectsCartao() {
   const lista = cartoesAtivos();
-  const sel = el("f-cartao");
-  if (sel) {
-    const atual = sel.value,keepBlank=atual===""&&!!el("gasto-form")?.dataset.repeatSource;
-    fillSelect("f-cartao", lista);
-    if(keepBlank){sel.prepend(new Option("Escolha o cartão / conta",""));sel.value="";}else if (lista.includes(atual)) sel.value = atual;
-  }
+  if(el("gasto-form"))syncManualExpenseChoices();
   const selF = el("f-cartao-f");
   if (selF) {
     const atualF = selF.value;
