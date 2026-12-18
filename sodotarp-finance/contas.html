@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/contas.html">
 <link rel="stylesheet" href="styles.css?v=20261218-clean1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="bills.css?v=20261218-variavel-mensal1">
+<link rel="stylesheet" href="bills.css?v=20261218-contas-lista1">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=family-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png?v=family-1">
 <link rel="manifest" href="manifest.json?v=family-1">
@@ -51,34 +51,50 @@
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
 
   <section class="card finance-page-head finance-bills-head">
-    <h2 id="contas-mes-titulo">Contas a pagar <button class="info-btn" type="button" data-info="Acompanhe as contas e confirme os pagamentos. Use as setas para mudar o mês. A sobra prevista fica no Dashboard." aria-label="O que é isto?">i</button></h2>
-    <div class="actions month-controls" role="group" aria-label="Mês">
-      <button class="btn-ghost" id="btn-mes-ant" type="button" aria-label="Mês anterior">‹ Anterior</button>
-      <button class="btn-ghost" id="btn-mes-atual" type="button">Mês atual</button>
-      <button class="btn-ghost" id="btn-mes-prox" type="button" aria-label="Próximo mês">Próximo ›</button>
-      
+    <div class="bills-intro">
+      <div>
+        <h2 id="contas-mes-titulo">Contas a pagar <button class="info-btn" type="button" data-info="Confira as contas do espaço selecionado. Só confirme a baixa depois de pagar. O filtro separa crédito de outros meios; não altera o Dashboard nem o rateio." aria-label="Como usar Contas a pagar">i</button></h2>
+        <p class="muted" id="bills-space"></p>
+      </div>
+      <a class="btn-ghost bills-manage" href="despesas-fixas.html">Despesas programadas</a>
+    </div>
+    <div class="bills-controls">
+      <div class="bills-month">
+        <span id="contas-mes-periodo" aria-live="polite"></span>
+        <div class="month-controls" role="group" aria-label="Mudar mês">
+          <button class="btn-ghost" id="btn-mes-ant" type="button" aria-label="Mês anterior">‹</button>
+          <button class="btn-ghost" id="btn-mes-atual" type="button">Mês atual</button>
+          <button class="btn-ghost" id="btn-mes-prox" type="button" aria-label="Próximo mês">›</button>
+        </div>
+      </div>
+      <div class="bills-payment-filter">
+        <label for="bills-payment-filter">Meio de pagamento</label>
+        <select id="bills-payment-filter">
+          <option value="">Todos os meios</option><option value="credit">Crédito / faturas</option><option value="other">Sem crédito</option><option value="unknown">Meio não definido</option>
+        </select>
+      </div>
     </div>
     <p class="muted" id="atualizado-em" role="status"></p>
-    <p class="muted" id="ct-resumo"></p>
   </section>
 
-  <nav id="bills-overview" class="bills-overview" aria-label="Situação das contas no mês"></nav>
-  <div id="contas-msg" class="muted" role="status" aria-atomic="true"></div>
-  <section class="kpis">
-    <div class="kpi" id="kpi-contas-pessoais" hidden><div class="label">Contas cadastradas — Pessoal</div><div class="value" id="ct-contas-pessoais">—</div><div class="sub" id="ct-contas-pessoais-sub"></div></div>
-    <div class="kpi" id="kpi-casal"><div class="label">Total do casal</div><div class="value" id="ct-casal-total">—</div><div class="sub" id="ct-casal-sub"></div></div>
-  </section>
-
-  <section class="card"><h2>Contas do mês por classe</h2><div class="kpis" id="account-class-totals"></div><p class="muted">Contas do mês selecionado, pagas e pendentes. No Pessoal, apenas as pessoais; no Casal, apenas as compartilhadas. Não inclui gastos avulsos da aba Despesas.</p></section>
+  <div id="contas-msg" class="muted" role="status" aria-atomic="true" tabindex="-1"></div>
   <section class="card bills-section" id="bills-reconciliation" aria-label="Conferir pagamentos" hidden></section>
-  <section class="card bills-section" id="bills-vencidas"><h2>Vencidas</h2><p class="bills-section-note">Confira primeiro os pagamentos que passaram do vencimento.</p><p class="muted" id="contas-vencidas-total"></p><div id="contas-vencidas-list"></div></section>
-  <section class="card bills-section" id="bills-proximas"><h2>Próximas contas</h2><p class="bills-section-note">Em ordem de vencimento no mês selecionado.</p><p class="muted" id="contas-proximas-total"></p><div id="contas-proximas-list"></div></section>
-  <details class="card bills-section" id="bills-pagas"><summary>Pagas no período</summary><p class="muted" id="contas-pagas-total"></p><div id="contas-pagas-list"></div></details>
+  <div id="bills-empty-month" class="card" role="status" hidden></div>
+  <section class="card bills-section" id="bills-vencidas"><div class="bills-section-heading"><h2>Vencidas</h2><p class="muted" id="contas-vencidas-total"></p></div><div id="contas-vencidas-list"></div></section>
+  <section class="card bills-section" id="bills-semvalor" hidden><div class="bills-section-heading"><h2>Valor a confirmar</h2><p class="muted" id="contas-semvalor-total"></p></div><p class="bills-section-note">Informe o valor do mês. Essas contas ainda não entram nos totais.</p><div id="contas-semvalor-list"></div></section>
+  <section class="card bills-section" id="bills-proximas"><div class="bills-section-heading"><h2>Próximas</h2><p class="muted" id="contas-proximas-total"></p></div><div id="contas-proximas-list"></div></section>
+  <details class="card bills-section" id="bills-pagas"><summary><span>Pagas no período</span><span class="muted" id="contas-pagas-total"></span></summary><div id="contas-pagas-list"></div></details>
 
-  <section class="card" id="contas-quitadas-card" hidden>
-    <h2>Quitadas ✓</h2>
-    <div id="contas-quitadas-list"></div>
-  </section>
+  <details class="card bills-section" id="bills-extras"><summary>Resumo, rateio e histórico</summary>
+    <p class="muted" id="ct-resumo"></p>
+    <section class="kpis" aria-label="Totais por espaço antes do filtro">
+      <div class="kpi" id="kpi-contas-pessoais" hidden><div class="label">Total Pessoal</div><div class="value" id="ct-contas-pessoais">—</div><div class="sub" id="ct-contas-pessoais-sub"></div></div>
+      <div class="kpi" id="kpi-casal"><div class="label">Total do Casal</div><div class="value" id="ct-casal-total">—</div><div class="sub" id="ct-casal-sub"></div></div>
+    </section>
+    <section id="contas-anteriores" class="bills-extra-section" hidden></section>
+    <section id="contas-quitadas-card" class="bills-extra-section" hidden><h3>Quitadas</h3><div id="contas-quitadas-list"></div></section>
+    <section class="bills-extra-section"><h3>Por tipo de despesa</h3><div class="kpis" id="account-class-totals"></div><p class="muted">Totais de fixas, variáveis e extras no espaço aberto, sem aplicar o filtro acima. Não incluem gastos avulsos nem contas sem valor.</p></section>
+  </details>
 
   <details class="card"><summary>Lembretes de vencimento</summary>
     <form id="reminder-form">
@@ -88,8 +104,6 @@
       <button class="btn-ghost" type="submit">Salvar lembretes</button>
     </form>
   </details>
-  <p class="muted">Cadastre ou edite suas despesas em <a href="despesas-fixas.html">Despesas programadas</a>. Esta tela acompanha vencimentos e pagamentos.</p>
-  <p class="muted">Salários e outras receitas agora ficam na aba <a href="entradas.html">Entradas</a>.</p>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
@@ -100,7 +114,7 @@
 <script src="couple-budget.js?v=20261218-entradas-vigencia1"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-vigencia-fixa1"></script>
+<script src="app.js?v=20261218-contas-lista1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
