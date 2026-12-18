@@ -167,21 +167,23 @@ function renderInvoices() {
   }
   const data=buildCardInvoiceForecast({cards:cartoes,accounts:contas,payments:contasPag,
       ledger:realizedLedger(),decisions:Store.reconciliacoes||[],baseMonth:currentMonth(),workspaceId:Store.space?.workspaceId||null});
-  host.append(textElement('p','Só cobranças identificadas como crédito neste espaço. O total do Dashboard inclui outras contas e formas de pagamento: não é a fatura do cartão.','muted'));
+  host.append(textElement('p','Crédito identificado neste espaço, incluindo despesas programadas para este cartão. Programadas sem compra vinculada entram só no mês e no valor cadastrados. O total do Dashboard não é a fatura do cartão.','muted'));
   if(data.unassigned)host.append(textElement('p','Há compras sem cartão de crédito identificado. Esses valores não entram nas faturas abaixo.','muted'));
-  const groups=data.cards.filter(({card,months,omitted})=>months.size||omitted.size||(card.fechamento_dia&&card.vencimento_dia));
+  const groups=data.cards.filter(({card,months,omitted,overlaps})=>months.size||omitted.size||overlaps.size||(card.fechamento_dia&&card.vencimento_dia));
   if(!groups.length){host.append(textElement('p','Cadastre o fechamento e o vencimento em Cartões e identifique as compras na forma Crédito.','muted'));return;}
+  host.append(textElement('p','Despesas programadas sem compra vinculada: previsão para este mês e os próximos '+(data.scheduledHorizon-1)+' meses. Em meses anteriores, só baixas e compras registradas.','muted'));
   const now=currentMonth(),today=todayISO();
   const invoiceRow=([month,row])=>{
     const line=textElement('div','','invoice-month-row');line.dataset.invoiceMonth=month;
     const note=textElement('div','');
     const items=[row.dueDate?'Vencimento estimado '+formatISODate(row.dueDate):'Dia de vencimento não configurado'];
     if(row.parts)items.push('inclui '+row.parts+(row.parts===1?' parcela vinculada':' parcelas vinculadas'));
+    if(row.programmed)items.push('inclui '+row.programmed+(row.programmed===1?' despesa programada':' despesas programadas'));
     if(row.cutoff)items.push('confira as compras no dia do fechamento');
     note.append(textElement('strong',monthName(month)),textElement('small',items.join(' · ')));
     line.append(note,textElement('strong',brl(row.cents/100)));return line;
   };
-  for(const {card,months,omitted} of groups){
+  for(const {card,months,omitted,overlaps} of groups){
     const section=textElement('section','','invoice-card');section.append(textElement('h3',card.nome));
     section.append(textElement('p',card.fechamento_dia&&card.vencimento_dia?
       `Fecha dia ${card.fechamento_dia} · vence dia ${card.vencimento_dia}`:'Ciclo incompleto. Informe fechamento e vencimento.','muted'));
@@ -190,7 +192,8 @@ function renderInvoices() {
     const earlier=rows.filter(([month,row])=>row.dueDate?row.dueDate<today:month<now).reverse();
     if(next.length)for(const row of next)section.append(invoiceRow(row));
     else section.append(textElement('p','Sem cobranças a crédito identificadas para os próximos vencimentos.','muted'));
-    if(omitted.size)section.append(textElement('p','Estimativa parcial: compras sem ciclo definido, forma de pagamento ambígua ou parcelas sem compra vinculada não entram. Confira a fatura no banco.','muted'));
+    if(omitted.size)section.append(textElement('p','Estimativa parcial: compras sem ciclo definido, forma de pagamento ambígua ou programadas sem cartão/competência identificados não entram. Confira a fatura no banco.','muted'));
+    if(overlaps.size)section.append(textElement('p','Há valores programados que podem corresponder a compras já identificadas na fatura. Não somamos esses valores novamente até conferir.','muted'));
     if(earlier.length){
       const history=document.createElement('details');
       history.append(textElement('summary','Vencimentos anteriores'),...earlier.map(invoiceRow));section.append(history);
