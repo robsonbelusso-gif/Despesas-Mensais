@@ -239,3 +239,15 @@ body[data-page="dashboard"] [data-overview="committed"]{background:#fff5e9}
 
 @media(min-width:1050px){body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals:has([data-overview="couple-share"]){grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:1049px){body[data-page="dashboard"] #dashboard-planned-totals>[data-overview="couple-share"]{grid-column:1/-1}}
+
+/* Casal: três indicadores e, logo abaixo, as duas sobras lado a lado. */
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-budget-scope="casal"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-budget-scope="casal"]>[data-overview="committed"]{grid-column:1/-1}
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-budget-scope="casal"]>[data-overview="before-personal"]{border-top-color:#16a277}
+@media(min-width:1050px){
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-budget-scope="casal"]{grid-template-columns:repeat(6,minmax(0,1fr))}
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-budget-scope="casal"]>.kpi{grid-column:span 2}
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-budget-scope="casal"]>[data-overview="committed"]{grid-column:span 2}
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-budget-scope="casal"]>[data-overview="before-personal"],
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-budget-scope="casal"]>[data-overview="balance"]{grid-column:span 3}
+}
