@@ -179,6 +179,7 @@ const Store = {
       cartao: tx.cartao || "Não identificado",
       categoria: tx.categoria || "Outros",
       kind: tx.kind || "expense",
+      fatura_confirmada_mes: tx.fatura_confirmada_mes || null,
       historico: Boolean(tx.historico), // true = linha do histórico migrado (259); nunca mostra "excluir"
       criado_em: tx.criado_em || tx.created_at || "", // do banco; ordena o mais recente primeiro quando não há hora
       base: false,
@@ -403,6 +404,7 @@ const Store = {
       cartao: tx.cartao,
       categoria: tx.categoria,
       kind: tx.kind || "expense",
+      ...(tx.fatura_confirmada_mes ? {fatura_confirmada_mes:tx.fatura_confirmada_mes} : {}),
     };
   },
 
@@ -422,6 +424,7 @@ const Store = {
       cartao: r.cartao,
       categoria: r.categoria,
       kind: r.kind || "expense",
+      fatura_confirmada_mes: r.fatura_confirmada_mes,
       historico: Boolean(r.historico),
       criado_em: r.created_at || "",
     });
@@ -844,7 +847,9 @@ const Store = {
     if(!current||current.historico)throw new Error("Este lançamento não pode ser editado.");
     const item={...current,...patch,id},next=currentList.map(t=>t.id===id?item:t);
     if(this._isRemote()){
-      const client=await this._ensureClient(),result=await client.from(SUPABASE_TABLE).update(this._toRow({...item,workspace_id:this.space.workspaceId})).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
+      const client=await this._ensureClient(),payload=this._toRow({...item,workspace_id:this.space.workspaceId});
+      if(Object.prototype.hasOwnProperty.call(patch,"fatura_confirmada_mes"))payload.fatura_confirmada_mes=patch.fatura_confirmada_mes;
+      const result=await client.from(SUPABASE_TABLE).update(payload).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id");
       if(result.error)throw result.error;if(!result.data?.length)throw new Error("Edição não confirmada. Atualize a tela.");this._setStatus("sync");
     }
     this.saveLocalNovos(this.space.tipo,next);return next;

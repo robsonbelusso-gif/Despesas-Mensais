@@ -81,6 +81,11 @@
           <a href="cartoes.html" id="gasto-cartao-cadastro" hidden>Conferir cartões do espaço</a></div>
       </div>
       <p class="muted" id="gasto-ciclo-aviso" role="status"></p>
+      <div id="gasto-fatura-confirmada" hidden>
+        <label for="f-fatura-confirmada">Mês da fatura confirmado no banco (opcional)</label>
+        <input id="f-fatura-confirmada" type="month" aria-describedby="gasto-fatura-confirmada-ajuda" disabled>
+        <p class="muted" id="gasto-fatura-confirmada-ajuda">Preencha só se conferiu a fatura. Não muda a data da compra nem marca como paga. Deixe em branco para o Finance calcular pelo ciclo.</p>
+      </div>
       <label class="check" id="gasto-confirma-corte" hidden><input type="checkbox" id="f-gasto-confirma-corte" disabled>
         <span>Conferi a fatura para esta compra feita no dia do fechamento</span></label>
       <div class="row">
@@ -105,12 +110,12 @@
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
-<script src="store.js?v=20261216-mover-gasto"></script>
+<script src="store.js?v=20261218-mes-fatura1"></script>
 <script src="auth.js?v=20261218-origem1"></script>
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-cartoes-novos1"></script>
+<script src="app.js?v=20261218-mes-fatura1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
