@@ -42,7 +42,7 @@ const Auth = {
   },
 
   _go(url) {
-    window.location.href = url;
+    window.location.href = window.SodotarpOrigem?.destino(url) ?? url;
   },
 
   _loadClientScript() {
