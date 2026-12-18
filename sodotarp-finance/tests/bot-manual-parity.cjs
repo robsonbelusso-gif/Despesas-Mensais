@@ -14,13 +14,14 @@ function fixture(){
    messages.push({method:u.pathname.split('/').pop(),...body});
    return response({ok:true,result:u.pathname.endsWith('getMyCommands')?[{command:'novo'}]:{message_id:messages.length}});
   }
+  if(u.hostname==='db.test'&&u.pathname==='/auth/v1/admin/users/actor')return response({user_metadata:{nome:'Pessoa A'}});
   assert.equal(u.hostname,'db.test');const table=u.pathname.replace('/rest/v1/','');calls.push({table,method,query:u.search,body});
   if(table==='rpc/finance_service_access')return response(true);
   if(!db[table])throw Error('Unexpected API '+table);
   let rows=db[table].filter(r=>[...u.searchParams].every(([key,cond])=>{
    if(['select','order','limit','offset','on_conflict'].includes(key))return true;
    if(key==='contas.workspace_id')return db.contas.some(c=>c.id===r.conta_id&&c.workspace_id===cond.slice(3));
-   if(cond.startsWith('eq.'))return String(r[key])===cond.slice(3);
+   if(cond.startsWith('eq.')){const actual=key.startsWith('dados->>')?r.dados?.[key.substring(8)]:r[key];return String(actual)===cond.slice(3);}
    if(cond.startsWith('neq.'))return String(r[key])!==cond.slice(4);
    return true;
   }));
@@ -47,7 +48,7 @@ function fixture(){
   return response(rows);
  };
  const env={SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'test-key',TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_SECRET:'secret'};
- const c=vm.createContext({Deno:{env:{get:k=>env[k]}},serve:fn=>handler=fn,fetch,Request,Response,URL,crypto,Date:Clock,console:{log(){},error:console.error}});
+ const c=vm.createContext({Deno:{env:{get:k=>env[k]}},serve:fn=>handler=fn,fetch,Request,Response,URL,crypto,Date:Clock,TextEncoder,console:{log(){},error:console.error}});
  const code=stripTypeScriptTypes(source.replace(/^import .*?;\s*$/m,''));vm.runInContext(code,c);c.testToday=vm.runInContext("botToday",c);
  const latest=()=>db.telegram_pendentes.slice().sort((a,b)=>b._sequence-a._sequence)[0];
  return {db,messages,calls,c,latest,async say(text){await c.fixedWizard(7,'actor',text);return latest();},
@@ -65,6 +66,41 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  throw Error('Wizard loop');
 }
 (async()=>{
+ const readMessage=f=>f.messages.filter(m=>m.method==='sendMessage'||m.method==='editMessageText').at(-1);
+ const wrote=(f,t)=>f.calls.filter(c=>c.table===t&&c.method==='POST').length;
+ const noWrites=f=>{assert.equal(wrote(f,'lancamentos'),0);assert.equal(wrote(f,'contas'),0);assert.equal(wrote(f,'contas_pagamentos'),0);};
+ const type=(f,text,n=1,uid=7)=>f.webhook({update_id:n,message:{message_id:n,chat:{id:uid,type:'private'},text}});
+ const tap=(f,data,id='tap',chat=7)=>f.webhook({callback_query:{id,data,message:{chat:{id:chat,type:'private'},message_id:42}}});
+ const button=(f,text)=>readMessage(f).reply_markup?.inline_keyboard?.flat().find(b=>b.text===text)?.callback_data;
+ const pick=async(f,text)=>{const b=button(f,text);assert(b,'missing button '+text);await tap(f,b,text);};
+ let flow=fixture();
+ await type(flow,'45,90 mercado'); assert.match(readMessage(flow).text,/Como foi o pagamento/);const firstDraft=flow.latest();
+ await type(flow,'45,90 mercado');assert.equal(flow.db.telegram_pendentes.length,1);assert.equal(flow.latest().id,firstDraft.id);
+ assert(!flow.messages.some(m=>/O nome está correto|Como deseja registrar/.test(m.text||'')));
+ noWrites(flow);
+ await pick(flow,'📱 Pix');assert.match(readMessage(flow).text,/Em qual espaço/);noWrites(flow);
+ await pick(flow,'Casal');assert.match(readMessage(flow).text,/Confira antes de salvar/);assert.match(readMessage(flow).text,/Mercado[\s\S]*Pix[\s\S]*Casal/);noWrites(flow);
+ const originalConfirm=button(flow,'Confirmar lançamento');
+ await pick(flow,'Categoria');await tap(flow,originalConfirm);noWrites(flow);
+ const choices=flow.messages.findLast(m=>m.reply_markup?.inline_keyboard?.flat().some(b=>b.text==='Outros'));
+ const other=choices.reply_markup?.inline_keyboard?.flat().find(b=>b.text==='Outros');
+ await tap(flow,other.callback_data);assert.match(readMessage(flow).text,/Categoria: Outros/);noWrites(flow);
+ await pick(flow,'Descrição');await type(flow,'Feira do bairro',2);assert.match(readMessage(flow).text,/Confira antes de salvar[\s\S]*Feira do bairro/);
+ const updated=button(flow,'Confirmar lançamento');
+ await tap(flow,updated,'other-chat',8);noWrites(flow);
+ await tap(flow,updated);assert(button(flow,'Criar conta mensal'));assert(button(flow,'Criar parcelas desta compra'));await tap(flow,updated,'replay');
+ assert.equal(flow.db.lancamentos.length,1);assert.equal(flow.db.lancamentos[0].workspace_id,'couple');assert.equal(flow.db.lancamentos[0].categoria,'Outros');assert.equal(flow.db.lancamentos[0].local,'Feira do bairro');
+ flow=fixture();await type(flow,'75 no Pix');assert.match(readMessage(flow).text,/qual foi o gasto/);noWrites(flow);
+ await type(flow,'Dom Cléo',2);assert.match(readMessage(flow).text,/Categoria de/);await pick(flow,'Restaurante/Delivery');await pick(flow,'Pessoal');noWrites(flow);
+ await pick(flow,'Cancelar');noWrites(flow);assert.equal(flow.db.telegram_pendentes.length,0);
+ flow=fixture();flow.db.workspace_members=[];await type(flow,'35 farmácia no Pix');assert.match(readMessage(flow).text,/Espaço: Pessoal/);noWrites(flow);await pick(flow,'Confirmar lançamento');assert.equal(flow.db.lancamentos[0].workspace_id,'actor');
+ flow=fixture();await type(flow,'35 farmácia no Pix, Casal');const queued=button(flow,'Confirmar lançamento');flow.db.workspace_members=[];await tap(flow,queued);noWrites(flow);assert.match(readMessage(flow).text,/Casal não está disponível/);
+ flow=fixture();await type(flow,'50 mercado no Débito, Pessoal');assert.match(readMessage(flow).text,/Qual cartão\/conta/);noWrites(flow);await pick(flow,'Conta exemplo');assert.match(readMessage(flow).text,/Débito · Conta exemplo/);noWrites(flow);await pick(flow,'Confirmar lançamento');assert.equal(flow.db.lancamentos[0].cartao,'Conta exemplo');
+ flow=fixture();await type(flow,'20 mercado no Pix, Pessoal');const keep=button(flow,'Confirmar lançamento');flow.failExpense();await tap(flow,keep);assert.equal(flow.db.lancamentos.length,0);await pick(flow,'Confirmar lançamento');assert.equal(flow.db.lancamentos.length,1);
+ flow=fixture();await type(flow,'80 seguro veicular no Pix, Pessoal');assert.match(readMessage(flow).text,/Categoria: Seguro Veicular/);
+ const concurrent=button(flow,'Confirmar lançamento');await Promise.all([tap(flow,concurrent,'parallel-a'),tap(flow,concurrent,'parallel-b')]);assert.equal(wrote(flow,'lancamentos'),1);
+ await type(flow,'/cancelar',2);assert.equal(flow.db.lancamentos.length,1,'Cancelar encerra a conversa e nunca remove gasto já confirmado');
+ flow=fixture();await flow.webhook({update_id:1,message:{message_id:1,chat:{id:7,type:'group'},text:'100 Mercado no Pix, Casal'}});noWrites(flow);assert.equal(flow.db.telegram_pendentes.length,0);assert.match(readMessage(flow).text,/conversa privada/);
  let quickExpense=fixture();
  const hint=quickExpense.c.expenseHints('45,90 mercado no Pix, Casal');assert.equal(hint.text,'45,90 mercado');assert.equal(hint.payment,'Pix');assert.equal(hint.space,'casal');
  await quickExpense.webhook({message:{chat:{id:7},text:'45,90 mercado no Pix, Casal'}});let fastRow=quickExpense.latest();assert(fastRow.dados.fastReady);assert.equal(fastRow.dados.fastSpace,'casal');assert.equal(quickExpense.db.lancamentos.length,0);
@@ -119,5 +155,6 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  f=fixture();for(let n=0;n<501;n++)f.db.lancamentos.push({id:'e'+n,workspace_id:'actor',data:'2026-12-13',local:'Mercado',valor:1,categoria:'Mercado',kind:'expense'});await f.webhook({message:{text:'/resumo pessoal',chat:{id:7,type:'private'}}});assert.match(f.messages.at(-1).text,/501,00/,'Paginate beyond a single result page');
  assert.equal(f.c.consultationRequest('quais contas faltam pagar?').kind,'pending');assert.equal(f.c.consultationRequest('/resumo 2027-01').month,'2027-01');
  const appEngine=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');assert.equal(source.slice(source.indexOf('function buildRealizedExpenses('),source.indexOf('// Consultas somente de leitura')).trim(),appEngine.slice(appEngine.indexOf('function buildRealizedExpenses('),appEngine.indexOf('function realizedLedger()')).trim(),'Bot and app must share the same consolidation algorithm');
- console.log('PASS: consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
+ assert.equal(f.c.parseTexto('500 financiamento veicular').categoria,'Financiamento Veicular');
+ console.log('PASS: texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
 })().catch(e=>{console.error(e);process.exitCode=1});
