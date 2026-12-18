@@ -19,7 +19,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script></head>
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><style>
+#intake-admin-root li { margin-block:1rem; }
+#intake-admin-root p { overflow-wrap:anywhere; }
+#intake-admin-root button { min-height:44px; margin:.25rem .4rem .25rem 0; }
+#intake-admin-root[hidden] { display:none !important; }
+</style>
+</head>
 <body data-page="admin">
 <header>
   <h1>💰 Sodotarp Finance</h1>
@@ -55,6 +61,7 @@
     <p class="muted">Gerenciar usuário: bloquear ou cancelar mantém os dados; liberar acesso não confirma pagamento; estender teste permite escolher de 1 a 365 dias (sugestão: 7). Excluir é definitivo e não está disponível para usuários com espaço compartilhado. A conta do administrador é protegida.</p>
     <p class="muted">Planos: Individual R$ 19,99/mês por usuário ou Casal R$ 29,99/mês para os dois, no Pix, com 30 dias grátis. Quando alguém cria o acesso, aparece aqui o selo “🆕 Novo” e o número no botão Admin do menu. Quando alguém paga e toca em “Já paguei”, aparece aqui o aviso “pagamento a confirmar” — confirme e o acesso libera por mais 30 dias. No plano Casal, basta um dos dois pagar: o outro ganha acesso automaticamente pelo espaço Casal compartilhado.</p>
   </section>
+  <section class="card" id="intake-admin-root" aria-label="Solicitações de teste grátis" data-intake-panel-enabled="false" hidden></section>
 </main>
 <footer>Sodotarp Finance · sincronização via Supabase</footer>
 <script src="config.js?v=77"></script>
@@ -70,6 +77,7 @@
 <script src="reliability.js?v=150"></script>
 <script src="finance-tools.js?v=156"></script>
 <script src="experience.js?v=153"></script>
+<script type="module" src="admin-solicitacoes.js?v=1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
