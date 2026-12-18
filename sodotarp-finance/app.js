@@ -4352,6 +4352,25 @@ function agruparMenuFinance(links,status) {
   group("Administração",["admin","admin-suporte"],"finance-nav-admin");
   links.classList.add("finance-menu-layout");
 }
+// Mantém a saída no cabeçalho mesmo nas páginas sem barra de notificações.
+function initFinanceHeaderSignout(){
+  if(!HAS_AUTH||!Auth.isEnabled()||!Auth.getUserId())return;
+  const header=document.querySelector("body > header");
+  if(!header)return;
+  let toolbar=header.querySelector(".finance-header-actions");
+  if(!toolbar){
+    header.classList.add("finance-has-notifications");
+    toolbar=document.createElement("div");toolbar.className="finance-header-actions";
+    header.append(toolbar);
+  }
+  let logout=toolbar.querySelector(".finance-header-signout");
+  if(!logout){
+    logout=document.createElement("button");logout.type="button";logout.className="finance-header-signout";
+    logout.addEventListener("click",()=>Auth.signOut());toolbar.append(logout);
+  }
+  logout.title="Sair";logout.setAttribute("aria-label","Sair");
+  logout.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 5H5v14h6M14.5 8.5 18 12l-3.5 3.5M9 12h9"/></svg>';
+}
 function initMobileMoreNav() {
   const nav=document.querySelector(".bottomnav");
   const top=document.querySelector("nav.topnav");
@@ -4373,7 +4392,9 @@ function initMobileMoreNav() {
   more.type="button";more.className="finance-header-more";more.append(financeNavIcon("menu"),"Mais");
   more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-controls","mobile-more-dialog");
   header.classList.add("finance-menu-header");
-  (header.querySelector(".finance-header-actions")||header).append(more);
+  const actions=header.querySelector(".finance-header-actions")||header;
+  const accountAction=actions.querySelector(".finance-header-settings,.finance-header-signout");
+  actions.insertBefore(more,accountAction);
   const updateHeaderHeight=()=>top.style.setProperty("--finance-header-height",header.getBoundingClientRect().height+"px");
   updateHeaderHeight();
   if(typeof ResizeObserver!=="undefined")new ResizeObserver(updateHeaderHeight).observe(header);
@@ -4511,6 +4532,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // MEI usa o mesmo menu, mas nunca inicializa o Store Pessoal/Casal.
   if (document.body.dataset.page === "mei") {
+    safe(initFinanceHeaderSignout);
     safe(initNav);
     safe(initMobileMoreNav);
     safe(initBottomNavViewport);
@@ -4522,6 +4544,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Navegação e Tour respondem antes das consultas financeiras mais demoradas.
   if(typeof FinanceNotifications!=="undefined")safe(FinanceNotifications.init);
+  safe(initFinanceHeaderSignout);
   safe(initNav);
   safe(initMobileMoreNav);
   safe(initBottomNavViewport);
