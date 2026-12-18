@@ -159,6 +159,25 @@ function renderCoupleSummary() {
  host.append(textElement('p','As partes das contas seguem o rateio cadastrado. A baixa não identifica quem efetivamente pagou. A simulação não é uma dívida nem uma transferência automática. Nenhum detalhe do Pessoal é incluído.','muted'));
  const copy=textElement('button','Copiar resumo','btn-ghost'),status=textElement('p','','muted');copy.type='button';status.setAttribute('role','status');copy.onclick=async()=>{try{await navigator.clipboard.writeText('Resumo do Casal — '+monthName(month)+'\nGasto realizado: '+brl(real.total)+'\nPagamentos pendentes: '+brl(overview.open)+'\nContas compartilhadas: '+brl(overview.total)+(members>=2?'\nSua parte das contas: '+brl(totals.parteEu)+' · outra parte: '+brl(totals.parteOutro):'')+'\nGastos e pagamentos são visões diferentes; não some os indicadores.');status.textContent='Resumo copiado. Nenhuma mensagem foi enviada.';}catch{status.textContent='Não foi possível copiar. Você pode selecionar os valores na tela.';}};host.append(copy,status);
 }
+function renderCardInvoiceReview(records) {
+  const host=document.getElementById('invoice-review-list');if(!host)return;
+  const workspace=Store.space?.workspaceId;
+  const rows=dashboardInvoiceReviewItems(records,allTx(),{workspace,space:spaceTipo,uid:Store.uid});
+  host.querySelector('summary').textContent='Compras para conferir'+(rows.length?' ('+rows.length+')':'');
+  host.open ||= location.hash==='#invoice-review-list';
+  const body=document.getElementById('invoice-review-body');body.replaceChildren();
+  if(!rows.length){body.append(textElement('p','Nenhuma compra carregada deste espaço ficou sem identificação de cartão ou ciclo.','muted'));return;}
+  body.append(textElement('p','Confira estes lançamentos na fatura do banco. A lista não muda a forma de pagamento, não troca o cartão e não define o mês da fatura.','muted'));
+  const list=textElement('ul','','list-clean');
+  for(const row of rows){
+    const item=textElement('li','');item.style.overflowWrap='anywhere';
+    const when=/^\d{4}-\d{2}-\d{2}$/.test(row.date||'')?formatISODate(row.date):'Data não informada';
+    const cardLabel=row.cardLabel?'Cartão anotado: '+row.cardLabel:'Sem cartão anotado';
+    item.append(textElement('strong',row.description+': '+brl(row.value)),textElement('p',when+' · '+cardLabel+' · '+row.reason,'muted'));
+    list.append(item);
+  }
+  body.append(list);
+}
 function renderInvoices() {
   const host=document.getElementById('invoice-list');if(!host)return;
   host.replaceChildren();
@@ -170,7 +189,8 @@ function renderInvoices() {
   const filter=document.getElementById('invoice-month-input');
   if(filter)filter.value=detailMonth||'';
   const data=buildCardInvoiceForecast({cards:cartoes,accounts:contas,payments:contasPag,
-      ledger:realizedLedger(),decisions:Store.reconciliacoes||[],baseMonth:currentMonth(),workspaceId:Store.space?.workspaceId||null,detailMonth});
+      ledger:realizedLedger(),decisions:Store.reconciliacoes||[],baseMonth:currentMonth(),workspaceId:Store.space?.workspaceId||null,detailMonth,includeReview:true});
+  renderCardInvoiceReview(data.review);
   host.append(textElement('p','Crédito identificado neste espaço, incluindo despesas programadas para este cartão. Programadas sem compra vinculada entram só no mês e no valor cadastrados. O total do Dashboard não é a fatura do cartão.','muted'));
   if(data.unassigned)host.append(textElement('p','Há compras sem cartão de crédito identificado. Esses valores não entram nas faturas abaixo.','muted'));
   if(detailMonth)host.append(textElement('h3',monthName(detailMonth)));

@@ -941,11 +941,11 @@ function dashboardPaymentBucket(raw,recorded=""){
 }
 // Fatura do cartão: somente cobranças já identificadas como crédito no
 // espaço atual. O Dashboard soma também as outras formas e contas.
-function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decisions=[],baseMonth,workspaceId=null,detailMonth=null}){
+function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decisions=[],baseMonth,workspaceId=null,detailMonth=null,includeReview=false}){
  const inScope=row=>!workspaceId||!row.workspace_id||row.workspace_id===workspaceId;
  cards=cards.filter(inScope);accounts=accounts.filter(inScope);
  const invoiceByCard=new Map(cards.map(c=>[c,{card:c,months:new Map(),omitted:new Set(),overlaps:new Set()}]));
- const floating=new Set(), validMonth=m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m||""));
+ const floating=new Set(),review=[],validMonth=m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m||""));
  const paymentKey=(id,month)=>id+":"+month;
  const accountsById=new Map(accounts.map(c=>[c.id,c]));
  const scheduled=new Map(), paidByAccount=new Map();
@@ -959,7 +959,10 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
  }
  const method=m=>normDesc(m);
  const registeredCard=(name,person)=>projectionCardFor({cartao:name,pessoa:person},cards);
- const unknown=(id,card=null)=>card?invoiceByCard.get(card)?.omitted.add(id):floating.add(id);
+ const unknown=(id,card=null,transaction=null,reason="")=>{
+  if(card)invoiceByCard.get(card)?.omitted.add(id);else floating.add(id);
+  if(includeReview&&transaction&&reason)review.push({transaction,kind:"unknown",reason});
+ };
  const dueDate=(month,card)=>{
   const day=Number(card.vencimento_dia);
   return Number.isInteger(day)&&day>=1&&day<=31?month+"-"+String(Math.min(day,daysInMonth(month))).padStart(2,"0"):null;
@@ -991,10 +994,16 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
   const card=identity(t,c,p);
   const credit=invoiceCreditMethod(raw,recorded);
   if(!credit){
-   if(raw==="cartao"||recorded==="credito")unknown(id,card||registeredCard(t.cartao,t.pessoa));
+   if(raw==="cartao"||recorded==="credito")unknown(id,card||registeredCard(t.cartao,t.pessoa),t,raw==="cartao"?
+    "Forma antiga “Cartão”: confira se foi Crédito ou Débito.":"A forma registrada não permite identificar esta compra como crédito.");
    continue;
   }
-  if(!card||isForeign(c,t)||plans.length>1){unknown(id,card);continue;}
+  if(!card){
+   const named=String(t.cartao||"").trim()&&!/^(nao identificado|nao se aplica|outro|pix dinheiro)$/.test(normDesc(t.cartao));
+   unknown(id,null,t,named?"Cartão não encontrado ou ambíguo neste espaço.":"Cartão não informado.");
+   continue;
+  }
+  if(isForeign(c,t)||plans.length>1){unknown(id,card);continue;}
   if(match){
    handledPaid.add(match.key);
    push(card,p.mes,match.amountAdjustment?.actual??projectionCents(t.valor),id,{paid:true,programmed:true,description:t.local||c?.descricao});
@@ -1015,7 +1024,7 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
    continue;
   }
   const cycle=effectiveInvoiceCycle(t,card);
-  if(!cycle){unknown(id,card);continue;}
+  if(!cycle){unknown(id,card,t,"Ciclo do cartão não configurado ou inválido.");continue;}
   const cents=projectionCents(t.valor);
   push(card,cycle.dueMonth,cents,id,{cutoff:cycle.atCutoff,description:t.local});
   if(cents>0)standalone.push({card,month:cycle.dueMonth,cents,t});
@@ -1067,7 +1076,7 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
    if(value!=null)addProgrammed(card,month,projectionCents(value),c);
   }
  }
- return {cards:[...invoiceByCard.values()],unassigned:floating.size,scheduledHorizon};
+ return {cards:[...invoiceByCard.values()],unassigned:floating.size,scheduledHorizon,review};
 }
 
 function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,memberIds=[],purchaseMethods=null,linkedMethods=null}={}){
@@ -1279,7 +1288,7 @@ function dashboardInvoiceReviewItems(records,transactions,{workspace,space,uid})
   const t=known.get(record.transaction?.id);
   if(!t||rows.has(t.id))continue;
   rows.set(t.id,{id:t.id,date:t.data,description:t.local||"Sem descrição",value:projectionCents(t.valor)/100,
-   reason:record.reason,kind:record.kind,
+   reason:record.reason,kind:record.kind,cardLabel:String(t.cartao||"").trim(),
    canEdit:Boolean(uid&&t.user_id===uid&&t.workspace_id===workspace&&!t.historico)});
  }
  return [...rows.values()].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))||a.description.localeCompare(b.description,"pt-BR"));
@@ -1319,6 +1328,10 @@ function renderDashboardInvoiceReview(notice,rows,{workspace,period}){
   list.append(item);
  }
  details.replaceChildren(summary,help,list);
+ if(rows.some(row=>row.kind==="unknown")){
+  const link=document.createElement("a");link.href="cartoes.html#invoice-review-list";link.textContent="Ver fila em Cartões";
+  details.append(link);
+ }
 }
 
 // Só muda como a projeção agregada é apresentada. Se as somas não
