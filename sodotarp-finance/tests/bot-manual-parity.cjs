@@ -188,6 +188,41 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
  await f.webhook({message:{text:'/resumo casal',chat:{id:7,type:'private'}}});assert(!f.messages.at(-1).text.includes('45,00'),'Membership must be revalidated after fetching data');
  f=fixture();for(let n=0;n<501;n++)f.db.lancamentos.push({id:'e'+n,workspace_id:'actor',data:'2026-12-13',local:'Mercado',valor:1,categoria:'Mercado',kind:'expense'});await f.webhook({message:{text:'/resumo pessoal',chat:{id:7,type:'private'}}});assert.match(f.messages.at(-1).text,/501,00/,'Paginate beyond a single result page');
  assert.equal(f.c.consultationRequest('quais contas faltam pagar?').kind,'pending');assert.equal(f.c.consultationRequest('/resumo 2027-01').month,'2027-01');
+ f=fixture();
+ const preserved=f.seed({valorPendente:80,aguardandoDescricao:true,fastEntry:true});
+ const before=JSON.stringify(preserved);
+ f.db.lancamentos.push(
+  {id:'mine',workspace_id:'actor',data:'2026-12-13',local:'Mercado pessoal',valor:23,categoria:'Mercado',kind:'expense'},
+  {id:'shared',workspace_id:'couple',data:'2026-12-13',local:'Farmácia exemplo',valor:64,categoria:'Saúde',kind:'expense'},
+  {id:'other',workspace_id:'partner',data:'2026-12-13',local:'Externo',valor:499,categoria:'Mercado',kind:'expense'});
+ for(const [id,workspace_id,descricao,valor] of [['mydue','actor','Água exemplo',31],['sharedue','couple','Energia exemplo',72],['otherdue','partner','Fora do espaço',499]]){
+  f.db.contas.push({id,workspace_id,descricao,valor_parcela:valor,classe:'Fixa',categoria:'Única',inicio_mes:'2026-10',ativa:true,dia_vencimento:15});
+ }
+ await type(f,'Quanto o casal gastou este mês?',11);
+ assert.match(readMessage(f).text,/Gasto realizado · Casal[\s\S]*64,00/);
+ assert.doesNotMatch(readMessage(f).text,/23,00|499,00/);
+ await type(f,'Quanto o casal gastou este mês?',11);
+ assert.match(readMessage(f).text,/Gasto realizado · Casal[\s\S]*64,00/); // reply may repeat, no mutation
+ await type(f,'Quanto gastei no mercado neste mês?',12);
+ assert.match(readMessage(f).text,/Gasto realizado · Pessoal[\s\S]*23,00/);
+ await type(f,'Quanto a gente gastou no mercado pessoal deste mês?',13);
+ assert.match(readMessage(f).text,/Gasto realizado · Pessoal[\s\S]*23,00/);
+ await type(f,'QUAIS CONTAS FALTAM PAGAR ESTE MES?',14);
+ assert.match(readMessage(f).text,/Contas pendentes · Pessoal[\s\S]*Água exemplo[\s\S]*31,00/);
+ assert.doesNotMatch(readMessage(f).text,/Energia exemplo|Fora do espaço/);
+ await type(f,'Quais contas do casal ainda faltam pagar neste mês?',15);
+ assert.match(readMessage(f).text,/Contas pendentes · Casal[\s\S]*Energia exemplo[\s\S]*72,00/);
+ await type(f,'Quanto o casal gastou na categoria pessoal este mês?',16);
+ assert.match(readMessage(f).text,/Gasto realizado · Casal[\s\S]*· Pessoal/);
+ await type(f,'Quanto o casal gastou no pessoal este mês?',17);
+ assert.match(readMessage(f).text,/Pessoal ou Casal/);
+ await type(f,'Quanto o casal gastou no bazar este mês?',18);
+ assert.match(readMessage(f).text,/Não reconheci a categoria ou o período/);
+ f.db.workspace_members=[];
+ await type(f,'Quanto o casal gastou este mês?',19);
+ assert.doesNotMatch(readMessage(f).text,/64,00/);assert.match(readMessage(f).text,/Casal autorizado/);
+ assert.deepEqual(f.db.telegram_pendentes.map(x=>JSON.stringify(x)),[before]);
+ assert(!f.calls.some(c=>c.method!=='GET'&&!c.table.startsWith('rpc/')),'Natural language queries cannot mutate the draft or finance');
  const appEngine=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');assert.equal(source.slice(source.indexOf('function buildRealizedExpenses('),source.indexOf('// Consultas somente de leitura')).trim(),appEngine.slice(appEngine.indexOf('function buildRealizedExpenses('),appEngine.indexOf('function realizedLedger()')).trim(),'Bot and app must share the same consolidation algorithm');
  assert.equal(f.c.parseTexto('500 financiamento veicular').categoria,'Financiamento Veicular');
  console.log('PASS: texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
