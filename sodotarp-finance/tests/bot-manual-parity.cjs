@@ -346,5 +346,51 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
   f.db.workspace_members=[];
   await type(f,'maiores gastos do casal este mês?',617);assert.match(readMessage(f).text,/Casal autorizado/);assert.doesNotMatch(readMessage(f).text,/83,02/);
  }
- console.log('PASS: consultas naturais compatíveis com o app; '+' interpretação de valor/dia e negativas; '+' cancelamento contextual, pistas em ordem invertida, texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
+
+ for(const [msg,info] of [
+  ['não lança 120 no mercado via Pix, Casal',/não é para registrar/],
+  ['Me diz se os 120 no mercado foram pro casal?',/Não encontrei uma consulta/],
+  ['me diz se os R$ 120 do mercado entraram no casal',/Não encontrei uma consulta/],
+  ['Você consegue consultar a compra de 120?',/Não encontrei uma consulta/],
+  ['120 mercado via Pix, Casal?',/Não encontrei uma consulta/],
+  ['não quero que registre 120 mercado no Pix',/não é para registrar/],
+  ['NÃO SALVA 120 mercado no Pix',/não é para registrar/],
+  ['não cancelar 120 ainda',/não é para registrar/],
+  ['Se eu lançar 120 vai para o Casal',/Não encontrei uma consulta/],
+  ['E no mês passado?',/diga a consulta completa/],
+  ['e quanto no Casal',/diga a consulta completa/],
+  ['/fixa 120 mercado?',/Não encontrei uma consulta/],
+ ]){
+  // Try with an empty chat and with drafts waiting on description/name/wizard.
+  for(const draftShape of [null,{aguardandoDescricao:true,valorPendente:3},{awaitingName:true},{fixedWizard:true,step:'valor'}]){
+   const f=fixture(),draft=draftShape?f.seed(draftShape):null;
+   const before=JSON.stringify(f.db.telegram_pendentes);
+   await type(f,msg,809);
+   assert.match(readMessage(f).text,info,msg);assert.equal(JSON.stringify(f.db.telegram_pendentes),before,msg);
+   if(draft)assert.equal(f.latest().id,draft.id,msg);
+   assert(!f.calls.some(c=>c.table!=='rpc/finance_service_access'&&c.method!=='GET'),msg);
+   noWrites(f);
+  }
+ }
+ {
+  const f=fixture();
+  const q=t=>f.c.consultationRequest(t);
+  assert.match(q('Quanto gastei no mercado em janeiro?').error,/01\/2026 ou 01\/2027/);
+  assert.equal(q('Quanto gastei no mercado no próximo janeiro?').month,'2027-01');
+  assert.equal(q('Quanto gastei no mercado em janeiro passado?').month,'2026-01');
+  assert.equal(q('Quanto gastei no mercado em janeiro de 2025?').month,'2025-01');
+  assert.equal(q('Quanto gastei no mercado em janeiro deste ano?').month,'2026-01');
+  assert.equal(q('Quanto gastei no mercado no último dezembro?').month,'2025-12');
+  assert.equal(q('Quanto gastei no mercado em dezembro?').month,'2026-12');
+  assert.match(q('Quanto gastei no mercado no próximo janeiro de 2025?').error,/dois períodos/);
+  const draft=f.seed({fastEntry:true,fastReady:true,valor:18});
+  await type(f,'Quanto gastei no mercado no Casal este mês?',890);
+  assert.match(readMessage(f).text,/Gasto realizado · Casal/);
+  const calls=f.calls.length;
+  await type(f,'E no mês passado?',891);
+  assert.match(readMessage(f).text,/diga a consulta completa/);
+  assert(!f.calls.slice(calls).some(c=>c.table==='lancamentos'));
+  assert.equal(f.latest().id,draft.id);
+ }
+ console.log('PASS: perguntas e negativas, meses inequívocos; '+' consultas naturais compatíveis com o app; '+' interpretação de valor/dia e negativas; '+' cancelamento contextual, pistas em ordem invertida, texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
 })().catch(e=>{console.error(e);process.exitCode=1});
