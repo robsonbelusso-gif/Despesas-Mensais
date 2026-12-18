@@ -45,6 +45,7 @@ function parse(text) {
     const pay=r.pagamento ? PAGAMENTOS.find(c=>fold(c)===fold(r.pagamento)) : "Não informado";
     if(!cat)error="Categoria desconhecida";
     if(!pay)error="Forma de pagamento desconhecida";
+    else if(fold(pay)==="cartao")error="Forma Cartão sem tipo: use Crédito ou Débito para importar esta linha";
     if((r.cartao||"").length>100)error="Nome do cartão muito longo";
     return {line:i+2,error,tx:{data:date,local:r.descricao,valor:Math.round(+value*100)/100,categoria:cat,pagamento:pay,cartao:r.cartao||"Não se aplica",kind:"expense",origem:"CSV"}};
   });
