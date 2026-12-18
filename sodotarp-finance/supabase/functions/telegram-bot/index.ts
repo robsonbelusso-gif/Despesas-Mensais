@@ -1030,6 +1030,17 @@ function botShiftDay(iso:string,days:number){
  return date.toISOString().slice(0,10);
 }
 const botBRDate=(date:string)=>date.split("-").reverse().join("/");
+function noWriteTextHint(text:string):string|null{
+ const t=normalizar(text);
+ if(/\b(?:nao|nunca|jamais)\s+(?:(?:quero que\s+|quero\s+|precisa\s+|deve\s+|vai\s+|pode\s+|me\s+)){0,2}(?:lanc\w*|registr\w*|cadastr\w*|anot\w*|salv\w*|confirm\w*|coloc\w*|marc\w*|adicion\w*|grav\w*|cancel\w*|exclu\w*|apagu\w*|inclu\w*|bot\w*|e\s+(?:gasto|despesa)|foi\s+(?:gasto|pago))\b/.test(t))
+  return "Entendi que não é para registrar. Não criei nem alterei um rascunho.";
+ if(/^(?:e\s+)?(?:(?:no|nesse|neste|naquele)\s+mes\s+(?:passado|anterior|atual)|(?:no|na|em)\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|dezembro passado)|no casal|no pessoal|e antes|a mesma consulta)\s*$/u.test(t)||/^e\s+(?:no|na|nos|nas|em|com|para|quanto)\b/u.test(t))
+  return "Me diga a consulta completa para eu não trocar o espaço, a categoria ou o mês. Ex.: Quanto gastei no mercado no Casal no mês passado? Não alterei teu rascunho.";
+ if(/[?？]/u.test(text)||
+    /^(?:quanto|qual|quais|como|quando|por que|onde|quem|sera que|e possivel|(?:eu )?posso|posso te perguntar|(?:voce |tu )?(?:pode|consegue|poderia|conseguiria)\s+(?:me\s+)?(?:ver|dizer|mostrar|explicar|conferir|checar|consultar|listar)|(?:me )?(?:diz|diga|conte|fala|fale|explica|explique|confere|confira|confirma|confirme|checa|cheque|veja)\s+(?:se|quanto|qual|quais|como|quando|onde|quem)|se (?:eu|a gente|nos)|(?:foi|foram|era|eram|e|sao) (?:um |uma |os |as )?\d)\b/u.test(t))
+  return "Não encontrei uma consulta que eu possa responder. Tente: Quanto gastei no mercado mês passado? Nenhum gasto foi criado.";
+ return null;
+}
 function consultationRequest(text:string){
  const command=text.trim().match(/^\/(resumo|gastos|pendentes)(?:@\w+)?(?:\s|$)/i);
  const consultNorm=(value:string)=>value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
@@ -1061,13 +1072,26 @@ function consultationRequest(text:string){
  if(dueDays!=null&&/\b(mes|\d{4}|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/.test(rest))
   return {error:"Escolha um mês ou uma janela em dias, sem misturar os dois."};
  const explicit=rest.match(/\b(\d{4}-\d{2}|\d{1,2}\/\d{4})\b/);
- if(explicit){const parsed=botMonth(explicit[0],current);if(!parsed)return {error:'Informe um mês válido, como 01/2027.'};month=parsed;rest=rest.replace(explicit[0],'');}
+ if(explicit){const parsed=botMonth(explicit[0],current);if(!parsed||Number(parsed.slice(0,4))<1900)return {error:'Informe um mês válido, como 01/2027.'};month=parsed;rest=rest.replace(explicit[0],'');}
  else if(/\b(mes anterior|mes passado)\b/.test(rest)){month=botPreviousMonth(current);rest=rest.replace(/\b(mes anterior|mes passado)\b/,'');}
  else if(/\bproximo mes\b/.test(rest)){month=botMonth('proximo mes',current)!;rest=rest.replace(/\bproximo mes\b/,'');}
  else{
   const names=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
-  const named=rest.match(new RegExp('\\b('+names.join('|')+')(?: de)?(?: (\\d{4}))?\\b'));
-  if(named){month=(named[2]||current.slice(0,4))+'-'+String(names.indexOf(named[1])+1).padStart(2,'0');rest=rest.replace(named[0],'');}
+  const named=rest.match(new RegExp('\\b(?:(proximo|ultimo)\\s+)?('+names.join('|')+')(?:\\s+(?:de\\s+)?(\\d{4})|\\s+(passado|proximo|deste ano|do ano passado|do proximo ano))?\\b'));
+  if(named){
+   const m=names.indexOf(named[2])+1,year=Number(current.slice(0,4)),currentMonth=Number(current.slice(5));
+   const relat=named[1]||named[4];
+   if(named[1]&&(named[3]||named[4]))return {error:"Foram indicados dois períodos. Informe só um, por exemplo: 01/2027."};
+   let y=named[3]?Number(named[3]):year;
+   if(relat==='proximo'&&m<=currentMonth||relat==='do proximo ano')y++;
+   if((relat==='passado'||relat==='ultimo')&&m>=currentMonth||relat==='do ano passado')y--;
+   if(!named[3]&&!relat&&m!==currentMonth){
+    const label=String(m).padStart(2,'0'),past=m<currentMonth?year:year-1,future=m>currentMonth?year:year+1;
+    return {error:'Qual '+(named[2]==='marco'?'março':named[2])+'? Informe o ano, por exemplo: '+label+'/'+past+' ou '+label+'/'+future+'.'};
+   }
+   if(y<1900||y>9999)return {error:'Informe um mês e ano válidos, como 01/2027.'};
+   month=y+'-'+String(m).padStart(2,'0');rest=rest.replace(named[0],'');
+  }
  }
  rest=rest.replace(/\b(este mes|esse mes|neste mes|nesse mes|deste mes|desse mes|mes atual)\b/g,'');
  let category:string|null=null;
@@ -1255,11 +1279,9 @@ serve(async (req) => {
       if(consultationRequest(msg.text)){if(!uid){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app para consultar seus dados.");return new Response("ok");}await handleConsultation(msg.chat.id,uid,msg.text,msg.chat.type);return new Response("ok");}
       const actionHint=directionOrInstallmentHint(msg.text);
       if(actionHint){await send(msg.chat.id,actionHint);return new Response("ok");}
-      // Outras perguntas não podem virar rascunhos (ex.: "como foi dia 12?").
-      if(!msg.text.trim().startsWith("/")&&/^(?:quanto|qual|quais|como|quando|por que|onde|quem)\b/iu.test(msg.text.trim())){
-        await send(msg.chat.id,"Não encontrei uma consulta que eu possa responder. Tente: Quanto gastei no mercado mês passado? Nenhum gasto foi criado.");
-        return new Response("ok");
-      }
+      // Perguntas, negações e continuação sem escopo não são lançamentos.
+      const noWrite=noWriteTextHint(msg.text);
+      if(noWrite){await send(msg.chat.id,noWrite);return new Response("ok");}
       if(uid && await handleNameConversation(msg.chat.id,uid,msg.text))return new Response("ok");
       if(uid && await requestDescriptionCorrection(msg.chat.id,uid,msg.text))return new Response("ok");
       if(!uid && (descriptionCorrection(msg.text)!==null||msg.text.trim()==="Corrigir nome do último gasto")){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
