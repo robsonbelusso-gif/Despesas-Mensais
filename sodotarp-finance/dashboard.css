@@ -86,12 +86,13 @@ body[data-page="dashboard"] main>.kpis>.kpi .value{font-variant-numeric:tabular-
 .dashboard-brief-heading #dashboard-planned-month{min-width:0;width:100%;max-width:175px;min-height:40px;margin:0}
 .dashboard-brief-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:16px}
 .dashboard-brief-primary{min-width:0}
-.dashboard-brief-primary #dashboard-planned-totals{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0}
+.dashboard-brief-primary #dashboard-planned-totals{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0}
 .dashboard-brief-primary #dashboard-planned-totals>.kpi{display:flex;align-items:start;justify-content:flex-start;grid-column:auto;padding:13px 11px;border-radius:13px;min-height:100px}
 .dashboard-brief-primary #dashboard-planned-totals>.kpi .label{margin:0;font-size:.78rem;line-height:1.35;letter-spacing:normal;color:var(--muted)}
 .dashboard-brief-primary #dashboard-planned-totals>.kpi .value{margin:5px 0 0;font-size:clamp(1rem,2vw,1.45rem);line-height:1.2;color:var(--ink);max-width:100%;overflow-wrap:anywhere}
 .dashboard-brief-primary #dashboard-planned-totals>.kpi .sub{margin:5px 0 0;font-size:.72rem;line-height:1.35}
-.dashboard-brief-primary #dashboard-planned-totals>[data-overview="income"] .sub{display:none}
+.dashboard-brief-primary #dashboard-planned-totals>[data-overview="outflow"]{border-top-color:#dc6955}
+.dashboard-brief-primary #dashboard-planned-totals>[data-overview="committed"]{border-top-color:#e89243}
 .dashboard-brief-primary #dashboard-planned-totals>[data-overview="balance"]{background:#edf6ef;border-color:#d6e6da}
 .dashboard-brief-primary #dashboard-planned-totals>[data-overview="balance"] .value{color:#185640}
 .dashboard-brief-shortcuts{display:flex;align-items:center;flex-wrap:wrap;gap:10px 15px;margin-top:12px}
@@ -118,7 +119,7 @@ body[data-page="dashboard"] main>.kpis>.kpi .value{font-variant-numeric:tabular-
  .dashboard-brief-primary #dashboard-planned-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
  .dashboard-brief-primary #dashboard-planned-totals>.kpi{min-height:0}
  .dashboard-brief-primary #dashboard-planned-totals>.kpi .value{font-size:clamp(1rem,4.65vw,1.38rem)}
- .dashboard-brief-primary #dashboard-planned-totals>[data-overview="balance"]{grid-column:1/-1}
+ .dashboard-brief-primary #dashboard-planned-totals>[data-overview="balance"]{grid-column:auto}
  .dashboard-brief-primary #dashboard-planned-totals>[data-overview="balance"] .value{font-size:clamp(1.22rem,5.7vw,1.7rem)}
  .dashboard-brief-shortcuts a.btn{width:100%}
 }
