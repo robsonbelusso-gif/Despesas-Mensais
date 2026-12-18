@@ -57,3 +57,26 @@
  .monthly-form-actions {display:grid;grid-template-columns:1fr;}
 }
 @media(max-width:360px){.monthly-account-heading {grid-template-columns:1fr;}.monthly-account-value {justify-self:end;}}
+
+/* Estrutura mais leve, exclusiva dessa página. */
+.programadas-top .monthly-page-heading p {max-width:46ch;}
+.programadas-links {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;}
+.programadas-links a {white-space:normal;min-height:44px;display:inline-flex;align-items:center;}
+#despesas-cadastradas {scroll-margin-top:20px;}
+.programadas-cadastro .monthly-form-intro > p {color:var(--muted);margin:6px 0 4px;line-height:1.5;}
+.programadas-cadastro #conta-form > .monthly-form-section {border-width:1px 0 0;border-radius:0;padding:6px 0 0;margin:20px 0 0;}
+.programadas-cadastro .monthly-form-section > legend {padding-left:0;font-size:.95rem;}
+.programadas-cadastro .monthly-form-section .row {margin:4px 0 8px;gap:8px 14px;}
+.programadas-cadastro .monthly-form-hint {font-size:.82rem;color:var(--muted);line-height:1.45;margin:4px 0 8px;}
+.programadas-cadastro .monthly-form-details > summary {line-height:1.4;min-height:44px;padding:12px 0;cursor:pointer;color:var(--green);font-size:.88rem;width:fit-content;}
+.programadas-cadastro .monthly-form-details > summary:focus-visible {outline:2px solid var(--green);outline-offset:2px;}
+.programadas-cadastro #conta-compra-fields {border:1px solid var(--line);border-radius:10px;padding:8px 12px;}
+.programadas-cadastro #conta-compra-fields > legend {font-size:.88rem;}
+.programadas-cadastro .monthly-form-status:empty,.programadas-cadastro #conta-parcela-info:empty {margin:0;}
+.programadas-cadastro #conta-parcela-info:not(:empty) {margin-top:8px;}
+.programadas-cadastro .monthly-form-actions {padding-top:12px;}
+@media(max-width:520px){
+ .programadas-cadastro .monthly-form-section .row {gap:5px;}
+ .programadas-cadastro .monthly-form-intro h2 {font-size:1.17rem;}
+}
+.programadas-cadastro [hidden] {display:none!important;}
