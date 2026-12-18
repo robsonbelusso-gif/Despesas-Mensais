@@ -312,6 +312,7 @@ const Store = {
       inicio_mes: c.inicio_mes || null,
       recorrencia_variavel_desde: c.recorrencia_variavel_desde || null,
       valores_mensais: c.valores_mensais&&typeof c.valores_mensais==="object"&&!Array.isArray(c.valores_mensais)?c.valores_mensais:{},
+      valores_fixos_vigencias:c.valores_fixos_vigencias&&typeof c.valores_fixos_vigencias==="object"&&!Array.isArray(c.valores_fixos_vigencias)?c.valores_fixos_vigencias:{},
       data_gasto: c.data_gasto || null,
       compra_lancamento_id: c.compra_lancamento_id || null,
       ativa: c.ativa !== false,
@@ -643,7 +644,7 @@ const Store = {
         valor_total: Number(r.valor_total), parcelas: Number(r.parcelas),
         valor_parcela: Number(r.valor_parcela),
         split_user_id: r.split_user_id, split_pct: Number(r.split_pct),
-        inicio_mes: r.inicio_mes, recorrencia_variavel_desde:r.recorrencia_variavel_desde, valores_mensais:r.valores_mensais, data_gasto:r.data_gasto, compra_lancamento_id:r.compra_lancamento_id, ativa: r.ativa !== false,
+        inicio_mes: r.inicio_mes, recorrencia_variavel_desde:r.recorrencia_variavel_desde, valores_mensais:r.valores_mensais, valores_fixos_vigencias:r.valores_fixos_vigencias, data_gasto:r.data_gasto, compra_lancamento_id:r.compra_lancamento_id, ativa: r.ativa !== false,
       }));
       this._preserveUnconfirmed("contas",space,local,remote);
       this.saveLocalContas([...localAll.filter(c=>(c.espaco||"casal")!==space.tipo),...remote]);
@@ -1027,12 +1028,25 @@ const Store = {
   },
   async updateConta(id,patch) {
     const cur=this.contas.find(c=>c.id===id);if(!cur)throw new Error("Despesa não encontrada neste espaço.");
-    const merged=this.normalizeConta({...cur,...patch,id,espaco:this.space.tipo,workspace_id:this.space.workspaceId});
+    const {vigencia_fixa:revision,...fields}=patch;
+    const space=this.space,uid=this.uid;
+    const merged=this.normalizeConta({...cur,...fields,id,espaco:space.tipo,workspace_id:space.workspaceId});
+    if(revision){
+      const {mes,valor}=revision;
+      if(cur.classe!=="Fixa"||cur.categoria!=="Única"||merged.classe!=="Fixa"||merged.categoria!=="Única"||cur.inicio_mes!==merged.inicio_mes||
+       !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(mes||"")||mes<cur.inicio_mes||!Number.isFinite(valor)||valor<=0||valor>999999999.99)throw new Error("Confira o novo valor e o mês de vigência da despesa fixa.");
+      merged.valor_total=cur.valor_total;merged.valor_parcela=cur.valor_parcela;
+      merged.valores_fixos_vigencias={...cur.valores_fixos_vigencias,[mes]:valor};
+    }
     if(this._isRemote()){
-      const client=await this._ensureClient();
-      const result=await client.from(SUPABASE_CONTAS).update(this._contaToRow(merged,this.space.workspaceId)).eq("id",id).eq("workspace_id",this.space.workspaceId).select("id,data_gasto,compra_lancamento_id");
+      const client=await this._ensureClient(),row=this._contaToRow(merged,space.workspaceId);
+      if(revision)row.valores_fixos_vigencias=merged.valores_fixos_vigencias;
+      let query=client.from(SUPABASE_CONTAS).update(row).eq("id",id).eq("workspace_id",space.workspaceId);
+      if(revision)query=query.eq("valores_fixos_vigencias",JSON.stringify(cur.valores_fixos_vigencias||{}));
+      const result=await query.select("id,data_gasto,compra_lancamento_id,valores_mensais,valores_fixos_vigencias");
       if(result.error)throw result.error;
-      if(!result.data?.length)throw new Error("A alteração não foi confirmada.");
+      if(!result.data?.length)throw new Error("A alteração não foi confirmada. Atualize antes de tentar novamente.");
+      if(this.uid!==uid||this.space?.workspaceId!==space.workspaceId)return this.contas;
       Object.assign(merged,result.data[0]);
       this._setStatus("sync");
     }
