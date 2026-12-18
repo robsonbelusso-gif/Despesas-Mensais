@@ -879,3 +879,30 @@ body:has(.finance-header-signout) .finance-nav-utilities #btn-sair { display:non
   body.finance-menu-ready .bottomnav { grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; }
   body.finance-menu-ready .bottomnav a { min-height:44px; font-size:.73rem; }
 }
+
+/* Mesma hierarquia nas telas do Finance: título, filtro e conteúdo. */
+.finance-page-head{background:linear-gradient(145deg,#fffaf5,var(--card) 70%);}
+.finance-page-head h2,.mei-head-line h2{font-size:clamp(1.4rem,3.4vw,1.95rem);line-height:1.18;letter-spacing:-.03em;}
+.finance-page-head p.muted{line-height:1.45;}
+.finance-head-row{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 24px;}
+.finance-head-row h2,.finance-head-row p{margin:0;}
+.finance-head-row p{margin-top:4px;}
+.finance-primary-filter{width:min(100%,265px);min-width:0;}
+.finance-primary-filter select,.finance-filter-grid select,.finance-filter-grid input{min-height:44px;width:100%;min-width:0;margin:0;font-size:1rem;}
+.finance-primary-filter label,.finance-filter-grid label{font-size:.77rem;margin-bottom:4px;}
+.finance-header-filters{margin:14px 0 0;border-top:1px solid var(--line);padding-top:4px;}
+.finance-header-filters>summary,.finance-local-details>summary,.report-person-filter>summary{min-height:44px;box-sizing:border-box;padding-block:11px;cursor:pointer;font-weight:650;}
+.finance-filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,177px),1fr));gap:10px;}
+.finance-header-filters #dashboard-category{width:min(100%,265px);margin-bottom:0;font-size:1rem;}
+.finance-header-filters .report-period-presets{margin:6px 0 0;justify-content:start;}
+.finance-header-filters .report-people-dates:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:460px;margin:8px 0;}
+.finance-header-filters .report-people-dates input{min-width:0;font-size:1rem;}
+.finance-header-filters #report-people-period-notice{margin:8px 0;}
+.finance-header-filters #report-people-period-notice p{margin:0;}
+.report-compare-card .report-comparison{margin:0;}
+.report-clean-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;}
+.report-clean-grid>.card{min-width:0;}
+body[data-page="dashboard"] .dashboard-analysis-controls{display:block;}
+@media(max-width:650px){.report-clean-grid{grid-template-columns:1fr;gap:0;}.finance-primary-filter{width:100%;}}
+
+.report-share-wrap:has(#couple-month-summary[hidden]){display:none;}

@@ -9,7 +9,7 @@
   <meta property="og:description" content="Defina um teto mensal por categoria e acompanhe o gasto.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/metas.html">
-<link rel="stylesheet" href="styles.css?v=20261218-sair1">
+<link rel="stylesheet" href="styles.css?v=20261218-clean1">
 <link rel="stylesheet" href="tools.css?v=147">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=family-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png?v=family-1">
@@ -48,10 +48,10 @@
 </nav>
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
-  <section class="card">
+  <section class="card finance-page-head">
     <h2 id="metas-title">Metas do mês <button class="info-btn" type="button" data-info="Defina um teto por categoria. A barra mostra quanto já gastou da meta: alerta a partir de 80% e estourada acima de 100%." aria-label="O que é isto?">i</button></h2>
     <p class="muted" id="metas-resumo"></p>
-    <div id="budget-summary"></div><label for="budget-filter">Mostrar categorias</label><select id="budget-filter"><option value="all">Todas</option><option value="defined">Com limite definido</option><option value="alerts">Em alerta ou acima do limite</option></select><div id="metas-list"></div>
+    <div class="finance-primary-filter"><label for="budget-filter">Mostrar categorias</label><select id="budget-filter"><option value="all">Todas</option><option value="defined">Com limite definido</option><option value="alerts">Em alerta ou acima do limite</option></select></div><div id="budget-summary"></div><div id="metas-list"></div>
     <div class="actions"><button class="btn" id="btn-salvar-metas" type="button">Salvar limites</button></div>
     <p id="metas-msg" role="status"></p>
     <p class="muted">Defina um limite mensal por categoria. O gasto inclui lançamentos e contas pagas, sem repetir correspondências. Os limites são recorrentes e separados por espaço Pessoal ou Casal. Zero vale como meta de não gastar nada na categoria. Deixe o campo vazio para remover a meta da categoria.</p>

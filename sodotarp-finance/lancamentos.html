@@ -9,7 +9,7 @@
   <meta property="og:description" content="Veja todos os lançamentos da casa, por pessoa, categoria e cartão.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancamentos.html">
-<link rel="stylesheet" href="styles.css?v=20261218-sair1">
+<link rel="stylesheet" href="styles.css?v=20261218-clean1">
 <link rel="stylesheet" href="tools.css?v=147">
 <link rel="stylesheet" href="expenses.css?v=148">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=family-1">
@@ -49,19 +49,25 @@
 </nav>
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
-  <section class="card">
-    <h2>Histórico de gastos</h2><p class="muted">Consulte, filtre e edite os gastos já registrados.</p>
-    <details class="filter-panel"><summary>Filtrar lançamentos</summary><div class="filters">
-      <select aria-label="Mês" id="f-mes"></select>
+  <section class="card finance-page-head">
+    <div class="finance-head-row">
+      <div><h2>Histórico de gastos</h2><p class="muted">Consulte e edite seus lançamentos.</p></div>
+      <div class="finance-primary-filter"><label for="f-mes">Mês</label><select id="f-mes"></select></div>
+    </div>
+    <details class="filter-panel finance-header-filters">
+      <summary>Filtros</summary>
+      <div class="finance-filter-grid">
       <select aria-label="Pessoa" id="f-pessoa"><option value="todos">Todas as pessoas</option></select>
       <select aria-label="Categoria" id="f-categoria-f"></select>
       <select aria-label="Forma de pagamento" id="f-pagamento-f"></select>
       <select aria-label="Cartão / conta" id="f-cartao-f"></select>
       <input id="f-busca" type="search" aria-label="Buscar lançamentos" placeholder="Descrição, valor ou categoria…">
-    </div>
+      </div>
     </details>
+  </section>
+  <section class="card">
     <p class="muted" id="list-count" role="status" aria-live="polite"></p>
-    <div class="kpis" id="list-expense-totals"></div><p class="muted">Totais dos gastos filtrados. Fixas e extras são identificadas pelos cadastros atuais; gastos sem correspondência ficam em Variáveis. O total inclui cada gasto uma única vez.</p>
+    <details class="finance-local-details"><summary>Totais dos resultados</summary><div class="kpis" id="list-expense-totals"></div></details>
     <section id="expense-list" aria-label="Lançamentos por dia"><div id="tx-body"></div></section>
     <div class="actions">
       <button class="btn-ghost" id="btn-atualizar" type="button">🔄 Atualizar</button>
