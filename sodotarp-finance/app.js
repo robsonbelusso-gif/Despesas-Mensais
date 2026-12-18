@@ -1190,7 +1190,21 @@ function sharedCardAvulsoPart({workspace,period,baseMonth,viewer,memberIds,cards
   const start=card?.rateio_avulsos_inicio_mes;
   if(!partnerInvoiceMonth(start)||period<start||effectiveInvoiceCycle(t,card)?.dueMonth!==period)continue;
   const cents=projectionCents(t.valor);
-  if(cents>0)total+=cents;
+  // Uma cobrança do fim do mês pode cair na mesma fatura de uma
+  // programada do mês seguinte. Aplica a mesma evidência usada na fatura:
+  // cartão, competência, descrição e valor, sem unir gastos marcados distintos.
+  const overlaps=accounts.some(c=>{
+   if(c.compra_lancamento_id||!contaNoMes(c,period,payments,baseMonth).visivel)return false;
+   const d=decisions.find(row=>row.conta_id===c.id&&row.mes===period);
+   if((d?.gastos_diferentes||[]).includes(t.id)||(d?.manter_separado&&!(d.gastos_diferentes||[]).length&&(!d.lancamento_id||d.lancamento_id===t.id)))return false;
+   const paid=payments.find(p=>p.conta_id===c.id&&p.mes===period);
+   const method=normDesc(paid?.forma_registrada??c.forma_pagamento);
+   const label=normDesc(paid?.conta_registrada||paid?.pagamento_registrado||c.conta_pagamento);
+   const amount=projectionCents(paid?.valor_pago??valorContaNoMes(c,period,payments));
+   return method==="credito"&&label===normDesc(card.nome)&&amount===cents&&
+    [c.descricao,paid?.descricao_paga].some(name=>normDesc(name)&&normDesc(name)===normDesc(t.local));
+  });
+  if(cents>0&&!overlaps)total+=cents;
  }
  if(!Number.isSafeInteger(total))throw Error("Total de avulsos indisponível.");
  const first=Math.ceil(total/2);
