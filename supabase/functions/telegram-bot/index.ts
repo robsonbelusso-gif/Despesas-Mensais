@@ -1,4 +1,4 @@
-// Sodotarp Finance — Bot do Telegram (v78)
+// Sodotarp Finance — Bot do Telegram (v80)
 // Gasto por texto/foto com confirmação; contas mensais e parcelas usam contas.
 // Valor TOTAL, primeiro pagamento e data do gasto são escolhas separadas.
 // Rascunho revisável, idempotência por UUID e espaço autorizado no salvamento.
@@ -15,7 +15,8 @@ const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const OCR_KEY = Deno.env.get("OCR_API_KEY") || "helloworld";
 const TG_SECRET = Deno.env.get("TELEGRAM_SECRET") || "";
-const CATEGORIAS = ["Mercado","Restaurante/Delivery","Farmácia","Combustível","Casa","Lazer","Animais","Saúde/Bem-estar","Manutenção Veicular","Padaria","Pessoal","Presente","Vestuário","Outros","Telefonia","Educação","Transporte","Assinaturas e Serviços","Impostos e Taxas"].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+const CATEGORIAS_VEICULARES = ["Financiamento Veicular", "Seguro Veicular"];
+const CATEGORIAS = [...CATEGORIAS_VEICULARES,"Casa","Mercado","Farmácia","Lazer","Animais","Saúde/Bem-estar","Combustível","Manutenção Veicular","Restaurante/Delivery","Padaria","Pessoal","Presente","Vestuário","Outros","Telefonia","Educação","Transporte","Assinaturas e Serviços","Impostos e Taxas"].sort((a,b) => a.localeCompare(b, "pt-BR"));
 
 async function tg(method: string, body: Record<string, unknown>) {
   const r = await fetch(`https://api.telegram.org/bot${TG}/${method}`, {
@@ -155,7 +156,6 @@ async function ocrFoto(bytes: Uint8Array): Promise<string> {
   const r = await fetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
   const j = await r.json().catch(() => ({}));
   const texto = j?.ParsedResults?.[0]?.ParsedText || "";
-  console.log("[tg] ocr: http =", r.status, "exit =", j?.OCRExitCode, "erro =", JSON.stringify(j?.ErrorMessage || j?.ErrorDetails || null)?.slice(0, 300), "chars =", texto.length, "texto =", texto.slice(0, 600).replace(/\n/g, " | "));
   return texto;
 }
 
@@ -184,6 +184,7 @@ async function handleNameConversation(chatId:number,userId:string,text:string):P
  if(!active||(!d?.awaitingName&&!d?.askSavedName))return false;
  if(/^cancelar correção$/iu.test(text.trim())){
   if(d.askSavedName){await sb("telegram_pendentes?id=eq."+row.id+"&user_id=eq."+userId,"DELETE");await send(chatId,"Correção cancelada. O gasto permanece como estava.");}
+  else if(d.fastEntry&&d.categoria)await proximoPasso({chatId,pendId:row.id,userId,dados:{...d,awaitingName:false,nameConfirmed:false},categoria:d.categoria});
   else await reviewExpenseName(chatId,row.id,{...d,awaitingName:false,nameConfirmed:false},d.categoria);
   return true;
  }
@@ -194,7 +195,25 @@ async function handleNameConversation(chatId:number,userId:string,text:string):P
   await sb("telegram_pendentes?id=eq."+row.id+"&user_id=eq."+userId,"DELETE");
   await requestDescriptionCorrection(chatId,userId,"/corrigir "+name,true);return true;
  }
- await reviewExpenseName(chatId,row.id,{...d,loja:name,nameConfirmed:false,awaitingName:false},d.categoria);return true;
+ const edited={...d,loja:name,nameConfirmed:false,awaitingName:false};
+ if(d.fastEntry&&d.categoria)await proximoPasso({chatId,pendId:row.id,userId,dados:edited,categoria:d.categoria});
+ else await reviewExpenseName(chatId,row.id,edited,d.categoria);
+ return true;
+}
+
+async function askFastCategory(chatId:number,userId:string,pendId:string,d:any,messageId?:number){
+ const rev=Number(d.fastRevision||0)+1;
+ const parked={...d,fastReady:false,fastRevision:rev,fastCategoryRevision:rev,nameReview:false,nameConfirmed:false};
+ const saved=await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+userId,"PATCH",{dados:parked});
+ if(!saved.ok||!saved.data?.length){await send(chatId,"Não consegui abrir a escolha da categoria. Nenhum gasto foi salvo.");return;}
+ const buttons=CATEGORIAS.map((text,i)=>({text,callback_data:"fct:"+pendId+":"+rev+"."+i}));
+ const lines: any[][]=[];
+ for(let i=0;i<buttons.length;i+=2)lines.push(buttons.slice(i,i+2));
+ lines.push([{text:"Cancelar",callback_data:"cancel:"+pendId}]);
+ const text="Categoria de <b>"+escHtml(d.loja)+"</b> · "+Number(d.valor).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})+"?";
+ const keyboard={inline_keyboard:lines};
+ if(messageId)await tg("editMessageText",{chat_id:chatId,message_id:messageId,text,parse_mode:"HTML",reply_markup:keyboard});
+ else await send(chatId,text,keyboard);
 }
 
 async function responderCategoria(chatId: number, dados: { valor: number; data: string; hora?: string; loja: string; pagamento?: string; pagamentoCerto?: boolean }, pendId: string) {
@@ -217,6 +236,8 @@ async function responderCategoria(chatId: number, dados: { valor: number; data: 
 
 // "45,90 Bono Mercado" ou "gastei 30 reais no futebol" → { valor, loja, categoria? }
 const SINONIMOS: Record<string, string[]> = {
+  "Financiamento Veicular": ["financiamento veicular", "financiamento do carro"],
+  "Seguro Veicular": ["seguro veicular", "seguro do carro"],
   "Mercado": ["mercado", "supermercado", "super", "feira", "atacado", "hortifruti", "compra", "compras"],
   "Restaurante/Delivery": ["restaurante", "lanche", "lanchonete", "pizza", "almoço", "almoco", "janta", "jantar", "delivery", "ifood", "marmita", "café", "cafe", "bar", "sorvete", "açaí", "acai"],
   "Farmácia": ["farmácia", "farmacia", "remédio", "remedio", "medicamento", "drogaria"],
@@ -241,6 +262,16 @@ function expenseHints(text:string){
  if(method){payment=/^pix$/i.test(method[1])?"Pix":/^dinheiro$/i.test(method[1])?"Dinheiro":/cr/i.test(method[1])?"Crédito":"Débito";clean=clean.slice(0,method.index).trim();}
  return {text:clean,space,payment,quick:!!(space||payment)};
 }
+// A retry of the same Telegram update must not create a second draft (or expense).
+async function typedExpenseId(updateId:unknown,chatId:number,messageId:unknown,userId:string):Promise<string|null>{
+ if(typeof updateId!=="number"||!Number.isSafeInteger(updateId)||updateId<0||
+    typeof messageId!=="number"||!Number.isSafeInteger(messageId)||messageId<=0)return null;
+ const raw=new TextEncoder().encode(JSON.stringify(["sodotarp-typed-expense",userId,chatId,messageId,updateId]));
+ const id=new Uint8Array(await crypto.subtle.digest("SHA-256",raw)).slice(0,16);
+ id[6]=(id[6]&15)|128;id[8]=(id[8]&63)|128;
+ const hex=Array.from(id,b=>b.toString(16).padStart(2,"0")).join("");
+ return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
 async function reviewQuickExpense(opts:any){
  const d={...opts.dados,categoria:opts.categoria},casal=await casalWorkspaceId(opts.userId);
  if(!d.fastSpace&&!casal)d.fastSpace="pessoal";
@@ -250,11 +281,11 @@ async function reviewQuickExpense(opts:any){
   if(!saved.ok){await send(opts.chatId,"Não consegui preparar o espaço. Tente novamente.");return;}
   await send(opts.chatId,d.fastSpace==="casal"&&!casal?"Seu Casal não está disponível. Escolha Pessoal ou cancele o lançamento.":"Em qual espaço deseja lançar?",{inline_keyboard:[choices,[{text:"Cancelar",callback_data:`cancel:${opts.pendId}`}]]});return;
  }
- const revision=Number(d.fastRevision||0)+1,next={...d,fastReady:true,fastRevision:revision,nameReview:true,nameConfirmed:false};
+ const revision=Number(d.fastRevision||0)+1,next={...d,fastReady:true,fastRevision:revision,fastCategoryRevision:null,nameReview:true,nameConfirmed:false};
  const saved=await sb(`telegram_pendentes?id=eq.${opts.pendId}&user_id=eq.${opts.userId}`,"PATCH",{dados:next});
  if(!saved.ok){await send(opts.chatId,"Não consegui preparar a revisão. Nenhum gasto foi salvo.");return;}
- const text=`Confira antes de salvar:\n<b>${escHtml(d.loja)}</b> — ${Number(d.valor).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}\nData: ${d.data.split("-").reverse().join("/")}\nCategoria: ${escHtml(d.categoria)}\nPagamento: ${escHtml(d.pagamento)}${d.cartao&&!/Não se aplica|Não identificado/i.test(d.cartao)?" · "+escHtml(d.cartao):""}\nEspaço: ${d.fastSpace==="casal"?"Casal":"Pessoal"}\n\nPara corrigir o valor, envie só o valor certo. /novo inicia outro rascunho.`;
- const keyboard={inline_keyboard:[[{text:"Confirmar lançamento",callback_data:`fst:${opts.pendId}:${revision}`}],[{text:"Corrigir descrição",callback_data:`nam:${opts.pendId}:edit`},{text:"Cancelar",callback_data:`cancel:${opts.pendId}`}]]};
+ const text=`Confira antes de salvar:\n<b>${escHtml(d.loja)}</b> — ${Number(d.valor).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}\nData: ${d.data.split("-").reverse().join("/")}${d.hora?" às "+escHtml(d.hora):""}\nCategoria: ${escHtml(d.categoria)}\nPagamento: ${escHtml(d.pagamento)}${d.cartao&&!/Não se aplica|Não identificado/i.test(d.cartao)?" · "+escHtml(d.cartao):""}\nEspaço: ${d.fastSpace==="casal"?"Casal":"Pessoal"}\n\nPara corrigir o valor, envie só o valor certo. /novo inicia outro rascunho.`;
+ const keyboard={inline_keyboard:[[{text:"Confirmar lançamento",callback_data:`fst:${opts.pendId}:${revision}`}],[{text:"Descrição",callback_data:"fnm:"+opts.pendId+":"+revision},{text:"Categoria",callback_data:"fca:"+opts.pendId+":"+revision}],[{text:"Cancelar",callback_data:`cancel:${opts.pendId}`}]]};
  if(opts.messageId)await tg("editMessageText",{chat_id:opts.chatId,message_id:opts.messageId,text,parse_mode:"HTML",reply_markup:keyboard});else await send(opts.chatId,text,keyboard);
 }
 
@@ -489,7 +520,7 @@ async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: 
       [{ text: "💵 Dinheiro", callback_data: `pag:${opts.pendId}:Dinheiro` }, { text: "📱 Pix", callback_data: `pag:${opts.pendId}:Pix` }],
       [{ text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }],
     ]};
-    const texto = `Como foi o pagamento?\n<b>${d.loja}</b> — ${valorFmt} (${opts.categoria})`;
+    const texto = `Como foi o pagamento?\n<b>${escHtml(d.loja)}</b> — ${valorFmt} (${escHtml(opts.categoria)})`;
     if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: teclado });
     else await send(opts.chatId, texto, teclado);
     return;
@@ -500,7 +531,7 @@ async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: 
     const linhas: unknown[][] = [];
     for (let i = 0; i < botoes.length; i += 2) linhas.push(botoes.slice(i, i + 2));
     linhas.push([{ text: "❌ Cancelar", callback_data: `cancel:${opts.pendId}` }]);
-    const texto = `Qual cartão/conta?\n<b>${d.loja}</b> — ${valorFmt} (${opts.categoria}, ${d.pagamento})`;
+    const texto = `Qual cartão/conta?\n<b>${escHtml(d.loja)}</b> — ${valorFmt} (${escHtml(opts.categoria)}, ${escHtml(d.pagamento)})`;
     // Guarda a lista no pendente para o botão resolver o índice certo.
     await sb(`telegram_pendentes?id=eq.${opts.pendId}`, "PATCH", { dados: { ...d, cartoes: lista } });
     if (opts.messageId) await tg("editMessageText", { chat_id: opts.chatId, message_id: opts.messageId, text: texto, parse_mode: "HTML", reply_markup: { inline_keyboard: linhas } });
@@ -517,7 +548,6 @@ async function concluirLancamento(opts: { chatId: number; messageId?: number; pe
   const casal = await casalWorkspaceId(opts.userId);
   if (!casal) {
     const ins = await salvarLancamento(opts.userId, opts.userId, {...opts.dados,lancamentoId:opts.pendId}, opts.categoria);
-    console.log("[tg] lancamento: ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
     const valorFmt = Number(opts.dados.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     if (!ins.ok) {
       const texto = "Não consegui confirmar a gravação. O rascunho foi mantido; confira o app antes de tentar novamente.";
@@ -877,10 +907,14 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
     continue;
    }
   }
+  // A reclassificação de manutenção no cadastro não altera a baixa histórica.
+  const historicCategory=p.categoria_gasto_paga;
+  const category=historicCategory==="Manutenção Veicular" && CATEGORIAS_VEICULARES.includes(c.categoria_gasto)
+    ? c.categoria_gasto : historicCategory||c.categoria_gasto||"Outros";
   const base={id:"paid:"+key,_movement_id:"paid:"+key,_paymentVirtual:true,_paymentConta:c.id,_expenseClass:p.classe_paga||c.classe,
     data:p.mes+"-01",hora:"",local:name,valor:value/100,pessoa:options.personalName||"Você",origem:"Conta paga",
     pagamento:p.forma_registrada!=null?(p.forma_registrada||"Não informado"):(paymentFields({banco:p.banco_registrado,conta_pagamento:p.pagamento_registrado}).forma_pagamento||"Não informado"),cartao:p.conta_registrada??p.pagamento_registrado??c.conta_pagamento??"",
-    categoria:p.categoria_gasto_paga||c.categoria_gasto||"Outros",kind:"expense",historico:false};
+    categoria:category,kind:"expense",historico:false};
   if(options.space==="casal"){
    const splitUser=p.split_user_id_pago??c.split_user_id,pct=Number(p.split_pct_pago??c.split_pct??50);
    const minePct=splitUser&&splitUser!==options.uid?100-pct:pct;
@@ -974,7 +1008,7 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
 }
 
 function botHelpText(){
- return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: quanto gastamos no mercado este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>2500 aluguel</code> ou uma foto da nota. Para agilizar, envie <code>45,90 mercado no Pix, Casal</code>: aproveito o pagamento e o espaço e mostro o resumo para confirmar. Eu mostro o nome e peço as confirmações antes de salvar. Se mandar só 2500, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+ return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: quanto gastamos no mercado este mês? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\n/cancelar encerra o cadastro em andamento.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
 }
 
 const nativeCommands=[{command:"resumo",description:"Resumo de gastos por mês e espaço"},{command:"gastos",description:"Consultar gasto por categoria"},{command:"pendentes",description:"Consultar contas sem baixa"},{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
@@ -992,11 +1026,13 @@ async function ensureNativeMenu():Promise<boolean>{
 }
 
 serve(async (req) => {
-  if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { Allow: "POST" } });
-  if (!TG_SECRET.trim()) return new Response("webhook unavailable", { status: 503 });
-  const sig = req.headers.get("x-telegram-bot-api-secret-token") || "";
-  if (sig !== TG_SECRET) return new Response("unauthorized", { status: 401 });
-  const body = await req.json().catch(() => ({}));
+  if(req.method!=="POST")return new Response("method not allowed",{status:405});
+  if(!TG_SECRET)return new Response("webhook unavailable",{status:503});
+  const sig=req.headers.get("x-telegram-bot-api-secret-token")||"";
+  if(sig!==TG_SECRET)return new Response("unauthorized",{status:401});
+  const body=await req.json().catch(()=>({}));
+  const chatContext=body.message?.chat||body.callback_query?.message?.chat;
+  if(chatContext?.type&&chatContext.type!=="private"){await send(chatContext.id,"Use a conversa privada com o Bot para proteger seus dados.");return new Response("ok");}
   const update = body;
   await ensureNativeMenu();
   try {
@@ -1010,20 +1046,12 @@ serve(async (req) => {
     const soCodigo = /^\d{6}$/.test(textoMsg) && !fixedActive && !numericSender?.data?.[0]?.user_id ? textoMsg : null;
     if (msg?.text?.startsWith("/start") || soCodigo) {
       const codigo = soCodigo || (msg.text.split(" ")[1] || "").trim();
-      const chatId = msg.chat.id;
-      console.log("[tg] vincular: codigo recebido =", codigo, "chat =", chatId);
-      if (!codigo) {
-        await send(chatId,"Para vincular: no app, abra Ajuda → Telegram, gere o código e toque em Abrir o bot.\n\n"+botHelpText());
-      } else {
-        const q = await sb(`telegram_links?codigo=eq.${codigo}&select=user_id,codigo_expira`);
-        console.log("[tg] vincular: busca ok =", q.ok, "status =", q.status, "linhas =", Array.isArray(q.data) ? q.data.length : typeof q.data, "expira =", Array.isArray(q.data) && q.data[0] ? q.data[0].codigo_expira : null, "erro =", !q.ok ? JSON.stringify(q.data).slice(0, 300) : null);
-        const row = q.data?.[0];
-        if (!row || new Date(row.codigo_expira) < new Date()) {
-          await send(chatId, "Esse código não vale mais (vale por 60 minutos). Gere um novo no app e tente de novo.");
-        } else {
-          await sb(`telegram_links?user_id=eq.${row.user_id}`, "PATCH", { chat_id: chatId });
-          await send(chatId,"✅ Conta vinculada!\n\n"+botHelpText());
-        }
+      const chatId=msg.chat.id;
+      if(msg.chat.type&&msg.chat.type!=="private"){await send(chatId,"Vincule sua conta na conversa privada com o Bot.");return new Response("ok");}
+      if(!codigo)await send(chatId,"Para vincular: no app, abra Ajuda → Telegram, gere o código e toque em Abrir o bot.\n\n"+botHelpText());
+      else{
+       const linked=await sb("rpc/finance_vincular_telegram","POST",{p_codigo:codigo,p_chat:chatId});
+       await send(chatId,linked.ok&&linked.data===true?"✅ Conta vinculada!\n\n"+botHelpText():"Código indisponível, expirado ou limite de tentativas atingido. Gere um novo código no app ou aguarde antes de tentar novamente.");
       }
       return new Response("ok");
     }
@@ -1073,13 +1101,18 @@ serve(async (req) => {
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
     if (msg?.text && !msg.text.startsWith("/")) {
-      console.log("[tg] msg:", JSON.stringify(msg.text.slice(0, 120)));
       const chatId = msg.chat.id;
       const link = await sb(`telegram_links?chat_id=eq.${chatId}&select=user_id`);
       const userId = link.data?.[0]?.user_id;
       if (!userId) {
         await send(chatId, "Sua conta ainda não está vinculada. Para vincular: no app, vá em <b>Ajuda → Telegram</b>, toque em <b>Gerar código</b> e depois em <b>Abrir o bot no Telegram</b>. Depois é só enviar a foto da notinha ou digitar o gasto.");
         return new Response("ok");
+      }
+      const typedId=await typedExpenseId(update.update_id,chatId,msg.message_id,userId);
+      if(typedId){
+        const prior=await sb("telegram_pendentes?id=eq."+typedId+"&chat_id=eq."+chatId+"&user_id=eq."+userId+"&select=id");
+        if(!prior.ok){await send(chatId,"Não consegui verificar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
+        if(prior.data?.length)return new Response("ok");
       }
       // "Levar para Contas": o usuário está respondendo quantas parcelas
       // faltam ou o dia do vencimento — o número vai para a conta, e não
@@ -1119,29 +1152,26 @@ serve(async (req) => {
           await sb(`telegram_pendentes?id=eq.${drow.id}`, "PATCH", { dados: { ...drow.dados, valorPendente: num } });
           const valorFmt = num.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
           await send(chatId, `Entendi ${valorFmt} — e qual foi o gasto? Responda só com a descrição, ex.: <b>aluguel</b>.\n<i>Se o valor estiver errado, mande só o valor certo.</i>`);
-          console.log("[tg] parse: valor pendente corrigido para", num);
           return new Response("ok");
         }
         if (/^cancelar$/i.test(msg.text.trim())) {
           await sb(`telegram_pendentes?id=eq.${drow.id}`, "DELETE");
           await send(chatId, "Cancelado — nada foi lançado.");
-          console.log("[tg] parse: descricao pendente cancelada");
           return new Response("ok");
         }
         const descriptionHints=expenseHints(msg.text);
         const combinado = parseTexto(`${Number(drow.dados.valorPendente).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} ${descriptionHints.text}`);
         if (!combinado || !combinado.valor || combinado.semDescricao) {
           await send(chatId, `Ainda não entendi a descrição. Responda só com o que foi, ex.: <b>aluguel</b> — ou <b>cancelar</b> para desistir.`);
-          console.log("[tg] parse: descricao ainda vazia");
           return new Response("ok");
         }
-        const dados = { valor:combinado.valor,data:combinado.data,loja:combinado.loja,categoria:combinado.categoria,pagamento:descriptionHints.payment||drow.dados.pagamento||"Cartão",pagamentoCerto:!!descriptionHints.payment||!!drow.dados.pagamentoCerto,...(descriptionHints.quick||drow.dados.fastEntry?{fastEntry:true,fastSpace:descriptionHints.space||drow.dados.fastSpace,expenseIntent:"gasto"}:{}) };
-        await sb(`telegram_pendentes?id=eq.${drow.id}`, "PATCH", { dados });
-        console.log("[tg] parse: descricao completada valor =", combinado.valor, "loja =", combinado.loja, "cat =", combinado.categoria);
+        const dados = { valor:combinado.valor,data:combinado.data,loja:combinado.loja,categoria:combinado.categoria,pagamento:descriptionHints.payment||drow.dados.pagamento||"Cartão",pagamentoCerto:!!descriptionHints.payment||!!drow.dados.pagamentoCerto,fastEntry:true,fastSpace:descriptionHints.space||drow.dados.fastSpace,expenseIntent:"gasto" };
+        const saved=await sb("telegram_pendentes?id=eq."+drow.id+"&user_id=eq."+userId,"PATCH",{dados});
+        if(!saved.ok||!saved.data?.length){await send(chatId,"Não consegui atualizar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
         if (combinado.categoria) {
           await proximoPasso({ chatId, pendId: drow.id, userId, dados, categoria: combinado.categoria });
         } else {
-          await responderCategoria(chatId, dados, drow.id);
+          await askFastCategory(chatId,userId,drow.id,dados);
         }
         return new Response("ok");
       }
@@ -1155,7 +1185,7 @@ serve(async (req) => {
         if (prow && !prow.dados?.lancadoEm && !prow.dados?.lancamentoId && !prow.dados?.savedExpense && new Date(prow.expira) > new Date()) {
           const d = { ...prow.dados, valor: correctedValue,fastReady:false,fastRevision:Number(prow.dados.fastRevision||0)+1 };
           await sb(`telegram_pendentes?id=eq.${prow.id}`, "PATCH", { dados: d });
-          if(d.fastEntry&&d.categoria)await proximoPasso({chatId,pendId:prow.id,userId,dados:d,categoria:d.categoria});else await responderCategoria(chatId, d, prow.id);
+          if(d.fastEntry){if(d.categoria)await proximoPasso({chatId,pendId:prow.id,userId,dados:d,categoria:d.categoria});else await askFastCategory(chatId,userId,prow.id,d);}else await responderCategoria(chatId,d,prow.id);
           return new Response("ok");
         }
       }
@@ -1167,7 +1197,7 @@ serve(async (req) => {
         if (prow && new Date(prow.expira) > new Date()) {
           const d = { ...prow.dados,fastReady:false,fastRevision:Number(prow.dados.fastRevision||0)+1, hora: `${mHora[1].padStart(2, "0")}:${mHora[2]}` };
           await sb(`telegram_pendentes?id=eq.${prow.id}`, "PATCH", { dados: d });
-          if(d.fastEntry&&d.categoria)await proximoPasso({chatId,pendId:prow.id,userId,dados:d,categoria:d.categoria});else await responderCategoria(chatId, d, prow.id);
+          if(d.fastEntry){if(d.categoria)await proximoPasso({chatId,pendId:prow.id,userId,dados:d,categoria:d.categoria});else await askFastCategory(chatId,userId,prow.id,d);}else await responderCategoria(chatId,d,prow.id);
           return new Response("ok");
         }
       }
@@ -1175,30 +1205,34 @@ serve(async (req) => {
       const p = parseTexto(hints.text);
       if (!p || !p.valor) {
         await send(chatId, "Não achei um valor aí. Tente assim:\n⌨️ <code>45,90 Bono Mercado</code>\n⌨️ <code>gastei 30 reais no futebol</code>\n📸 Ou envie a foto da notinha.");
-        console.log("[tg] parse: sem valor");
         return new Response("ok");
       }
-      console.log("[tg] parse: digitado valor =", p.valor, "loja =", p.loja, "cat =", p.categoria, "semDescricao =", p.semDescricao);
       if (p.semDescricao) {
         // Só o número, sem descrição: NÃO salva nada — guarda o valor e
         // pergunta o que foi. A descrição vem na próxima mensagem.
-        const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados: { valorPendente:p.valor,aguardandoDescricao:true,...(hints.quick?{fastEntry:true,fastSpace:hints.space,pagamento:hints.payment,pagamentoCerto:!!hints.payment,expenseIntent:"gasto"}:{}) } }]);
+        const pend = await sb("telegram_pendentes", "POST", [{ ...(typedId?{id:typedId}:{}), chat_id: chatId, user_id: userId, dados: { valorPendente:p.valor,aguardandoDescricao:true,fastEntry:true,fastSpace:hints.space,pagamento:hints.payment,pagamentoCerto:!!hints.payment,expenseIntent:"gasto" } }]);
         const pendId = pend.data?.[0]?.id;
+        if(typedId&&pend.status===409&&pend.data?.code==="23505")return new Response("ok");
+        if(!pend.ok||!pendId){await send(chatId,"Não consegui preparar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
         const valorFmt = p.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
         await send(chatId, `Entendi ${valorFmt} — e qual foi o gasto?\nResponda só com a descrição, ex.: <b>aluguel</b>.\n<i>Não mande só o número: sem a descrição eu não sei o que foi.</i>`);
         return new Response("ok");
       }
       if (p.categoria) {
-        const dados = { valor: p.valor, data: p.data, loja: p.loja, pagamento: hints.payment||"Cartão", pagamentoCerto:!!hints.payment, categoria:p.categoria,...(hints.quick?{fastEntry:true,fastSpace:hints.space,expenseIntent:"gasto"}:{}) };
-        const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados }]);
+        const dados = { valor: p.valor, data: p.data, loja: p.loja, pagamento: hints.payment||"Cartão", pagamentoCerto:!!hints.payment, categoria:p.categoria,fastEntry:true,fastSpace:hints.space,expenseIntent:"gasto" };
+        const pend = await sb("telegram_pendentes", "POST", [{ ...(typedId?{id:typedId}:{}), chat_id: chatId, user_id: userId, dados }]);
         const pendId = pend.data?.[0]?.id;
+        if(typedId&&pend.status===409&&pend.data?.code==="23505")return new Response("ok");
+        if(!pend.ok||!pendId){await send(chatId,"Não consegui preparar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
         await proximoPasso({ chatId, pendId, userId, dados, categoria: p.categoria });
         return new Response("ok");
       }
-      const dados={valor:p.valor,data:p.data,loja:p.loja,pagamento:hints.payment||"Cartão",pagamentoCerto:!!hints.payment,...(hints.quick?{fastEntry:true,fastSpace:hints.space,expenseIntent:"gasto"}:{})};
-      const pend = await sb("telegram_pendentes", "POST", [{ chat_id: chatId, user_id: userId, dados }]);
+      const dados={valor:p.valor,data:p.data,loja:p.loja,pagamento:hints.payment||"Cartão",pagamentoCerto:!!hints.payment,fastEntry:true,fastSpace:hints.space,expenseIntent:"gasto"};
+      const pend = await sb("telegram_pendentes", "POST", [{ ...(typedId?{id:typedId}:{}), chat_id: chatId, user_id: userId, dados }]);
       const pendId = pend.data?.[0]?.id;
-      await responderCategoria(chatId, dados, pendId);
+      if(typedId&&pend.status===409&&pend.data?.code==="23505")return new Response("ok");
+        if(!pend.ok||!pendId){await send(chatId,"Não consegui preparar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
+      await askFastCategory(chatId,userId,pendId,dados);
       return new Response("ok");
     }
 
@@ -1239,7 +1273,6 @@ serve(async (req) => {
     const cb = update.callback_query;
     if (cb?.data) {
       let [acao, pendId, terceiro] = cb.data.split(":");
-      console.log("[tg] callback:", acao, "pend =", String(pendId).slice(0, 8), "opt =", terceiro);
       // Responde o botão na hora para ele nunca ficar girando: o resto
       // do trabalho continua depois, e se algo falhar o erro fica no log.
       await tg("answerCallbackQuery", { callback_query_id: cb.id });
@@ -1255,8 +1288,24 @@ serve(async (req) => {
       const linkedCaller=await sb(`telegram_links?chat_id=eq.${cb.message.chat.id}&select=user_id`);
       if(linkedCaller.data?.[0]?.user_id!==row.user_id)return new Response("ok");
       if(new Date(row.expira)<=new Date()){await send(cb.message.chat.id,"Esta conversa expirou. Use /novo, /fixa ou /parcelada. Registros já salvos continuam preservados.");return new Response("ok");}
+      let confirmedQuick=false;
+      if(acao==="fca"||acao==="fnm"){
+        const d=row.dados;
+        if(!d.fastEntry||!d.fastReady||d.savedExpense||String(d.fastRevision)!==terceiro)return new Response("ok");
+        if(acao==="fca"){await askFastCategory(cb.message.chat.id,row.user_id,pendId,d,cb.message.message_id);return new Response("ok");}
+        acao="nam";terceiro="edit";
+      }
+      if(acao==="fct"){
+        const d=row.dados,[rev,index]=String(terceiro||"").split(".");
+        if(!d.fastEntry||d.savedExpense||d.fastReady||String(d.fastCategoryRevision)!==rev||!/^[0-9]+$/.test(index||"")||!CATEGORIAS[Number(index)])return new Response("ok");
+        const categoria=CATEGORIAS[Number(index)];
+        const dados={...d,categoria,fastCategoryRevision:null};
+        const saved=await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id,"PATCH",{dados});
+        if(!saved.ok||!saved.data?.length){await send(cb.message.chat.id,"Não consegui atualizar a categoria. Nenhum gasto foi salvo.");return new Response("ok");}
+        await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados,categoria});return new Response("ok");
+      }
       if(acao==="fsp"){
-        if(!row.dados.fastEntry||row.dados.savedExpense||!["pessoal","casal"].includes(terceiro))return new Response("ok");
+        if(!row.dados.fastEntry||row.dados.fastReady||row.dados.savedExpense||!["pessoal","casal"].includes(terceiro))return new Response("ok");
         const d={...row.dados,fastSpace:terceiro,fastReady:false};
         await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});return new Response("ok");
       }
@@ -1264,9 +1313,11 @@ serve(async (req) => {
         const d=row.dados;
         if(!d.fastEntry||!d.fastReady||d.savedExpense||d.levarContas||String(d.fastRevision)!==terceiro){await send(cb.message.chat.id,"Use o resumo mais recente. Não criei outro lançamento.");return new Response("ok");}
         const next={...d,nameConfirmed:true,nameReview:false,fastReady:false};
-        const saved=await sb(`telegram_pendentes?id=eq.${pendId}&user_id=eq.${row.user_id}`,"PATCH",{dados:next});
+        // Claim only this exact visible summary. Concurrent retry or correction cannot use the same confirmation twice.
+        const saved=await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id+"&dados->>fastRevision=eq."+d.fastRevision+"&dados->>fastReady=eq.true","PATCH",{dados:next});
         if(!saved.ok){await send(cb.message.chat.id,"Não consegui confirmar esta etapa. Tente novamente.");return new Response("ok");}
-        row.dados=next;acao="esp";terceiro=d.fastSpace;
+        if(!saved.data?.length)return new Response("ok");
+        row.dados=next;confirmedQuick=true;acao="esp";terceiro=d.fastSpace;
       }
       if(acao==="wiz"){
         const choice=row.dados?.fixedWizard?wizardChoice(row.dados,terceiro):null;
@@ -1374,7 +1425,6 @@ serve(async (req) => {
       if (acao === "car") {
         const lista = Array.isArray(row.dados.cartoes) && row.dados.cartoes.length ? row.dados.cartoes : CARTOES_BOT;
         const cartao = terceiro === "nao" ? "Não identificado" : (lista[Number(terceiro)] || "Não identificado");
-        console.log("[tg] callback car: cartao =", cartao);
         const d = { ...row.dados, cartao };
         await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: d });
         await proximoPasso({ chatId: cb.message.chat.id, messageId: cb.message.message_id, pendId, userId: row.user_id, dados: d, categoria: d.categoria });
@@ -1383,6 +1433,7 @@ serve(async (req) => {
       }
 
       if (acao === "esp") {
+        if(row.dados.fastEntry&&!confirmedQuick)return new Response("ok");
         if(!row.dados.nameConfirmed){await reviewExpenseName(cb.message.chat.id,pendId,row.dados,row.dados.categoria,cb.message.message_id);return new Response("ok");}
         if(row.dados.vinculoConta||row.dados.levarContas)return new Response("ok");
         const espaco = terceiro; // "pessoal" ou "casal"
@@ -1391,7 +1442,6 @@ serve(async (req) => {
         if(!["pessoal","casal"].includes(espaco)||espaco==="casal"&&!casal){await send(cb.message.chat.id,"Não foi possível confirmar o espaço Casal. Confira seu vínculo antes de salvar.");if(d.fastEntry)await reviewQuickExpense({chatId:cb.message.chat.id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});return new Response("ok");}
         const ws = espaco === "casal" ? casal : row.user_id;
         const ins = await salvarLancamento(row.user_id, ws, {...d,lancamentoId:pendId}, d.categoria);
-        console.log("[tg] lancamento espaco:", espaco, "ws =", ws, "data =", d.data, "hora =", d.hora || "", "ok =", ins.ok, "status =", ins.status, "erro =", !ins.ok ? JSON.stringify(ins.data).slice(0, 300) : null);
         if (!ins.ok) {
           await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Não consegui confirmar a gravação. O rascunho foi mantido; confira o app antes de tentar novamente.", parse_mode: "HTML" });
           if(d.fastEntry)await reviewQuickExpense({chatId:cb.message.chat.id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});
@@ -1424,7 +1474,6 @@ serve(async (req) => {
           const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
           const onde = d.lancadoEm === d.user_id ? "no seu Pessoal" : "no espaço Casal";
           await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}). Você pode mudar a categoria ou o pagamento no app.`, parse_mode: "HTML" });
-          console.log("[tg] gdc: gasto do dia, pend =", pendId);
           await tg("answerCallbackQuery", { callback_query_id: cb.id });
           return new Response("ok");
         }
@@ -1478,7 +1527,7 @@ serve(async (req) => {
       }
     }
   } catch (e) {
-    console.error("[tg] erro:", e);
+    console.error("[tg] processamento indisponível");
   }
   return new Response("ok");
 });
