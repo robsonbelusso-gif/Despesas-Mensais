@@ -958,6 +958,35 @@ function paymentFields(c={}) {
  return {conta_pagamento:forma(c.conta_pagamento)?"":c.conta_pagamento||"",banco:forma(c.banco)?"":c.banco||"",forma_pagamento:c.forma_pagamento||forma(c.banco)||forma(c.conta_pagamento)};
 }
 
+function resolveExplicitPaidAmounts(transactions,accounts,payments,review=[]){
+ const cents=value=>Math.round(Number(value)*100);
+ const accountById=new Map(accounts.map(a=>[a.id,a]));
+ const txById=new Map(transactions.filter(t=>t.id&&(t.kind||"expense")==="expense").map(t=>[t.id,t]));
+ const linkedPurchases=new Set(accounts.map(c=>c.compra_lancamento_id).filter(Boolean));
+ const reviews=new Map(review.map(r=>[r.conta_id+":"+r.mes,r]));
+ const claims=new Map();
+ for(const payment of payments){
+  const key=payment.conta_id+":"+payment.mes, account=accountById.get(payment.conta_id),decision=reviews.get(key),tx=txById.get(decision?.lancamento_id);
+  if(!account?.workspace_id||!tx||account.workspace_id!==tx.workspace_id||(decision?.workspace_id&&decision.workspace_id!==account.workspace_id))continue;
+  if(tx.data?.slice(0,7)!==payment.mes||account.compra_lancamento_id||linkedPurchases.has(tx.id))continue;
+  if((decision.gastos_diferentes||[]).includes(tx.id)||(decision.manter_separado&&!(decision.gastos_diferentes||[]).length))continue;
+  const snapshot=cents(payment.valor_pago??account.valor_parcela),actual=cents(tx.valor);
+  if(!Number.isSafeInteger(snapshot)||snapshot<=0||!Number.isSafeInteger(actual)||actual<=0)continue;
+  const list=claims.get(tx.id)||[];
+  list.push({key,tx,snapshot,actual,canOverride:account.categoria!=="Parcelado"&&payment.valor_pago!=null});
+  claims.set(tx.id,list);
+ }
+ const links=new Map(), conflicts=new Set(), claimed=new Map(),adjustments=new Map();
+ for(const [id,list] of claims){
+  if(list.length!==1){conflicts.add(id);continue;}
+  const match=list[0];
+  if(match.snapshot!==match.actual&&!match.canOverride)continue;
+  links.set(match.key,match.tx.id);claimed.set(match.tx.id,match.key);
+  if(match.snapshot!==match.actual)adjustments.set(match.key,{snapshot:match.snapshot,actual:match.actual});
+ }
+ return {links,conflicts,claimed,adjustments};
+}
+
 function buildRealizedExpenses(transactions,accounts,payments,options={}){
  const norm=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
  const cents=value=>Math.round(Number(value)*100);
@@ -965,6 +994,7 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
  const used=new Set(),matches=[],added=[],decisions=new Map((options.decisions||[]).map(d=>[d.conta_id+":"+d.mes,d]));
  const isDifferent=(d,t)=>!!d && ((d.gastos_diferentes||[]).includes(t.id)||(d.manter_separado&&!(d.gastos_diferentes||[]).length&&(!d.lancamento_id||d.lancamento_id===t.id)));
  const originals=transactions.filter(t=>(t.kind||"expense")==="expense").map((t,i)=>({...t,_movement_id:"tx:"+(t.id||i)}));
+ const confirmed=resolveExplicitPaidAmounts(originals,accounts,payments,options.decisions||[]);
  const classFor=t=>{
   if(t._expenseClass)return t._expenseClass;
   const c=accounts.find(c=>!isDifferent(decisions.get(c.id+":"+t.data?.slice(0,7)),t) && (t.conta_id===c.id || norm(t.local)===norm(c.descricao)) && cents(t.valor)===cents(options.valueForMonth?options.valueForMonth(c,t.data?.slice(0,7)):c.valor_parcela));
@@ -985,12 +1015,15 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
   const key=p.conta_id+":"+p.mes,name=p.descricao_paga||c.descricao;
   const linkedModel=(options.fixed||[]).find(f=>f.conta_id===c.id);
   const decision=decisions.get(key);
-  const candidates=originals.filter(t=>!used.has(t._movement_id) && (t.data?.slice(0,7)===p.mes||decision?.lancamento_id===t.id) && cents(t.valor)===value &&
-    (t.conta_id===c.id || (linkedModel&&t.despesa_fixa_id===linkedModel.id)||norm(t.local)===norm(name)||norm(t.local)===norm(c.descricao)||decision?.lancamento_id===t.id));
+  const explicitId=confirmed.links.get(key);
+  const candidates=originals.filter(t=>!used.has(t._movement_id)&&!confirmed.conflicts.has(t.id)&&
+    (!confirmed.claimed.has(t.id)||confirmed.claimed.get(t.id)===key)&&
+    ((explicitId&&t.id===explicitId)||((t.data?.slice(0,7)===p.mes||decision?.lancamento_id===t.id)&&cents(t.valor)===value&&
+      (t.conta_id===c.id||(linkedModel&&t.despesa_fixa_id===linkedModel.id)||norm(t.local)===norm(name)||norm(t.local)===norm(c.descricao)||decision?.lancamento_id===t.id))));
   for(const t of candidates.filter(t=>isDifferent(decision,t)))matches.push({key,payment:p,account:c,transaction:t,separate:true});
-  const match=candidates.find(t=>t.id===decision?.lancamento_id&&!isDifferent(decision,t))||candidates.find(t=>!isDifferent(decision,t)),separate=false;
+  const match=candidates.find(t=>explicitId&&t.id===explicitId&&!isDifferent(decision,t))||candidates.find(t=>t.id===decision?.lancamento_id&&!isDifferent(decision,t))||candidates.find(t=>!isDifferent(decision,t)),separate=false;
   if(match){
-   matches.push({key,payment:p,account:c,transaction:match,separate});
+   matches.push({key,payment:p,account:c,transaction:match,separate,amountAdjustment:confirmed.adjustments.get(key)||null});
    if(!separate){
     used.add(match._movement_id);
     match._expenseClass=p.classe_paga||c.classe;
@@ -1016,7 +1049,8 @@ function buildRealizedExpenses(transactions,accounts,payments,options={}){
    if(other)added.push({...base,id:base.id+":partner",pessoa:options.partnerName||"Outra pessoa",valor:other/100});
   }else added.push(base);
  }
- return {transactions:[...originals,...added],matches,added,matchedTransactionIds:[...used]};
+ return {transactions:[...originals,...added],matches,added,matchedTransactionIds:[...used],
+  paymentAdjustments:new Map(matches.filter(m=>m.amountAdjustment&&!m.separate).map(m=>[m.key,m.amountAdjustment]))};
 }
 
 // Consultas somente de leitura, antes de qualquer interpretação de lançamento.
