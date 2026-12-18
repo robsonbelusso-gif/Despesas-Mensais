@@ -260,5 +260,47 @@ async function advance(f,{register='sim',space='pessoal',payment='Conta exemplo'
   }
   noWrites(f);
  }
- console.log('PASS: cancelamento contextual, pistas em ordem invertida, texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
+
+ const entryCases=[
+  ['ontem gastei R$ 1.234,56 no mercado pelo Pix do casal',1234.56,'2026-12-12','mercado','Pix','casal'],
+  ['45,90 padaria em 10/12/2026, no Pix, pessoal',45.90,'2026-12-10','padaria','Pix','pessoal'],
+  ['dia 11 paguei 30 reais na padaria em dinheiro, pessoal',30,'2026-12-11','padaria','Dinheiro','pessoal'],
+  ['paguei 70 de gasolina na sexta no Pix, pessoal',70,'2026-12-11','de gasolina','Pix','pessoal'],
+  ['120, mercado crédito casal',120,'2026-12-13','mercado','Crédito','casal'],
+ ];
+ for(const [text,value,date,description,payment,scope] of entryCases){
+  const f=fixture();await type(f,text);
+  assert(f.latest(),text);const d=f.latest().dados;
+  assert.equal(d.valor,value,text);assert.equal(d.data,date,text);assert.equal(d.loja,description,text);
+  assert.equal(d.pagamento,payment,text);assert.equal(d.fastSpace,scope,text);noWrites(f);
+  if(payment==='Crédito')await pick(f,'Conta exemplo');
+  assert.match(readMessage(f).text,/Confira antes de salvar/);
+  await pick(f,'Confirmar lançamento');
+  const [entry]=f.db.lancamentos;assert.equal(entry.data,date,text);
+  assert.equal(entry.valor,value,text);assert.equal(entry.workspace_id,scope==='casal'?'couple':'actor',text);
+ }
+ for(const [text,warning] of [
+  ['recebi 850 do freela na sexta no pessoal',/entrada/],
+  ['paguei 3x de 80',/parcela/],
+  ['3x de 80',/parcela/],
+  ['/parcelada mercado, 3x de R$ 80',/parcela/],
+  ['paguei 30 no mercado e 25 na farmácia',/mais de um número/],
+  ['paguei 45 na padaria dia 31/11/2026',/data do gasto/],
+  ['12/12/2026 no mercado',/Não achei um valor/],
+  ['quanto separei no dia 12?',/Não encontrei uma consulta/],
+  ['paguei 55 no mercado amanhã',/ainda não chegou/],
+  ['transferi 250 para a minha conta',/transferência/],
+ ]){
+  const f=fixture(),prior=f.seed({fastEntry:true,fastReady:true,valor:18});
+  await type(f,text);assert.match(readMessage(f).text,warning,text);
+  assert.equal(f.db.telegram_pendentes.length,1,text);assert.equal(f.latest().id,prior.id,text);
+  assert.equal(f.latest().dados.valor,18,text);noWrites(f);
+ }
+ {
+  const f=fixture();
+  await type(f,'ontem 75 no Pix',510);assert.match(readMessage(f).text,/qual foi o gasto/);
+  await type(f,'Mercado pro casal',511);
+  assert.match(readMessage(f).text,/12\/12\/2026/);assert.match(readMessage(f).text,/Espaço: Casal/);noWrites(f);
+ }
+ console.log('PASS: interpretação de valor/dia e negativas; '+' cancelamento contextual, pistas em ordem invertida, texto rápido, repetição concorrente, cancelamento, edição no resumo, categorias; consultas por categoria/mês/espaço, leitura paginada sem alterar rascunhos, autorização revalidada, total/parcelas, dezembro/janeiro, 1x/centavos, previsão sem gasto, conta mensal, vínculos, duplicação confirmada, falha sem perder rascunho, Casal revogado, botões antigos e novo valor após gasto salvo.');
 })().catch(e=>{console.error(e);process.exitCode=1});
