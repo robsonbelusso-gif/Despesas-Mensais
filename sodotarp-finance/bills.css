@@ -17,3 +17,45 @@
 body[data-page="contas"] .bill-actions {align-items:center;}
 body[data-page="contas"] .bill-actions button {min-height:44px;}
 @media(max-width:520px){.bills-overview {gap:7px;}.bills-state-summary {padding:12px 9px;}.bills-state-summary strong {font-size:1rem;}.bills-state-summary span {font-size:.78rem;}.bill-pay-primary {min-width:0;}body[data-page="contas"] .bill-actions .bill-pay-primary {grid-column:1/-1;}}
+
+/* Paid items share one compact list; pending and overdue cards keep their layout. */
+#bills-pagas > summary:focus-visible { outline:2px solid var(--green); outline-offset:4px; }
+#bills-pagas > summary::marker { color:var(--muted); }
+#contas-pagas-total { margin:8px 0 12px; font-size:.88rem; }
+#contas-pagas-list .bill-card[data-bill-state="paid"] {
+  margin:0; padding:14px 0; border:0; border-top:1px solid var(--line); border-radius:0; background:transparent;
+}
+#contas-pagas-list .bill-heading { flex-direction:row; align-items:flex-start; gap:10px; }
+#contas-pagas-list .bill-heading h3 { margin:0 0 5px; line-height:1.35; }
+#contas-pagas-list .bill-amount { text-align:right; max-width:46%; }
+#contas-pagas-list .bill-amount strong { margin-top:1px; font-size:1.12rem; overflow-wrap:anywhere; }
+#contas-pagas-list .bill-tags > span:not(.badge) { padding:0; color:var(--muted); background:transparent; }
+#contas-pagas-list .bill-due-hint { margin:7px 0 0; }
+#contas-pagas-list .bill-details { margin-top:9px; gap:7px 16px; }
+#contas-pagas-list .bill-details dt { margin-bottom:2px; }
+#contas-pagas-list .bill-details dd { font-size:.83rem; }
+#contas-pagas-list .bill-split,
+#contas-pagas-list .bill-installments {
+  display:flex; flex-wrap:wrap; gap:7px 18px; padding:0; margin-top:9px; background:transparent;
+}
+#contas-pagas-list .bill-split > *,
+#contas-pagas-list .bill-installments > * { min-width:0; max-width:100%; }
+#contas-pagas-list .bill-split strong,
+#contas-pagas-list .bill-installments strong { margin-top:0; font-size:.85rem; }
+body[data-page="contas"] #contas-pagas-list .bill-actions {
+  display:flex; flex-wrap:wrap; justify-content:flex-start; gap:2px 10px; margin-top:5px; padding:0; border:0;
+}
+body[data-page="contas"] #contas-pagas-list .bill-actions button {
+  min-height:44px; padding:6px 2px; border:0; text-align:left; background:transparent;
+}
+#contas-pagas-list .bill-actions button:hover,
+#contas-pagas-list .bill-actions button:focus-visible { text-decoration:underline; }
+@media (min-width:721px) {
+  #contas-pagas-list .bill-card[data-bill-state="paid"] {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:20px; align-items:start;
+  }
+  #contas-pagas-list .bill-card > :not(.bill-actions) { grid-column:1; }
+  body[data-page="contas"] #contas-pagas-list .bill-actions {
+    grid-column:2; grid-row:1; margin:0; justify-content:flex-end;
+  }
+}
