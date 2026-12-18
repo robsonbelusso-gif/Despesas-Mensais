@@ -21,7 +21,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script></head>
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><style>
+body[data-page="relatorio"]:not(:has(button[data-espaco="casal"].active)) :is(#periodo-card,.report-person-filter){display:none}
+body[data-page="relatorio"]:not(:has(button[data-espaco="casal"].active)) .report-clean-grid{grid-template-columns:minmax(0,1fr)}
+</style>
+</head>
 <body data-page="relatorio">
 <header>
   <h1>💰 Sodotarp Finance</h1>
