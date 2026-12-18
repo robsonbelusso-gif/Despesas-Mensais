@@ -2179,6 +2179,7 @@ function preencherFormConta(id) {
 }
 
 function limparFormConta() {
+  resetPurchaseSchedule();
   const form = el("conta-form");
   if (form) form.reset();
   el("f-conta-edit-id").value = "";
@@ -2203,7 +2204,8 @@ function atualizarFormConta() {
   if (parcRow) parcRow.hidden = cat !== "Parcelado";
   const total = parseValor(el("f-conta-total")?.value || "");
   const parc = Number(el("f-conta-parcelas")?.value || 1);
-  updatePurchaseOption();
+  const schedule=syncPurchaseSchedule();
+  updatePurchaseOption(schedule.active);
   const info = el("conta-parcela-info");
   if (info) {
     if (cat === "Parcelado" && Number.isFinite(total) && total > 0 && parc >= 1) {
@@ -2234,7 +2236,63 @@ function atualizarFormConta() {
   }
 }
 
-function updatePurchaseOption(){
+// Só preenche novos parcelamentos do espaço ativo. A data real do banco
+// pode ser selecionada manualmente sem alterar o ciclo cadastrado no cartão.
+let purchaseScheduleState=null;
+function resetPurchaseSchedule(){purchaseScheduleState=null;}
+function syncPurchaseSchedule(){
+ const row=el("conta-ciclo-cartao");if(!row)return {active:false};
+ const date=el("f-conta-data-gasto"), day=el("f-conta-dia"), start=el("f-conta-inicio");
+ const confirmation=el("f-conta-confirmar-corte"), confirmationRow=el("conta-confirmar-corte");
+ const register=el("f-conta-registrar-gasto"), reset=el("conta-recalcular-ciclo");
+ const editing=Boolean(el("f-conta-edit-id")?.value);
+ const active=!editing&&el("f-conta-categoria")?.value==="Parcelado"&&el("f-conta-forma")?.value==="Crédito";
+ row.hidden=!active;
+ if(!active){
+  const prev=purchaseScheduleState;
+  if(prev&&!editing){
+   if(!prev.manualDates){day.value=prev.previousDay;start.value=prev.previousStart;}
+   if(prev.defaultRegistered&&!prev.manualRegistration)register.checked=false;
+  }
+  resetPurchaseSchedule();
+  confirmation.checked=false;confirmation.required=false;confirmationRow.hidden=true;
+  return {active:false};
+ }
+ const scope=String(Store.space?.workspaceId||spaceTipo);
+ let state=purchaseScheduleState;
+ if(state?.scope!==scope){
+  const changedScope=Boolean(state);
+  state=purchaseScheduleState={scope,previousDay:changedScope?state.previousDay:day.value,
+   previousStart:changedScope?state.previousStart:start.value,manualDates:false,manualRegistration:false,
+   defaultRegistered:false,signature:""};
+  if(changedScope){register.checked=false;confirmation.checked=false;}
+ }
+ const label=normDesc(el("f-conta-pagamento")?.value);
+ const matching=label?cartoes.filter(c=>normDesc(c.nome)===label):[];
+ const card=matching.length===1?matching[0]:null;
+ const cycle=card?projectionInvoiceCycle(date.value,card):null;
+ if(!state.manualDates){
+  day.value=cycle?String(card.vencimento_dia):"";
+  start.value=cycle?cycle.dueMonth:"";
+ }
+ if(cycle&&!state.manualRegistration&&!state.defaultRegistered&&HAS_STORE&&Store._isRemote()){
+  register.checked=true;state.defaultRegistered=true;
+ }
+ const signature=[card?.id||"",label,date.value,card?.fechamento_dia||"",card?.vencimento_dia||"",day.value,start.value].join("|");
+ if(signature!==state.signature){confirmation.checked=false;state.signature=signature;}
+ const atCutoff=Boolean(cycle?.atCutoff);
+ confirmationRow.hidden=!atCutoff;
+ confirmation.required=atCutoff;
+ reset.hidden=!cycle||!state.manualDates;
+ const note=el("conta-ciclo-nota");
+ note.textContent=cycle?(state.manualDates?"Datas ajustadas manualmente. ":"Primeira parcela estimada em "+formatISODate(cycle.dueDate)+". ")+
+  (atCutoff?"A compra é do dia do corte. Confira a fatura do banco antes de salvar.":"Se a fatura do banco indicar outra data, ajuste os campos abaixo."):
+  !date.value?"Informe a data da compra para estimar o vencimento.":
+  "Sem ciclo confirmado para este cartão neste espaço. Preencha dia e primeiro mês conforme a fatura do banco.";
+ return {active:true,atCutoff};
+}
+
+function updatePurchaseOption(needsPurchaseDate=false){
  const section=el("conta-compra-fields"),checkbox=el("f-conta-registrar-gasto"),date=el("f-conta-data-gasto");
  if(!section||!checkbox||!date)return;
  const account=contas.find(c=>c.id===el("f-conta-edit-id")?.value),linked=!!account?.compra_lancamento_id;
@@ -2244,8 +2302,8 @@ function updatePurchaseOption(){
  date.disabled=linked;
  if(linked)checkbox.checked=true;
  const enabled=!section.hidden&&checkbox.checked;
- el("conta-data-gasto-field").hidden=!enabled;
- date.required=enabled&&!linked;
+ el("conta-data-gasto-field").hidden=!(enabled||needsPurchaseDate);
+ date.required=(enabled||needsPurchaseDate)&&!linked;
  const preview=el("conta-compra-preview"),value=parseValor(el("f-conta-total")?.value||""),start=el("f-conta-inicio")?.value;
  const valid=/^\d{4}-\d{2}-\d{2}$/.test(date.value)&&/^\d{4}-(0[1-9]|1[0-2])$/.test(start||"");
  preview.textContent=linked?"Compra já registrada no Histórico de gastos. Este formulário altera os pagamentos; para corrigir o gasto, abra o Histórico de gastos.":
@@ -2368,15 +2426,30 @@ function initContas() {
   if(form){
   el("f-conta-inicio").value = contasMes;
   if(el("f-conta-data-gasto"))el("f-conta-data-gasto").value=todayISO();
-  for(const id of ["f-conta-registrar-gasto","f-conta-data-gasto","f-conta-inicio"])
-    el(id)?.addEventListener("change",atualizarFormConta);
   el("f-conta-split").value = "50";
-  el("f-conta-pagamento")?.addEventListener("change",syncPaymentBank);
+  el("f-conta-pagamento")?.addEventListener("change",()=>{
+   syncPaymentBank();atualizarFormConta();
+  });
+  el("f-conta-pagamento")?.addEventListener("input",atualizarFormConta);
   const onCat = () => atualizarFormConta();
-  el("f-conta-categoria")?.addEventListener("change", onCat);
-  el("f-conta-total")?.addEventListener("input", onCat);
-  el("f-conta-parcelas")?.addEventListener("input", onCat);
-  el("f-conta-dia")?.addEventListener("input",onCat);
+  for(const id of ["f-conta-categoria","f-conta-forma","f-conta-data-gasto"])
+    el(id)?.addEventListener("change",onCat);
+  el("f-conta-registrar-gasto")?.addEventListener("change",()=>{
+   if(purchaseScheduleState)purchaseScheduleState.manualRegistration=true;
+   onCat();
+  });
+  el("conta-recalcular-ciclo")?.addEventListener("click",()=>{
+   if(purchaseScheduleState)purchaseScheduleState.manualDates=false;
+   onCat();
+  });
+  for(const id of ["f-conta-dia","f-conta-inicio"]){
+   el(id)?.addEventListener("input",()=>{
+    if(purchaseScheduleState)purchaseScheduleState.manualDates=true;
+    onCat();
+   });
+  }
+  el("f-conta-total")?.addEventListener("input",onCat);
+  el("f-conta-parcelas")?.addEventListener("input",onCat);
   el("btn-cadastrar-conta")?.addEventListener("click", () => {
     el("cadastro-conta")?.scrollIntoView({ block: "start", behavior: "smooth" });
     el("conta-form")?.querySelector("input")?.focus({ preventScroll: true });
@@ -2386,6 +2459,10 @@ function initContas() {
   el("conta-cancel-edit")?.addEventListener("click", () => { limparFormConta(); mensalEditingWorkspace=null; setText("conta-msg", "Formulário limpo. Nenhuma alteração foi salva."); });
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
+    const schedule=syncPurchaseSchedule();
+    if(schedule.atCutoff&&!el("f-conta-confirmar-corte")?.checked){
+     setText("conta-msg","Confira o mês da compra na fatura do banco e confirme antes de salvar.");return;
+    }
     const descricao = el("f-conta-desc").value.trim();
     const total = parseValor(el("f-conta-total").value);
     const dia = Number(el("f-conta-dia").value);
@@ -2403,7 +2480,8 @@ function initContas() {
     if (!Number.isFinite(total) || total <= 0) { setText("conta-msg", "Informe um valor total válido maior que zero."); return; }
     if (!Number.isFinite(dia) || dia < 1 || dia > 31) { setText("conta-msg", "O dia do vencimento vai de 1 a 31."); return; }
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(inicio)) { setText("conta-msg", "Informe o primeiro mês (AAAA-MM)."); return; }
-    if(registerPurchase&&(!/^\d{4}-\d{2}-\d{2}$/.test(purchaseDate||"")||purchaseDate.slice(0,7)>inicio)){
+    const scheduleDate=schedule.active?el("f-conta-data-gasto")?.value:purchaseDate;
+    if((registerPurchase||schedule.active)&&(!/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate||"")||scheduleDate.slice(0,7)>inicio)){
       setText("conta-msg","Informe a data do gasto. O primeiro mês de pagamento deve ser no mesmo mês do gasto ou depois.");return;
     }
     if(registerPurchase&&!atual?.compra_lancamento_id&&(!HAS_STORE||!Store._isRemote())){
@@ -2452,7 +2530,17 @@ function initContas() {
         setText("conta-msg","Não salvei a duplicação. O formulário continua preenchido para revisão.");return;
       }
       if(registerPurchase&&!atual?.compra_lancamento_id){
-        const matches=expenseTx(allTx()).filter(t=>t.data===purchaseDate&&Math.round(t.valor*100)===Math.round(total*100)&&String(t.local||"").trim().toLowerCase()===descricao.toLowerCase());
+         const paymentName=normDesc(dados.conta_pagamento);
+         const sameDayValue=expenseTx(allTx()).filter(t=>t.data===purchaseDate&&Math.round(t.valor*100)===Math.round(total*100));
+         const compatible=t=>!paymentName||!normDesc(t.cartao)||normDesc(t.cartao)===paymentName;
+         const matches=sameDayValue.filter(t=>compatible(t)&&String(t.local||"").trim().toLowerCase()===descricao.toLowerCase());
+         const aliases=paymentName?sameDayValue.filter(t=>normDesc(t.cartao)===paymentName&&!matches.includes(t)):[];
+         if(!matches.length&&aliases.length){
+           const names=aliases.slice(0,3).map(t=>String(t.local||"sem descrição")).join(" · ");
+           if(!confirm("Já tem gasto de mesmo valor, data e cartão no Histórico: "+names+". Se for a mesma compra, cancele e use a descrição do lançamento para vinculá-lo. Deseja continuar apenas se for outra compra?")){
+             setText("conta-msg","Cadastro não salvo. Revise a compra existente no Histórico antes de continuar.");return;
+           }
+         }
         if(matches.length>1){setText("conta-msg","Há mais de um gasto com esse nome, data e valor. Confira os lançamentos no Histórico de gastos antes de cadastrar as parcelas.");return;}
         if(matches.length===1){
           if(!confirm("Este gasto já está registrado no Histórico de gastos: "+descricao+" — "+brl(total)+" em "+formatISODate(purchaseDate)+". Usar esse lançamento para as parcelas, sem criar outro gasto?")){
@@ -2985,6 +3073,7 @@ function initSpaceSwitch() {
         safe(atualizarSelectsCartao);
         const expenseSpace = el("f-espaco");
         if(expenseSpace && !new URLSearchParams(location.search).has("edit")) expenseSpace.value = spaceTipo;
+        if(el("conta-form"))safe(atualizarFormConta);
         render();
       } catch (e) {
         console.error("Falha ao trocar de espaço:", e);
