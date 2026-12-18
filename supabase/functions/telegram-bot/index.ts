@@ -550,7 +550,7 @@ function contaValeNoMesAutoBot(c,mes){
  if(c.categoria==="Parcelado"){
   const start=c.inicio_mes||mes,n=Number(c.parcelas_total||c.parcelas||1),i=(Number(mes.slice(0,4))-Number(start.slice(0,4)))*12+Number(mes.slice(5))-Number(start.slice(5));return i>=0&&i<n;
  }
- return c.classe==="Fixa"||mes===(c.inicio_mes||mes);
+ return c.classe==="Fixa"||mes===(c.inicio_mes||mes)||Boolean(c.recorrencia_variavel_desde&&mes>=c.recorrencia_variavel_desde);
 }
 // Registra o pagamento do mês e consome 1 parcela (parcelada), igual ao
 // "Dar baixa" do app. Retorna "ok" (marcou), "ja" (já estava pago no mês)
@@ -561,6 +561,8 @@ async function marcarContaPaga(conta,mes:string,userId:string):Promise<string>{
  return result.ok?(result.data?.alterou?"ok":"ja"):"erro";
 }
 function botAmount(c,mes){
+ if(c.recorrencia_variavel_desde&&mes>=c.recorrencia_variavel_desde){const value=c.valores_mensais?.[mes];return typeof value==="number"&&Number.isFinite(value)&&value>0?value:null;}
+
  const n=Number(c.parcelas_total||c.parcelas||1),v=Number(c.valor_parcela),total=Number(c.valor_total),start=c.inicio_mes;
  const i=start?(Number(mes.slice(0,4))-Number(start.slice(0,4)))*12+Number(mes.slice(5))-Number(start.slice(5)):-1;
  return c.categoria==="Parcelado"&&i===n-1&&Math.abs(total-v*n)<=n*0.01+0.000001?Math.round((total-v*(n-1))*100)/100:v;
@@ -571,7 +573,7 @@ async function perguntarVinculoConta(userId:string,workspaceId:string,d,pendId:s
  if(!q.ok||!Array.isArray(q.data))return false;
  const paid=await sb("contas_pagamentos?mes=eq."+mes+"&select=conta_id");
  if(!paid.ok)return false;
- const candidates=q.data.filter(c=>c.compra_lancamento_id!==pendId&&(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(botAmount(c,mes)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
+ const candidates=q.data.filter(c=>c.compra_lancamento_id!==pendId&&(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round((botAmount(c,mes)??0)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
  if(!candidates.length)return false;
  const dados={...d,lancamentoId:pendId,vinculoConta:true,vinculoWorkspace:workspaceId,vinculoCandidates:candidates.map(c=>c.id)};
  const saved=await sb("telegram_pendentes?id=eq."+pendId,"PATCH",{dados});
@@ -1263,21 +1265,21 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
    const due=months.flatMap(month=>{
     const maxDay=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
     return normalized.filter(c=>contaValeNoMesAutoBot(c,month)&&!payments.some(p=>p.conta_id===c.id&&p.mes===month)&&(!query.category||(c.categoria_gasto||"Outros")===query.category))
-      .map(c=>({id:c.id,name:c.descricao,value:Math.round(botAmount(c,month)*100),
+      .map(c=>({id:c.id,name:c.descricao,value:botAmount(c,month),
          date:month+"-"+String(Math.min(Math.max(1,Number(c.dia_vencimento)||1),maxDay)).padStart(2,"0")}))
       .filter(c=>c.date>=start&&c.date<=end);
    }).sort((a,b)=>a.date.localeCompare(b.date)||String(a.name).localeCompare(String(b.name),"pt-BR"));
    resultText='<b>Próximos vencimentos · '+(query.space==='casal'?'Casal':'Pessoal')+'</b>\n'
     +botBRDate(start)+' a '+botBRDate(end)+(query.category?' · '+escHtml(query.category):'')+'\n\n'
-    +(due.length?due.length+' conta(s) sem baixa · <b>'+botMoney(due.reduce((n,c)=>n+c.value,0)/100)+'</b>\n'
-       +due.slice(0,10).map(c=>'• '+botBRDate(c.date)+' · '+escHtml(String(c.name).slice(0,100))+' · '+botMoney(c.value/100)).join('\n')
+    +(due.length?due.length+' conta(s) sem baixa · <b>'+botMoney(due.reduce((n,c)=>n+Math.round((c.value??0)*100),0)/100)+'</b>\n'
+       +due.slice(0,10).map(c=>'• '+botBRDate(c.date)+' · '+escHtml(String(c.name).slice(0,100))+' · '+(c.value==null?'Valor a confirmar':botMoney(c.value))).join('\n')
        +(due.length>10?'\nMais '+(due.length-10)+' conta(s). Veja a lista no app.':''):'Nenhuma conta sem baixa vence nesse intervalo.')
     +'\n\nInclui hoje, não inclui vencidas antes de hoje e não altera pagamentos.';
   }else if(query.kind==='pending'){
    const pending=normalized.filter(c=>contaValeNoMesAutoBot(c,query.month)&&!payments.some(p=>p.conta_id===c.id&&p.mes===query.month)&&(!query.category||(c.categoria_gasto||'Outros')===query.category)).sort((a,b)=>Number(a.dia_vencimento)-Number(b.dia_vencimento)||String(a.descricao).localeCompare(String(b.descricao),'pt-BR'));
-   const total=pending.reduce((s,c)=>s+Math.round(botAmount(c,query.month)*100),0)/100;
+   const total=pending.reduce((s,c)=>s+Math.round((botAmount(c,query.month)??0)*100),0)/100;
    const maxDay=new Date(Number(query.month.slice(0,4)),Number(query.month.slice(5)),0).getDate();
-   resultText=heading+'\n\n'+(pending.length?pending.length+' conta(s) sem baixa · <b>'+botMoney(total)+'</b>\n'+pending.slice(0,10).map(c=>'• '+escHtml(String(c.descricao).slice(0,100))+' · '+botMoney(botAmount(c,query.month))+' · vence '+String(Math.min(Number(c.dia_vencimento)||1,maxDay)).padStart(2,'0')+'/'+query.month.slice(5)).join('\n')+(pending.length>10?'\nMais '+(pending.length-10)+' conta(s). Consulte a lista completa no app.':''):'Nenhuma conta sem baixa neste mês.')+'\n\nUm gasto lançado pode ainda precisar da confirmação da baixa. Esta consulta não confirma pagamentos.';
+   resultText=heading+'\n\n'+(pending.length?pending.length+' conta(s) sem baixa · <b>'+botMoney(total)+'</b>\n'+pending.slice(0,10).map(c=>'• '+escHtml(String(c.descricao).slice(0,100))+' · '+(botAmount(c,query.month)==null?'Valor a confirmar':botMoney(botAmount(c,query.month)))+' · vence '+String(Math.min(Number(c.dia_vencimento)||1,maxDay)).padStart(2,'0')+'/'+query.month.slice(5)).join('\n')+(pending.length>10?'\nMais '+(pending.length-10)+' conta(s). Consulte a lista completa no app.':''):'Nenhuma conta sem baixa neste mês.')+'\n\nUm gasto lançado pode ainda precisar da confirmação da baixa. Esta consulta não confirma pagamentos.';
   }else{
    const [expenses,decisions,fixed]=await Promise.all([
     consultationRows('lancamentos?workspace_id=eq.'+workspace+'&select=*&order=id.asc'),
@@ -1703,7 +1705,7 @@ serve(async (req) => {
         if(ws!==row.user_id&&ws!==casal)return new Response("ok");
         const q=await sb("contas?workspace_id=eq."+ws+"&select=*"),paid=await sb("contas_pagamentos?mes=eq."+mes+"&select=conta_id");
         if(!q.ok||!paid.ok){await send(cb.message.chat.id,"Gasto salvo. Não consegui consultar as contas; revise pelo app.");return new Response("ok");}
-        const candidates=q.data.filter(c=>d.vinculoCandidates?.includes(c.id)&&(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round(botAmount(c,mes)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
+        const candidates=q.data.filter(c=>d.vinculoCandidates?.includes(c.id)&&(contaValeNoMesAutoBot(c,mes)||paid.data?.some(p=>p.conta_id===c.id))&&Math.round((botAmount(c,mes)??0)*100)===Math.round(Number(d.valor)*100)&&accountMatchName(c.descricao)===accountMatchName(d.loja));
         const chosen=terceiro==="outro"?null:q.data.find(c=>c.id===d.vinculoCandidates?.[Number(terceiro)]&&candidates.some(x=>x.id===c.id));
         if(terceiro!=="outro"&&!chosen){await send(cb.message.chat.id,"A conta mudou desde a pergunta. O gasto permanece salvo; confira o vínculo pelo app.");return new Response("ok");}
         for(const c of candidates){
