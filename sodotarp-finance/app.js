@@ -1400,9 +1400,14 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   card.sub.textContent=compact?(personal?"Só Pessoal · rateio separado":"Só crédito do Casal"):
    monthName(month)+" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":"");
   if(joint){
-   const items=["Sicoob Conjunta: "+brl(joint.primary/100),"Outros cartões: "+brl(joint.otherCents/100)];
-   if(joint.unallocated)items.push("Sem detalhe: "+brl(joint.unallocated/100));
-   card.sub.append(document.createElement("br"),items.join(" · "));
+   const items=[["Sicoob Conjunta",joint.primary],["Outros cartões",joint.otherCents]];
+   if(joint.unallocated)items.push(["Sem detalhe",joint.unallocated]);
+   card.sub.append(document.createElement("br"));
+   items.forEach(([label,cents],i)=>{
+    const amount=document.createElement("strong");
+    amount.textContent=brl(cents/100);
+    card.sub.append((i?" · ":"")+label+": ",amount);
+   });
   }
  };
  const drawCommitted=projection=>{
