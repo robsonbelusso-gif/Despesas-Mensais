@@ -1389,6 +1389,27 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   compact?("Soma as entradas e desconta os gastos e vencimentos do mês, inclusive faturas de crédito e contas ainda previstas. "+(personal?"Inclui tua parte das contas do Casal. ":"Inclui os totais pessoais autorizados. ")+"Por isso não é apenas Entrada menos Saiu da conta. Não é saldo bancário e não traz a sobra do mês anterior."):null);
  const balanceHelp="Entradas autorizadas dos dois menos os gastos do Casal previstos para o mês, inclusive faturas e contas ainda a pagar. Só desconta as contas pessoais quando os dois autorizam. Não é saldo bancário.";
  const balance=standardBalance||add("balance","Sobra prevista","Consultando…","Do mês selecionado",balanceHelp);
+ // Only explain the values already included by the projection. Do not load
+ // additional totals or show individual members' entries or personal bills.
+ let balanceDetails=null,balanceParts=null;
+ const explainBalance=(items,result)=>{
+  if(!compact)return;
+  if(!balanceDetails){
+   balanceDetails=document.createElement("details");
+   balanceDetails.className="sub";
+   const label=document.createElement("summary");label.textContent="Ver cálculo da sobra";
+   balanceParts=document.createElement("div");
+   balanceDetails.append(label,balanceParts);balance.card.append(balanceDetails);
+  }
+  const row=(label,cents,total=false)=>{
+   const line=document.createElement("div"),value=document.createElement("strong");
+   value.textContent=brl(cents/100);
+   line.append(label+": ",value);
+   if(total)line.style.marginTop=".25rem";
+   return line;
+  };
+  balanceParts.replaceChildren(...items.map(([label,cents])=>row(label,cents)),row("Sobra prevista",result,true));
+ };
  const createShareCard=()=>add("couple-share","Minha parte do Casal","","Contas pagas ou previstas",
    "Soma a tua parte nas contas do Casal e, nos cartões com rateio habilitado, metade das compras avulsas no crédito pelo mês da fatura. Já entra na Sobra prevista; não some outra vez. Não entra nos cartões de crédito do Pessoal.");
  let shareCard=compact&&personal&&shared&&shared.accounts.length?createShareCard():null;
@@ -1453,6 +1474,10 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    const result=(incoming-projected.month.cents-avulsoPart)/100;
    balance.amount.textContent=brl(result);balance.amount.style.color=result<0?"var(--danger)":"";
    balance.sub.textContent=balanceNote+(partial||(!compact&&projected.month.unknownCount)?" Projeção parcial.":"");
+   const sharedPart=projected.month.sharedCents+avulsoPart;
+   const parts=[["Entradas do Pessoal",incoming],["Saídas previstas do Pessoal",-(projected.month.cents-projected.month.sharedCents)]];
+   if(sharedPart)parts.push(["Minha parte do Casal",-sharedPart]);
+   explainBalance(parts,incoming-projected.month.cents-avulsoPart);
   };
   apply();
   const selectedWs=Store.space?.workspaceId;
@@ -1515,6 +1540,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
     if(coupleOnly<0)balance.amount.style.color="var(--danger)";
     balance.sub.textContent="Só o Casal · contas pessoais não incluídas";
     balance.info.dataset.info=balanceHelp+" Sobra só do Casal: "+brl(coupleOnly)+". Contas pessoais não incluídas.";
+    explainBalance([["Entradas autorizadas do Casal",incoming],["Saídas previstas do Casal",-p.month.cents]],incoming-p.month.cents);
     return;
    }
    balance.sub.textContent="Inclui contas pessoais compartilhadas";
@@ -1525,6 +1551,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   if(!compact){out.amount.textContent=brl(total/100);out.sub.textContent="Despesas do Casal por vencimento e contas pessoais autorizadas. "+estimate(p.month);}
   if(incoming==null){balance.amount.textContent="Aguardando autorização";return;}
   const result=(incoming-total)/100;balance.amount.textContent=brl(result);if(result<0)balance.amount.style.color="var(--danger)";
+  explainBalance([["Entradas autorizadas do Casal",incoming],["Saídas previstas do Casal",-p.month.cents],["Contas pessoais compartilhadas",-personalBills]],incoming-total);
   if(!compact&&p.month.unknownCount)balance.sub.textContent+=" Projeção parcial.";
  }).catch(()=>{
   if(!stillCurrent())return;
