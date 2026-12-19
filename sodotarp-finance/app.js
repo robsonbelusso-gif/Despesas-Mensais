@@ -4632,20 +4632,17 @@ function syncManualExpenseChoices(event){
   if(manualEntryDate(date)){override.min=month;override.max=addMonths(month,2);}
   else{override.removeAttribute("min");override.removeAttribute("max");}
  }
- const cutoff=value==="Crédito"&&!unchanged&&Boolean(dateCycle?.atCutoff);
- const confirm=el("f-gasto-confirma-corte"),row=el("gasto-confirma-corte"),hint=el("gasto-ciclo-aviso");
- const signature=[scope,value,select.value,card?.id,card?.fechamento_dia,card?.vencimento_dia,date].join("|");
- if(form._manualExpenseConfirmation!==signature){confirm.checked=false;form._manualExpenseConfirmation=signature;}
- row.hidden=!cutoff;confirm.disabled=!cutoff;confirm.required=cutoff;
+ const hint=el("gasto-ciclo-aviso");
  hint.textContent=gateNew&&policy.mode==="pending"?"Conferindo os cartões deste espaço…":
    gateNew&&policy.mode==="unavailable"?ENTRY_CARD_POLICY_UNAVAILABLE+" Troque a forma de pagamento para tentar novamente.":
    gateNew&&policy.mode==="restricted"&&!allowed.length?"Não há cartão autorizado para este novo gasto. Escolha outra forma de pagamento.":
-   cutoff?"A compra foi no dia do fechamento estimado. Confira em qual fatura entrou. O Finance não consulta o banco.":
    override&&!override.disabled&&override.value?"O mês informado vale para a fatura. A data da compra no Histórico não muda.":
+   value==="Crédito"&&dateCycle?"Fatura estimada: "+monthName(dateCycle.dueMonth)+" · vence em "+formatISODate(dateCycle.dueDate)+
+    (dateCycle.atCutoff?". A compra no dia do fechamento ainda entra neste ciclo estimado. Se o banco mostrar outro mês, ajuste abaixo.":". Confira com o banco."):
    value==="Crédito"&&!card?"Escolha um cartão cadastrado neste espaço. Para adicionar um, abra Cartões.":
    value==="Crédito"&&!projectionInvoiceCycle(date,card)&&manualEntryDate(date)?"Cartão sem ciclo configurado: o gasto será salvo, mas não entra na projeção de faturas até configurar o ciclo.":
    legacyMethod?"Forma antiga preservada neste lançamento. Se quiser corrigi-la, escolha Crédito, Débito, Pix ou Dinheiro.":"";
- return {card,cutoff};
+ return {card};
 }
 function setManualExpenseLegacyOptions(form,tx){
  form._manualExpenseEdit=tx;
@@ -4829,10 +4826,6 @@ function initForm() {
     const keepOldCard=unchangedPayment&&data===editTx.data;
     if((pagamento==="Crédito"||pagamento==="Débito"&&chosenCard)&&!checkedCard&&!keepOldCard){
       setText("form-msg",pagamento==="Crédito"?"Crédito precisa de um cartão cadastrado neste espaço. Confira a opção em Cartões.":"Escolha uma conta deste espaço ou deixe Sem conta indicada.");return;
-    }
-    const {cutoff}=syncManualExpenseChoices();
-    if(cutoff&&!el("f-gasto-confirma-corte")?.checked){
-      setText("form-msg","Confira a fatura do banco e marque a confirmação do dia de corte antes de salvar.");return;
     }
 
     // Regra do Seiva (movement-semantics): transferência interna não é despesa.

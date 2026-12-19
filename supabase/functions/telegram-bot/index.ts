@@ -306,6 +306,36 @@ async function typedExpenseId(updateId:unknown,chatId:number,messageId:unknown,u
  const hex=Array.from(id,b=>b.toString(16).padStart(2,"0")).join("");
  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
 }
+// Preview only: web and Telegram both include the configured closing day in
+// the current cycle. Never turn an estimate into a bank-confirmed statement.
+function quickInvoicePlan(date, card) {
+ const match=String(date||"").match(/^(\d{4})-(0[1-9]|1[0-2])-(\d{2})$/);
+ const close=Number(card?.fechamento_dia), due=Number(card?.vencimento_dia);
+ if(!match||![close,due].every(d=>Number.isInteger(d)&&d>=1&&d<=31))return null;
+ const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
+ if(year<100||year>=9999)return null;
+ const maxDay=m=>new Date(Date.UTC(year,m,0)).getUTCDate();
+ if(day<1||day>maxDay(month))return null;
+ const cutoff=Math.min(close,maxDay(month)),closesIn=day<=cutoff?month:month+1;
+ const days=maxDay(closesIn);
+ const dueMonth=closesIn+(Math.min(due,days)<=Math.min(close,days)?1:0);
+ const dueDay=Math.min(due,maxDay(dueMonth));
+ const dateISO=new Date(Date.UTC(year,dueMonth-1,dueDay)).toISOString().slice(0,10);
+ return {dateISO, month:dateISO.slice(0,7), atCutoff:day===cutoff,
+  signature:[date,card.id,close,due,card.rateio_avulsos_inicio_mes||""].join("|")};
+}
+function quickInvoiceText(d){
+ if(d.pagamento!=="Crédito")return "";
+ const plan=d.invoicePlan;
+ if(!plan)return "\nFatura: sem previsão (ciclo do cartão incompleto).";
+ const [y,m,day]=plan.dateISO.split("-");
+ const split=String(d.invoiceSplitStart||"");
+ return "\nFatura estimada: "+m+"/"+y+" · vence em "+day+"/"+m+"/"+y+
+  (plan.atCutoff?"\nA compra no dia do fechamento ainda entra neste ciclo estimado. Confira com o banco.":"")+
+  (d.fastSpace==="casal"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(split)&&plan.month>=split
+  ?"\nRateio de compras avulsas deste cartão: 50/50 na projeção do Pessoal.":"");
+}
+
 async function reviewQuickExpense(opts:any){
  const d={...opts.dados,categoria:opts.categoria};
  if(!d.expenseWorkspace||!["pessoal","casal"].includes(d.fastSpace)||!expensePaymentMethod(d.pagamento)||!validExpenseAmount(d.valor)||(d.pagamento==="Crédito"&&!d.cardId)){
@@ -315,9 +345,16 @@ async function reviewQuickExpense(opts:any){
  const saved=await sb(`telegram_pendentes?id=eq.${opts.pendId}&user_id=eq.${opts.userId}`,"PATCH",{dados:next});
  if(!saved.ok){await send(opts.chatId,"Não consegui preparar a revisão. Nenhum gasto foi salvo.");return;}
  const cardNote=d.pagamento==="Débito"&&!d.cardId?" · sem conta informada":"";
- const cycleNote=d.pagamento==="Crédito"&&!d.cardCycleReady?"\nO cartão não tem ciclo completo. A fatura ficará como projeção parcial.":"";
+ const cycleNote=quickInvoiceText(d);
  const text=`Confira antes de salvar:\n<b>${escHtml(d.loja)}</b> — ${Number(d.valor).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}\nData: ${d.data.split("-").reverse().join("/")}${d.hora?" às "+escHtml(d.hora):""}\nCategoria: ${escHtml(d.categoria)}\nPagamento: ${escHtml(d.pagamento)}${d.cardId&&d.cartao?" · "+escHtml(d.cartao):cardNote}\nEspaço: ${d.fastSpace==="casal"?"Casal":"Pessoal"}${cycleNote}\n\nPara corrigir o valor, envie só o valor certo. /novo inicia outro rascunho.`;
- const keyboard={inline_keyboard:[[{text:"Confirmar lançamento",callback_data:`fst:${opts.pendId}:${revision}`}],[{text:"Descrição",callback_data:"fnm:"+opts.pendId+":"+revision},{text:"Categoria",callback_data:"fca:"+opts.pendId+":"+revision}],[{text:"Cancelar",callback_data:`cancel:${opts.pendId}`}]]};
+ const action=(text,key)=>({text,callback_data:"fra:"+opts.pendId+":"+revision+"."+key});
+ const changes=[[action("Trocar espaço","space")]];
+ if(["Crédito","Débito"].includes(d.pagamento))changes.unshift([action("Trocar cartão / conta","card")]);
+ const keyboard={inline_keyboard:[
+  [{text:"Confirmar lançamento",callback_data:"fst:"+opts.pendId+":"+revision}],
+  [{text:"Descrição",callback_data:"fnm:"+opts.pendId+":"+revision},{text:"Categoria",callback_data:"fca:"+opts.pendId+":"+revision}],
+  ...changes,[{text:"Cancelar",callback_data:"cancel:"+opts.pendId}]
+ ]};
  if(opts.messageId)await tg("editMessageText",{chat_id:opts.chatId,message_id:opts.messageId,text,parse_mode:"HTML",reply_markup:keyboard});else await send(opts.chatId,text,keyboard);
 }
 
@@ -489,7 +526,7 @@ async function readExpenseCards(userId:string,workspace:string,enforceNewExpense
    }else if(policy.data?.mode!=="legacy")return null;
   }
   const only=allowed?"&id=in.("+[...allowed.keys()].map(encodeURIComponent).join(",")+")":"";
-  const result=await sb("cartoes?workspace_id=eq."+encodeURIComponent(workspace)+only+"&select=id,nome,banco,workspace_id,fechamento_dia,vencimento_dia&order=nome.asc");
+  const result=await sb("cartoes?workspace_id=eq."+encodeURIComponent(workspace)+only+"&select=id,nome,banco,workspace_id,fechamento_dia,vencimento_dia,rateio_avulsos_inicio_mes&order=nome.asc");
   if(!result.ok||!Array.isArray(result.data))return null;
   const rows=result.data.filter(c=>c?.id&&c.workspace_id===workspace&&String(c.nome||"").trim()&&
      (!allowed||allowed.get(c.id)===c.nome)&&
@@ -559,6 +596,10 @@ async function salvarLancamento(userId:string,workspaceId:string,d:any,categoria
   const cards=await readExpenseCards(userId,workspaceId);
   const selected=d.cardWorkspace===workspaceId?cards?.find(c=>c.id===d.cardId&&c.nome===d.cartao):null;
   if(!selected)return {ok:false,status:422,data:{code:"expense_card_invalid"}};
+  if(pagamento==="Crédito"&&(
+    (quickInvoicePlan(d.data,selected)?.signature||null)!==(d.invoicePlan?.signature||null)||
+    (selected.rateio_avulsos_inicio_mes||null)!==(d.invoiceSplitStart||null)))
+   return {ok:false,status:409,data:{code:"expense_cycle_changed"}};
   cartao=selected.nome;
  }
  const nome=await nomeUsuario(userId);
@@ -734,7 +775,8 @@ async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: 
    if(cards===null){await send(opts.chatId,"Não consegui conferir os cartões deste espaço. Nada foi salvo. Tente de novo com /novo.");return;}
    const selected=scoped.cardWorkspace===scoped.expenseWorkspace?cards.find(c=>c.id===scoped.cardId&&c.nome===scoped.cartao):null;
    if(selected){
-    scoped.cardCycleReady=Number(selected.fechamento_dia)>=1&&Number(selected.vencimento_dia)>=1;
+    scoped.invoicePlan=method==="Crédito"?quickInvoicePlan(scoped.data,selected):null;
+     scoped.invoiceSplitStart=method==="Crédito"?selected.rateio_avulsos_inicio_mes||null:null;
    }else if(method==="Crédito"||(!scoped.debitNoCard&&cards.length)){
     await chooseExpenseCard(opts,scoped,cards);return;
    }else{
@@ -743,6 +785,7 @@ async function proximoPasso(opts: { chatId: number; messageId?: number; pendId: 
   }else{
    scoped.cardId=null;scoped.cardWorkspace=null;scoped.cartao=null;
   }
+  if(method!=="Crédito"){scoped.invoicePlan=null;scoped.invoiceSplitStart=null;}
   await reviewQuickExpense({...opts,dados:scoped});
 }
 const botToday=()=>new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
@@ -1692,6 +1735,21 @@ serve(async (req) => {
         if(!claim.ok||!claim.data?.length)return new Response("ok");
         await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados:d,categoria:d.categoria});return new Response("ok");
       }
+      if(acao==="fra"){
+        const d=row.dados,[revision,choice]=String(terceiro||"").split(".");
+        if(!d.fastEntry||!d.fastReady||d.savedExpense||d.levarContas||String(d.fastRevision)!==revision||
+          !/^\d{1,10}$/.test(revision||"")||!["space","card"].includes(choice))return new Response("ok");
+        if(choice==="card"&&!["Crédito","Débito"].includes(d.pagamento))return new Response("ok");
+        const next={...d,fastReady:false,nameReview:false,nameConfirmed:false,cartao:null,cardId:null,
+          cardWorkspace:null,debitNoCard:false,invoicePlan:null,invoiceSplitStart:null,
+          ...(choice==="space"?{fastSpace:null,expenseWorkspace:null}:{})};
+        const gate="&dados->>fastRevision=eq."+revision+"&dados->>fastReady=eq.true";
+        const claimed=await sb("telegram_pendentes?id=eq."+pendId+"&user_id=eq."+row.user_id+gate,"PATCH",{dados:next});
+        if(!claimed.ok){await send(cb.message.chat.id,"Não consegui continuar. Nada foi salvo.");return new Response("ok");}
+        if(!claimed.data?.length)return new Response("ok");
+        await proximoPasso({chatId:cb.message.chat.id,messageId:cb.message.message_id,pendId,userId:row.user_id,dados:next,categoria:next.categoria});
+        return new Response("ok");
+      }
       if(acao==="fst"){
         const d=row.dados;
         if(!d.fastEntry||!d.fastReady||d.savedExpense||d.levarContas||String(d.fastRevision)!==terceiro){await send(cb.message.chat.id,"Use o resumo mais recente. Não criei outro lançamento.");return new Response("ok");}
@@ -1830,7 +1888,7 @@ serve(async (req) => {
         const ins = await salvarLancamento(row.user_id, ws, {...d,lancamentoId:pendId}, d.categoria);
         if (!ins.ok) {
           const cardChanged=ins.data?.code==="expense_card_invalid";
-          const note=cardChanged?"O cartão não está mais disponível para esse lançamento. Escolha um cartão do espaço e confirme de novo. Nada foi salvo.":"Não consegui confirmar a gravação. O rascunho foi mantido; confira o app antes de tentar novamente.";
+          const note=cardChanged?"O cartão não está mais disponível para esse lançamento. Escolha um cartão do espaço e confirme de novo. Nada foi salvo.":ins.data?.code==="expense_cycle_changed"?"O ciclo ou o rateio do cartão mudou. Confira o novo resumo. Nada foi salvo.":"Não consegui confirmar a gravação. O rascunho foi mantido; confira o app antes de tentar novamente.";
           await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:note,parse_mode:"HTML"});
           if(d.fastEntry)await proximoPasso({chatId:cb.message.chat.id,pendId,userId:row.user_id,dados:cardChanged?{...d,cardId:null,cartao:null,cardWorkspace:null}:d,categoria:d.categoria});
         } else {

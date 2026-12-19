@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finance · Prévia do crédito</title>
+<style>
+body{font:17px system-ui;background:#f7f4f0;color:#292222;margin:0}main{box-sizing:border-box;max-width:600px;margin:auto;padding:24px 16px}h1{font-size:clamp(25px,7vw,34px);margin:.35em 0}p{line-height:1.45}section{border:1px solid #decdbc;border-radius:16px;background:white;padding:16px;margin:18px 0}.badge{font-size:.8em;font-weight:700;color:#863500}
+.choices{display:flex;flex-wrap:wrap;gap:8px}label{display:block;margin:8px 0;font-weight:700}select{max-width:100%;width:100%}button,select{font:inherit;min-height:44px;border-radius:9px;border:1px solid #a66940;background:#fffaf5;color:#69300d;padding:7px 10px}button.primary{background:#a44009;color:white;border-color:#a44009}
+button[aria-pressed=true]{border:2px solid #a44009;background:#fce6d4;font-weight:700}button:focus-visible,select:focus-visible{outline:3px solid #1a66a1;outline-offset:2px}pre{font:inherit;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;margin:.75em 0 1em}small{display:block;color:#5b4c42}</style>
+<main><span class="badge">PRÉVIA INTERATIVA · DADOS FICTÍCIOS</span><h1>Finance: compra no crédito</h1>
+<p>Teste o novo resumo do Telegram. Esta tela não conecta ao bot, ao banco ou ao Finance e não grava nada.</p>
+<section><label>Dia da compra em janeiro de 2027</label><div class="choices" id="days"><button data-day="10">Dia 10</button><button data-day="11">Dia 11</button><button data-day="12">Dia 12</button></div>
+<p><small>Os cartões de teste fecham no dia 11 e vencem no dia 16. A compra do dia 11 ainda entra em janeiro; a do dia 12 entra em fevereiro.</small></p>
+<div id="editor" hidden></div></section>
+<section><strong>Resumo antes de salvar</strong><pre id="summary" aria-live="polite"></pre>
+<div class="choices"><button class="primary" id="confirm">Simular confirmação</button><button id="change-card">Trocar cartão</button><button id="change-space">Trocar espaço</button></div>
+<p id="result" role="status"></p></section>
+</main>
+<script>function quickInvoicePlan(date, card) {
+ const match=String(date||"").match(/^(\d{4})-(0[1-9]|1[0-2])-(\d{2})$/);
+ const close=Number(card?.fechamento_dia), due=Number(card?.vencimento_dia);
+ if(!match||![close,due].every(d=>Number.isInteger(d)&&d>=1&&d<=31))return null;
+ const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
+ if(year<100||year>=9999)return null;
+ const maxDay=m=>new Date(Date.UTC(year,m,0)).getUTCDate();
+ if(day<1||day>maxDay(month))return null;
+ const cutoff=Math.min(close,maxDay(month)),closesIn=day<=cutoff?month:month+1;
+ const days=maxDay(closesIn);
+ const dueMonth=closesIn+(Math.min(due,days)<=Math.min(close,days)?1:0);
+ const dueDay=Math.min(due,maxDay(dueMonth));
+ const dateISO=new Date(Date.UTC(year,dueMonth-1,dueDay)).toISOString().slice(0,10);
+ return {dateISO, month:dateISO.slice(0,7), atCutoff:day===cutoff,
+  signature:[date,card.id,close,due,card.rateio_avulsos_inicio_mes||""].join("|")};
+}
+function quickInvoiceText(d){
+ if(d.pagamento!=="Crédito")return "";
+ const plan=d.invoicePlan;
+ if(!plan)return "\nFatura: sem previsão (ciclo do cartão incompleto).";
+ const [y,m,day]=plan.dateISO.split("-");
+ const split=String(d.invoiceSplitStart||"");
+ return "\nFatura estimada: "+m+"/"+y+" · vence em "+day+"/"+m+"/"+y+
+  (plan.atCutoff?"\nA compra no dia do fechamento ainda entra neste ciclo estimado. Confira com o banco.":"")+
+  (d.fastSpace==="casal"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(split)&&plan.month>=split
+  ?"\nRateio de compras avulsas deste cartão: 50/50 na projeção do Pessoal.":"");
+}
+
+
+const card=(id,nome,start=null)=>({id,nome,fechamento_dia:11,vencimento_dia:16,rateio_avulsos_inicio_mes:start});
+const cards={casal:[card("conjunto","Sicoob Conjunta","2027-01"),card("outro","Cartão do Casal (teste)")],pessoal:[card("pessoal","Mercado Pago (teste)"),card("pessoal2","Outro cartão pessoal (teste)")]};
+const els={days:document.querySelector("#days"),editor:document.querySelector("#editor"),summary:document.querySelector("#summary"),result:document.querySelector("#result")};
+let day="11",space="casal",index=0;
+function paint(){
+ const current=cards[space][index], date="2027-01-"+day;
+ const summary={pagamento:"Crédito",invoicePlan:quickInvoicePlan(date,current),invoiceSplitStart:current.rateio_avulsos_inicio_mes,fastSpace:space};
+ els.summary.textContent="Mercado de teste — R$ 120,00\nData da compra: "+day+"/01/2027\nPagamento: Crédito · "+current.nome+"\nEspaço: "+(space==="casal"?"Casal":"Pessoal")+quickInvoiceText(summary);
+ for(const btn of els.days.querySelectorAll("button"))btn.setAttribute("aria-pressed",String(btn.dataset.day===day));
+ els.result.textContent="";
+}
+function edit(labelText,choices,apply){
+ const label=document.createElement("label"), select=document.createElement("select");
+ select.id="choice";label.htmlFor=select.id;label.textContent=labelText;
+ const first=new Option("Escolher...","");first.disabled=true;first.selected=true;select.append(first);
+ choices.forEach((name,i)=>select.append(new Option(name,String(i))));
+ select.addEventListener("change",()=>{apply(Number(select.value));els.editor.hidden=true;paint()});
+ els.editor.replaceChildren(label,select);els.editor.hidden=false;select.focus();
+}
+els.days.addEventListener("click",event=>{if(event.target.dataset.day){day=event.target.dataset.day;els.editor.hidden=true;paint()}});
+document.querySelector("#change-card").addEventListener("click",()=>edit("Cartão",cards[space].map(c=>c.nome),i=>{index=i}));
+document.querySelector("#change-space").addEventListener("click",()=>edit("Espaço",["Casal","Pessoal"],i=>{space=i===0?"casal":"pessoal";index=0}));
+document.querySelector("#confirm").addEventListener("click",()=>{els.result.textContent=els.editor.hidden?"Simulação concluída. Nenhuma despesa foi registrada.":"Escolha o cartão ou espaço antes de confirmar."});
+paint();
+</script></html>
