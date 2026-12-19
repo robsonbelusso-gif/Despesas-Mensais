@@ -22,6 +22,14 @@
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
 <style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><style>
+.report-month-links{display:flex;flex-wrap:wrap;align-items:center;gap:0.375rem;margin-top:0.375rem}
+.report-month-links button,.report-filter-actions button{min-height:44px}
+.report-month-links button{min-width:44px}
+.report-filter-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;margin-block:0.5rem}
+.report-filter-actions:has(#report-clear-filters[hidden]),.report-empty-region:has(p[hidden]){margin:0}
+#report-clear-filters[hidden],#report-empty-notice[hidden],#report-comparison-scope[hidden]{display:none!important}
+#report-active-filters{overflow-wrap:anywhere}
+
 body[data-page="relatorio"]:not(:has(button[data-espaco="casal"].active)) :is(#periodo-card,.report-person-filter){display:none}
 body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 </style>
@@ -57,10 +65,21 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
   <section class="card finance-page-head report-clean-head">
     <div class="finance-head-row">
       <div><h2 id="rel-mes-titulo">Relatório</h2><p class="muted">Compare o mês e veja onde os gastos mudaram.</p></div>
-      <div class="finance-primary-filter"><label for="f-mes-rel">Mês do relatório</label><select id="f-mes-rel"></select></div>
+      <div class="finance-primary-filter">
+        <label for="f-mes-rel">Mês do relatório</label><select id="f-mes-rel"></select>
+        <div class="report-month-links" role="group" aria-label="Navegar entre meses do relatório">
+          <button type="button" class="btn-ghost" id="report-month-prev" aria-label="Ir para o mês anterior" aria-controls="f-mes-rel">←</button>
+          <button type="button" class="btn-ghost" id="report-month-now" aria-controls="f-mes-rel">Mês atual</button>
+          <button type="button" class="btn-ghost" id="report-month-next" aria-label="Ir para o próximo mês" aria-controls="f-mes-rel">→</button>
+        </div>
+      </div>
+    </div>
+    <div class="report-filter-actions">
+      <span id="report-active-filters" class="muted" role="status"></span>
+      <button type="button" class="btn-ghost" id="report-clear-filters" hidden>Limpar filtros de gastos</button>
     </div>
     <details class="filter-panel finance-header-filters" id="dashboard-filters">
-      <summary>Filtros</summary>
+      <summary id="report-filters-summary">Filtros</summary>
       <div class="finance-filter-grid">
         <div><label for="dash-categoria">Categoria</label><select id="dash-categoria"></select></div>
         <div><label for="dash-pagamento">Pagamento</label><select id="dash-pagamento"></select></div>
@@ -86,7 +105,9 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
       </details>
     </details>
   </section>
+  <div class="report-empty-region" role="status"><p class="card muted" id="report-empty-notice" hidden></p></div>
   <section class="card report-compare-card" aria-label="Comparação com o mês anterior">
+    <p class="muted" id="report-comparison-scope" hidden></p>
     <div class="kpis report-comparison">
       <div class="kpi"><div class="label">Gasto no mês <button class="info-btn" type="button" data-info="Lançamentos e contas pagas, sem duplicar correspondências de nome, valor e mês. Contas pagas usam seu mês de competência." aria-label="O que é isto?">i</button></div><div class="value" id="rel-total">—</div><div class="sub" id="rel-total-sub"></div></div>
       <div class="kpi"><div class="label">Mês anterior <button class="info-btn" type="button" data-info="Total gasto no mês anterior ao escolhido, para comparar." aria-label="O que é isto?">i</button></div><div class="value" id="rel-ant">—</div><div class="sub" id="rel-ant-sub"></div></div>
@@ -177,7 +198,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-vigencia-fixa1"></script>
+<script src="app.js?v=20261219-relatorio-filtros1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>

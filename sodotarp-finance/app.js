@@ -1813,18 +1813,42 @@ function renderPlannedTotals(){
  const report=el("dashboard-open-report");
  if(report)report.href="relatorio.html?mes="+encodeURIComponent(mes);
 }
+const historyView = { recordType: "todos", dayOrder: "recent" };
+function visibleHistoryRows(){
+  return filteredTx()
+    .filter(t=>historyView.recordType==="todos" || Boolean(t.historico)===(historyView.recordType==="historico"))
+    .sort((a,b)=>historyView.dayOrder==="oldest" ? a.data.localeCompare(b.data)||sortTxDesc(a,b) : sortTxDesc(a,b));
+}
+function renderHistoryDayOptions(days){
+  const select=el("history-jump"), go=el("history-jump-go");
+  if(!select||!go)return;
+  const values=[...days.keys()], current=select.value;
+  const signature=values.join(",");
+  if(select.dataset.days!==signature){
+    select.replaceChildren(new Option("Selecione um dia",""),...values.map(day=>new Option(formatISODate(day),day)));
+    select.dataset.days=signature;
+  }
+  select.value=days.has(current)?current:"";
+  select.disabled=!values.length;
+  go.disabled=!select.value;
+  el("history-export-results").disabled=!values.length;
+}
 function renderList() {
   const body = el("tx-body");
   if (!body) return;
-  const list = filteredTx().slice().sort(sortTxDesc);
+  const list = visibleHistoryRows();
+  const openDetails=new Set([...body.querySelectorAll("details[data-expense-id][open]")].map(d=>d.dataset.expenseId));
+  const focusBefore=document.activeElement;
+  const focusedDetail=body.contains(focusBefore)?focusBefore.closest("details[data-expense-id]"):null;
   renderExpenseTotals(list,"list-expense-totals");
   setText("list-count", `${list.length} lançamentos · ${brl(list.reduce((s, t) => s + t.valor, 0))}`);
   const days=new Map();
   for(const t of list){if(!days.has(t.data))days.set(t.data,[]);days.get(t.data).push(t);}
+  renderHistoryDayOptions(days);
   body.innerHTML=[...days].map(([date,items],index)=>{
     const total=items.reduce((sum,t)=>sum+Number(t.valor),0);
     return `<section class="expense-day" aria-labelledby="expense-day-${index}">
-      <div class="expense-day-heading"><h3 id="expense-day-${index}">${fixaEscape(formatISODate(date))}<span>${items.length} lançamento${items.length===1?"":"s"}</span></h3><span class="expense-day-total">${brl(total)} <small>no dia</small></span></div>
+      <div class="expense-day-heading"><h3 id="expense-day-${index}" tabindex="-1" data-expense-day="${fixaEscape(date)}">${fixaEscape(formatISODate(date))}<span>${items.length} lançamento${items.length===1?"":"s"}</span></h3><span class="expense-day-total">${brl(total)} <small>no dia</small></span></div>
       <ul class="expense-items">${items.map(t=>{
         const card=String(t.cartao||"").trim(),payment=String(t.pagamento||"").trim();
         const paymentLabel=[payment,!/^(não identificado|não se aplica|pix\/dinheiro)$/i.test(card)?card:""].filter(Boolean).join(" · ");
@@ -1832,7 +1856,7 @@ function renderList() {
           <div class="expense-item-heading"><h4>${fixaEscape(t.local||"Sem descrição")}</h4><strong class="expense-item-amount">${brl(t.valor)}</strong></div>
           <div class="expense-item-meta"><span class="expense-category">${fixaEscape(t.categoria||"Outros")}</span>${isFixo(t)?'<span class="expense-fixed">Fixa</span>':""}<span>${fixaEscape(nomeExibido(t.pessoa))}</span>${t.hora?`<time>${fixaEscape(t.hora)}</time>`:""}</div>
           <p class="expense-payment">${fixaEscape(paymentLabel||"Pagamento a conferir")}</p>
-          <details class="expense-detail"><summary>Ver detalhes<span class="sr-only"> de ${fixaEscape(t.local||"lançamento")}</span></summary>
+          <details class="expense-detail" data-expense-id="${fixaEscape(t.id)}"${openDetails.has(String(t.id))?" open":""}><summary>Ver detalhes<span class="sr-only"> de ${fixaEscape(t.local||"lançamento")}</span></summary>
             <dl><div><dt>Data</dt><dd>${fixaEscape(formatISODate(t.data))}${t.hora?" · "+fixaEscape(t.hora):""}</dd></div><div><dt>Forma de pagamento</dt><dd>${fixaEscape(payment||"Não informada")}</dd></div><div><dt>Cartão / conta</dt><dd>${fixaEscape(card||"Não informado")}</dd></div><div><dt>Origem</dt><dd>${t.historico?"Histórico importado":fixaEscape(t.origem||"Lançamento registrado")}</dd></div></dl>
             ${t.historico?'<p class="muted expense-history-note">Registro histórico disponível para consulta.</p>':""}
             <div class="expense-item-actions">${(t.kind||"expense")==="expense"?`<button class="btn-ghost btn-mini" type="button" data-repeat="${fixaEscape(t.id)}" aria-label="Repetir ${fixaEscape(t.local)}">Repetir gasto</button>`:""}${t.historico?"":`<button class="btn-ghost btn-mini" type="button" data-edit="${fixaEscape(t.id)}" aria-label="Editar ${fixaEscape(t.local)}">Editar</button><button class="btn-link" type="button" data-del="${fixaEscape(t.id)}" aria-label="Excluir ${fixaEscape(t.local)}">Excluir</button>`}</div>
@@ -1840,6 +1864,11 @@ function renderList() {
         </article></li>`;
       }).join("")}</ul></section>`;
   }).join("")||'<div class="expense-empty"><h3>Nenhum lançamento encontrado</h3><p>Confira o período e os filtros ou registre um novo gasto.</p><a class="btn-ghost" href="lancar.html">Lançar gasto</a></div>';
+  if(focusedDetail){
+    const equivalent=[...body.querySelectorAll("details[data-expense-id]")].find(d=>d.dataset.expenseId===focusedDetail.dataset.expenseId);
+    const control=["data-repeat","data-edit","data-del"].find(name=>focusBefore.hasAttribute(name));
+    (equivalent?.querySelector(control?`[${control}]`:"summary")||el("f-busca"))?.focus({preventScroll:true});
+  }
   body.querySelectorAll("[data-repeat]").forEach(button=>button.addEventListener("click",()=>{location.href="lancar.html?repetir="+encodeURIComponent(button.dataset.repeat);}));
   document.querySelectorAll("[data-edit]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -3491,11 +3520,41 @@ function initReport() {
   sel.value=requested && months.includes(requested) ? requested : cur;
   reportMes = sel.value;
   void carregarMembrosCasal().then(()=>{if(typeof renderCoupleSummary==="function")renderCoupleSummary();});
-  sel.addEventListener("change", () => {
-    reportMes = sel.value;
+  function syncMonthNavigation() {
+    const buttons=[["report-month-prev",1],["report-month-next",-1]];
+    for(const [id,offset] of buttons){
+      const button=el(id), option=sel.options[sel.selectedIndex+offset];
+      if(!button)continue;
+      button.disabled=!option;
+      button.title=option ? option.textContent : "";
+    }
+  }
+  function showMonth(){
+    reportMes=sel.value;
+    syncMonthNavigation();
+    // Preserva os outros parâmetros, o fragmento e o estado da navegação.
+    const url=new URL(location.href);
+    url.searchParams.set("mes",reportMes);
+    try { history.replaceState(history.state,"",url); } catch { /* ainda permite usar o seletor */ }
     render();
     if(typeof renderCoupleSummary==="function")renderCoupleSummary();
+  }
+  sel.addEventListener("change",showMonth);
+  function stepMonth(buttonId,offset){
+    el(buttonId)?.addEventListener("click",()=>{
+      const option=sel.options[sel.selectedIndex+offset];
+      if(option){sel.value=option.value;showMonth();}
+    });
+  }
+  stepMonth("report-month-prev",1);
+  stepMonth("report-month-next",-1);
+  el("report-month-now")?.addEventListener("click",()=>{sel.value=cur;showMonth();});
+  el("report-clear-filters")?.addEventListener("click",()=>{
+    for(const [id] of REPORT_EXPENSE_FILTERS) if(el(id))el(id).value="";
+    render();
+    el("report-filters-summary")?.focus();
   });
+  syncMonthNavigation();
 }
 
 function reportCategoryChanges(current,previous){
@@ -3512,10 +3571,39 @@ function renderReportComparison(current,previous,total,totalAnt){
  host.innerHTML=changes.slice(0,6).map(r=>'<li class="report-change-row"><div><h3>'+fixaEscape(r.category)+'</h3><p>'+brl(r.previous)+' → '+brl(r.current)+'</p></div><div class="report-change-amount" data-direction="'+(r.change>0?"up":"down")+'"><strong>'+(r.change>0?"+ ":"− ")+brl(Math.abs(r.change))+'</strong><span>'+(r.previous>0?Math.abs(r.change/r.previous*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% de '+(r.change>0?'aumento':'redução'):'Sem base anterior')+'</span></div></li>').join("")||'<li class="report-change-empty">Nenhuma variação de valor entre as categorias destes dois meses.</li>';
 }
 
-function reportFilteredTransactions(all) {
-  if(!el("dashboard-filters"))return all;
-  const filters = [["dash-categoria","categoria"],["dash-pagamento","pagamento"],["dash-pessoa","pessoa"]];
-  return all.filter(t=>filters.every(([id,key])=>!el(id)?.value || t[key]===el(id).value));
+const REPORT_EXPENSE_FILTERS = [["dash-categoria","categoria"],["dash-pagamento","pagamento"],["dash-pessoa","pessoa"]];
+function reportActiveFilters() {
+  if(!el("dashboard-filters"))return [];
+  return REPORT_EXPENSE_FILTERS.flatMap(([id,key])=>{
+    const select=el(id);
+    return select?.value ? [{key,value:select.value,label:select.selectedOptions[0]?.textContent||select.value}] : [];
+  });
+}
+function reportFilteredTransactions(all,filters=reportActiveFilters()) {
+  return all.filter(t=>filters.every(({key,value})=>t[key]===value));
+}
+function renderReportFilterState(filters,unfilteredMonthCount,filteredMonthCount){
+  const detail=filters.map(({label})=>label).join(" · ");
+  const status=el("report-active-filters"),clear=el("report-clear-filters");
+  if(status){
+    const label=filters.length ? "Em uso: "+detail : "";
+    if(status.textContent!==label) status.textContent=label;
+  }
+  if(clear)clear.hidden=!filters.length;
+  const notice=el("report-empty-notice");
+  if(notice){
+    const message=filteredMonthCount ? "" : unfilteredMonthCount
+      ? "Nenhum gasto corresponde a esses filtros. Limpe ou ajuste os filtros para ver outros lançamentos."
+      : "Ainda não há gastos lançados em "+monthName(reportMes)+" neste espaço.";
+    if(notice.textContent!==message)notice.textContent=message;
+    notice.hidden=!message;
+  }
+  const comparison=el("report-comparison-scope");
+  if(comparison){
+    comparison.hidden=!filters.length;
+    const message=filters.length ? "A comparação usa os mesmos filtros de gastos nos dois meses." : "";
+    if(comparison.textContent!==message)comparison.textContent=message;
+  }
 }
 
 function syncReportFilterOptions(all) {
@@ -3539,9 +3627,12 @@ function syncReportFilterOptions(all) {
 function renderReport() {
   if (!el("rel-total")) return;
   if (!reportMes) reportMes = currentMonth();
-  const all = reportFilteredTransactions(realizedLedger().transactions);
+  const ledger=realizedLedger().transactions;
+  const activeFilters=reportActiveFilters();
+  const all = reportFilteredTransactions(ledger,activeFilters);
   const mesTx = all.filter((t) => monthOfDate(t.data) === reportMes);
   const antTx = all.filter((t) => monthOfDate(t.data) === prevMonth(reportMes));
+  renderReportFilterState(activeFilters,ledger.filter(t=>monthOfDate(t.data)===reportMes).length,mesTx.length);
   const total = mesTx.reduce((s, t) => s + t.valor, 0);
   const totalAnt = antTx.reduce((s, t) => s + t.valor, 0);
   const diff = total - totalAnt;
@@ -4632,20 +4723,17 @@ function syncManualExpenseChoices(event){
   if(manualEntryDate(date)){override.min=month;override.max=addMonths(month,2);}
   else{override.removeAttribute("min");override.removeAttribute("max");}
  }
- const cutoff=value==="Crédito"&&!unchanged&&Boolean(dateCycle?.atCutoff);
- const confirm=el("f-gasto-confirma-corte"),row=el("gasto-confirma-corte"),hint=el("gasto-ciclo-aviso");
- const signature=[scope,value,select.value,card?.id,card?.fechamento_dia,card?.vencimento_dia,date].join("|");
- if(form._manualExpenseConfirmation!==signature){confirm.checked=false;form._manualExpenseConfirmation=signature;}
- row.hidden=!cutoff;confirm.disabled=!cutoff;confirm.required=cutoff;
+ const hint=el("gasto-ciclo-aviso");
  hint.textContent=gateNew&&policy.mode==="pending"?"Conferindo os cartões deste espaço…":
    gateNew&&policy.mode==="unavailable"?ENTRY_CARD_POLICY_UNAVAILABLE+" Troque a forma de pagamento para tentar novamente.":
    gateNew&&policy.mode==="restricted"&&!allowed.length?"Não há cartão autorizado para este novo gasto. Escolha outra forma de pagamento.":
-   cutoff?"A compra foi no dia do fechamento estimado. Confira em qual fatura entrou. O Finance não consulta o banco.":
    override&&!override.disabled&&override.value?"O mês informado vale para a fatura. A data da compra no Histórico não muda.":
+   value==="Crédito"&&dateCycle?"Fatura estimada: "+monthName(dateCycle.dueMonth)+" · vence em "+formatISODate(dateCycle.dueDate)+
+    (dateCycle.atCutoff?". A compra no dia do fechamento ainda entra neste ciclo estimado. Se o banco mostrar outro mês, ajuste abaixo.":". Confira com o banco."):
    value==="Crédito"&&!card?"Escolha um cartão cadastrado neste espaço. Para adicionar um, abra Cartões.":
    value==="Crédito"&&!projectionInvoiceCycle(date,card)&&manualEntryDate(date)?"Cartão sem ciclo configurado: o gasto será salvo, mas não entra na projeção de faturas até configurar o ciclo.":
    legacyMethod?"Forma antiga preservada neste lançamento. Se quiser corrigi-la, escolha Crédito, Débito, Pix ou Dinheiro.":"";
- return {card,cutoff};
+ return {card};
 }
 function setManualExpenseLegacyOptions(form,tx){
  form._manualExpenseEdit=tx;
@@ -4830,10 +4918,6 @@ function initForm() {
     if((pagamento==="Crédito"||pagamento==="Débito"&&chosenCard)&&!checkedCard&&!keepOldCard){
       setText("form-msg",pagamento==="Crédito"?"Crédito precisa de um cartão cadastrado neste espaço. Confira a opção em Cartões.":"Escolha uma conta deste espaço ou deixe Sem conta indicada.");return;
     }
-    const {cutoff}=syncManualExpenseChoices();
-    if(cutoff&&!el("f-gasto-confirma-corte")?.checked){
-      setText("form-msg","Confira a fatura do banco e marque a confirmação do dia de corte antes de salvar.");return;
-    }
 
     // Regra do Seiva (movement-semantics): transferência interna não é despesa.
     const kind = classifyMovement({ rail: railOf(pagamento), direction: "out", verifiedInternal: interna });
@@ -4957,9 +5041,17 @@ function toCSVRow(t) {
   const q = (s) => String(s).includes(";") ? `"${String(s).replace(/"/g, '""')}"` : String(s);
   return [t.data, t.hora || "", t.pessoa, t.origem, t.pagamento, q(t.local), brNum(t.valor), q(t.cartao), q(t.categoria)].join(";");
 }
-function downloadCSV(rows, filename) {
+function toHistoryExportRow(t){
+  const safeText=(value)=>{
+    let text=String(value??"");
+    if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text))text="'"+text;
+    return /[;"\r\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;
+  };
+  return [t.data,t.hora,t.pessoa,t.origem,t.pagamento,t.local,brNum(t.valor),t.cartao,t.categoria].map(safeText).join(";");
+}
+function downloadCSV(rows, filename, safeHistory = false) {
   const header = "data;hora;pessoa;origem;pagamento;local;valor;cartao;categoria";
-  const blob = new Blob(["\ufeff" + header + "\n" + rows.map(toCSVRow).join("\n")], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["\ufeff" + header + "\n" + rows.map(safeHistory?toHistoryExportRow:toCSVRow).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;
@@ -4992,6 +5084,18 @@ function initFilters() {
   bind("f-mes", "mes"); bind("f-pessoa", "pessoa"); bind("f-categoria-f", "categoria");
   bind("f-pagamento-f", "pagamento"); bind("f-cartao-f", "cartao");
   el("f-busca").addEventListener("input", () => { state.busca = el("f-busca").value; render(); });
+  el("history-record-type")?.addEventListener("change",event=>{historyView.recordType=event.target.value;render();});
+  el("history-sort")?.addEventListener("change",event=>{historyView.dayOrder=event.target.value;renderList();});
+  el("history-jump")?.addEventListener("change",event=>{el("history-jump-go").disabled=!event.target.value;});
+  el("history-jump-go")?.addEventListener("click",()=>{
+    const selected=el("history-jump").value;
+    const heading=[...el("tx-body").querySelectorAll("[data-expense-day]")].find(node=>node.dataset.expenseDay===selected);
+    heading?.focus({preventScroll:true});heading?.scrollIntoView({block:"start"});
+  });
+  el("history-export-results")?.addEventListener("click",()=>{
+    const rows=visibleHistoryRows();
+    if(rows.length)downloadCSV(rows,"gastos_resultados.csv",true);
+  });
   el("btn-export-novos").addEventListener("click", () => {
     const soApp = appTx(novos).filter((t) => t.kind === "expense");
     if (!soApp.length) { alert("Ainda não há lançamentos novos neste app para exportar."); return; }

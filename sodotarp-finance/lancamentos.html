@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancamentos.html">
 <link rel="stylesheet" href="styles.css?v=20261218-clean1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="expenses.css?v=148">
+<link rel="stylesheet" href="expenses.css?v=20261219-historico1">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/sodotarp-orange-192.png?v=family-1">
 <link rel="apple-touch-icon" href="icons/sodotarp-orange-180.png?v=family-1">
 <link rel="manifest" href="manifest.json?v=family-1">
@@ -60,6 +60,7 @@
         <div><label for="f-categoria-f">Categoria</label><select id="f-categoria-f"></select></div>
         <div><label for="f-pagamento-f">Forma de pagamento</label><select id="f-pagamento-f"></select></div>
         <div><label for="f-cartao-f">Cartão ou conta</label><select id="f-cartao-f"></select></div>
+        <div><label for="history-record-type">Tipo de registro</label><select id="history-record-type"><option value="todos">Todos os registros</option><option value="historico">Histórico importado</option><option value="app">Registrado no aplicativo</option></select></div>
         <div><label for="f-busca">Buscar</label><input id="f-busca" type="search" placeholder="Descrição, valor ou categoria"></div>
       </div>
     </div>
@@ -67,6 +68,11 @@
   <section class="card">
     <p class="muted" id="list-count" role="status" aria-live="polite"></p>
     <section aria-labelledby="list-expense-heading"><h2 id="list-expense-heading">Totais dos resultados</h2><div class="kpis" id="list-expense-totals"></div></section>
+    <div class="expense-result-controls">
+      <div><label for="history-sort">Ordem dos dias</label><select id="history-sort"><option value="recent">Mais recentes primeiro</option><option value="oldest">Mais antigos primeiro</option></select></div>
+      <div class="expense-day-jump"><div><label for="history-jump">Dia nos resultados</label><select id="history-jump" disabled><option value="">Selecione um dia</option></select></div><button class="btn-ghost" type="button" id="history-jump-go" disabled>Ir para o dia</button></div>
+      <button class="btn-ghost" type="button" id="history-export-results" disabled>Exportar resultados (CSV)</button>
+    </div>
     <section id="expense-list" aria-label="Lançamentos por dia"><div id="tx-body"></div></section>
     <div class="actions">
       <button class="btn-ghost" id="btn-atualizar" type="button">🔄 Atualizar</button>
@@ -96,7 +102,7 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261218-vigencia-fixa1"></script>
+<script src="app.js?v=20261219-historico1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=150"></script>
