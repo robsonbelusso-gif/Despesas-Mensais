@@ -1,6 +1,5 @@
 // Sodotarp Finance — Bot do Telegram (v80)
-// Gasto por texto/foto com confirmação; contas mensais e parcelas usam contas.
-// Valor TOTAL, primeiro pagamento e data do gasto são escolhas separadas.
+// O bot confirma gastos avulsos por texto ou foto; contas programadas ficam no app.
 // Rascunho revisável, idempotência por UUID e espaço autorizado no salvamento.
 // Regras de digitação: o gasto precisa de valor + descrição. Só o número
 // não lança nada — o bot pergunta a descrição. Frases de correção
