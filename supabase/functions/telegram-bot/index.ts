@@ -1,6 +1,5 @@
 // Sodotarp Finance — Bot do Telegram (v80)
-// Gasto por texto/foto com confirmação; contas mensais e parcelas usam contas.
-// Valor TOTAL, primeiro pagamento e data do gasto são escolhas separadas.
+// O bot confirma gastos avulsos por texto ou foto; contas programadas ficam no app.
 // Rascunho revisável, idempotência por UUID e espaço autorizado no salvamento.
 // Regras de digitação: o gasto precisa de valor + descrição. Só o número
 // não lança nada — o bot pergunta a descrição. Frases de correção
@@ -353,12 +352,14 @@ function naturalExpenseDate(text:string):{text:string,date:string|null,error?:st
  return {text:(text.slice(0,pos)+" "+text.slice(pos+match[0].length)).replace(/\s*[,;]\s*$/u,"").replace(/\s+/gu," ").trim(),date};
 }
 
+const scheduledExpenseGuide = "Para cadastrar uma conta mensal ou compras parceladas, abra Despesas programadas no Sodotarp Finance. Nada foi salvo por aqui.";
+
 function directionOrInstallmentHint(text:string):string|null{
  const t=normalizar(text);
  if(/^(?:(?:ontem|hoje|anteontem) )?(?:(?:eu )?recebi|(?:me )?pagaram|entrou|caiu|(?:cadastrar|registrar|lancar) (?:a )?(?:entrada|receita))\b/.test(t))
   return "Entendi que é uma entrada, não um gasto. O Telegram ainda não registra recebimentos avulsos, e Entradas no app é a base mensal. Não salvei nada.";
  if(/^\s*(?!\/).*?\b\d+\s*x\s*(?:de\s*)?(?:R\$\s*)?\d/iu.test(text)||/\b\d+\s*parcelas?\s*de\s*(?:R\$\s*)?\d/iu.test(text)||/^\s*\/parcelada(?:@\w+)?\b.*?\b\d+\s*x\s*de\s*(?:R\$\s*)?\d/iu.test(text))
-  return "Esse valor parece ser de cada parcela. Envie o valor TOTAL da compra e o número de parcelas, por exemplo: 240 mercado, 3x. Não salvei nada.";
+  return scheduledExpenseGuide;
  if(/^(?:(?:ontem|hoje|anteontem) )?(?:transfer[ií]|estornaram|estorno|reembolso|fiz (?:uma )?transfer[eê]ncia)\b/iu.test(text.trim()))
   return "Parece uma transferência, um estorno ou um reembolso, não um gasto comum. Confira no app. Não salvei nada.";
  return null;
@@ -1365,10 +1366,10 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
 }
 
 function botHelpText(){
- return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto gastei no mercado mês passado? Maiores gastos do casal este mês? Comparar este mês com o anterior? Quais contas vencem nos próximos 7 dias? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição. Você pode dizer ontem ou uma data completa. Envie só um gasto por vez.\n\n<b>Conta mensal:</b> <code>/fixa 150 Academia</code>\n<b>Compra parcelada:</b> <code>/parcelada 180 C&amp;A Jeans</code>\nVocê também pode enviar <code>180 C&amp;A Jeans, 3x, começa em janeiro</code>. Use sempre o valor TOTAL da compra. Escolha parcelas e primeiro pagamento; por exemplo 10/01/2027. Você decide se o gasto entra na data da compra ou se cadastra só as contas a pagar. As parcelas não repetem um gasto já registrado.\n\nCartão/conta, banco e forma de pagamento ficam separados. Bancos e contas vêm dos seus espaços autorizados. O cadastro termina com um resumo para confirmar ou ajustar categoria, classe e divisão do Casal. Duplicidades precisam de confirmação.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\nDigite cancelar ou /cancelar para encerrar só o rascunho atual.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
+ return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto gastei no mercado mês passado? Maiores gastos do casal este mês? Comparar este mês com o anterior? Quais contas vencem nos próximos 7 dias? Sem espaço informado, uso Pessoal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição. Você pode dizer ontem ou uma data completa. Envie só um gasto por vez.\n\n<b>Contas mensais e compras parceladas:</b> use Despesas programadas no app.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\nDigite cancelar ou /cancelar para encerrar só o rascunho atual.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
 }
 
-const nativeCommands=[{command:"resumo",description:"Resumo de gastos por mês e espaço"},{command:"gastos",description:"Consultar gasto por categoria"},{command:"pendentes",description:"Consultar contas sem baixa"},{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"fixa",description:"Cadastrar conta mensal"},{command:"parcelada",description:"Cadastrar compra parcelada"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
+const nativeCommands=[{command:"resumo",description:"Resumo de gastos por mês e espaço"},{command:"gastos",description:"Consultar gasto por categoria"},{command:"pendentes",description:"Consultar contas sem baixa"},{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
 let nativeMenuPromise:Promise<boolean>|undefined;
 async function ensureNativeMenu():Promise<boolean>{
  if(!nativeMenuPromise)nativeMenuPromise=(async()=>{
@@ -1414,7 +1415,6 @@ serve(async (req) => {
     }
 
     if (msg?.text === "/ajuda" || msg?.text === "/help") {
-      await send(msg.chat.id,"Para cadastrar despesas fixas, use /fixa. Para informar total, parcelas e primeiro mês, use /parcelada. O cadastro vai para Despesas mensais do app, com revisão antes de salvar. Use /cancelar para sair.");
       await send(msg.chat.id,botHelpText());
       return new Response("ok");
     }
@@ -1458,8 +1458,7 @@ serve(async (req) => {
       if(uid && await handleNameConversation(msg.chat.id,uid,msg.text))return new Response("ok");
       if(uid && await requestDescriptionCorrection(msg.chat.id,uid,msg.text))return new Response("ok");
       if(!uid && (descriptionCorrection(msg.text)!==null||msg.text.trim()==="Corrigir nome do último gasto")){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
-      if(uid && await fixedWizard(msg.chat.id,uid,msg.text.trim()))return new Response("ok");
-      if(!uid && /^\/(fixa|parcelada)/i.test(msg.text)){await send(msg.chat.id,"Vincule sua conta em Ajuda → Telegram no app primeiro.");return new Response("ok");}
+      if(/^\/(fixa|parcelada)(?:@\w+)?(?:\s|$)/i.test(msg.text.trim()) || parseQuickAccount(msg.text.trim())){await send(msg.chat.id,scheduledExpenseGuide);return new Response("ok");}
     }
     // ---- Gasto digitado: "45,90 Bono Mercado" ----
     if (msg?.text && !msg.text.startsWith("/")) {
@@ -1476,28 +1475,13 @@ serve(async (req) => {
         if(!prior.ok){await send(chatId,"Não consegui verificar o rascunho. Nenhum gasto foi salvo.");return new Response("ok");}
         if(prior.data?.length)return new Response("ok");
       }
-      // "Levar para Contas": o usuário está respondendo quantas parcelas
-      // faltam ou o dia do vencimento — o número vai para a conta, e não
-      // vira correção de valor nem gasto novo. Checa antes de tudo.
-      const pendLevar = await sb(`telegram_pendentes?chat_id=eq.${chatId}&order=created_at.desc&limit=1&select=*`);
-      const lrow = pendLevar.data?.[0];
-      if (lrow && lrow.dados?.levarContas && new Date(lrow.expira) > new Date()) {
-        const soNum = msg.text.trim().match(/^(\d{1,3})$/);
-        if (soNum) {
-          const n = Number(soNum[1]);
-          if (lrow.dados.aguardandoParcelas && n >= 1 && n <= 360) {
-            const dd = { ...lrow.dados, contaParcelas: n, aguardandoParcelas: false, aguardandoDia: true };
-            await sb(`telegram_pendentes?id=eq.${lrow.id}`, "PATCH", { dados: dd });
-            await perguntarDiaConta(chatId, undefined, lrow.id, dd);
-            return new Response("ok");
-          }
-          if (lrow.dados.aguardandoDia && n >= 1 && n <= 31) {
-            await criarContaDoBot(chatId, lrow.id, { ...lrow.dados, contaDia: n });
-            return new Response("ok");
-          }
-        }
-        if (/^manter$/i.test(msg.text.trim()) && lrow.dados.aguardandoDia) {
-          await criarContaDoBot(chatId, lrow.id, lrow.dados);
+      // A conversa antiga nunca conclui uma conta programada. Um gasto novo segue normalmente.
+      if (/^(?:\d{1,3}|manter)$/i.test(msg.text.trim())) {
+        const legacy = await sb(`telegram_pendentes?chat_id=eq.${chatId}&user_id=eq.${userId}&order=created_at.desc&limit=1&select=dados,expira`);
+        const recent = legacy.data?.[0];
+        if (recent && new Date(recent.expira) > new Date() &&
+          (recent.dados?.fixedWizard || recent.dados?.levarContas && (recent.dados.aguardandoParcelas || recent.dados.aguardandoDia))) {
+          await send(chatId, scheduledExpenseGuide);
           return new Response("ok");
         }
       }
@@ -1650,6 +1634,10 @@ serve(async (req) => {
       // Responde o botão na hora para ele nunca ficar girando: o resto
       // do trabalho continua depois, e se algo falhar o erro fica no log.
       await tg("answerCallbackQuery", { callback_query_id: cb.id });
+      if (["wiz","gdc","ctc","ctt","ctd"].includes(acao)) {
+        await send(cb.message.chat.id, scheduledExpenseGuide);
+        return new Response("ok");
+      }
       const pend = await sb(`telegram_pendentes?id=eq.${pendId}&select=*`);
       const row = pend.data?.[0];
       if (!row) { await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Expirou. Envie a foto de novo.", parse_mode: "HTML" }); return new Response("ok"); }
@@ -1661,7 +1649,7 @@ serve(async (req) => {
       }
       const linkedCaller=await sb(`telegram_links?chat_id=eq.${cb.message.chat.id}&select=user_id`);
       if(linkedCaller.data?.[0]?.user_id!==row.user_id)return new Response("ok");
-      if(new Date(row.expira)<=new Date()){await send(cb.message.chat.id,"Esta conversa expirou. Use /novo, /fixa ou /parcelada. Registros já salvos continuam preservados.");return new Response("ok");}
+      if(new Date(row.expira)<=new Date()){await send(cb.message.chat.id,"Esta conversa expirou. Use /novo para lançar outro gasto. Registros já salvos continuam preservados.");return new Response("ok");}
       if(acao==="cancel"){
         const message=await cancelCurrentDraft(cb.message.chat.id,row.user_id,undefined,pendId);
         if(message.startsWith("Rascunho cancelado"))await tg("editMessageText",{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:message});
@@ -1702,12 +1690,6 @@ serve(async (req) => {
         if(!saved.data?.length)return new Response("ok");
         row.dados=next;confirmedQuick=true;acao="esp";terceiro=d.fastSpace;
       }
-      if(acao==="wiz"){
-        const choice=row.dados?.fixedWizard?wizardChoice(row.dados,terceiro):null;
-        if(choice===null){await send(cb.message.chat.id,"Use os botões da última pergunta; esta opção já mudou.");return new Response("ok");}
-        await fixedWizard(cb.message.chat.id,row.user_id,choice,pendId);return new Response("ok");
-      }
-      if(row.dados?.fixedWizard&&acao!=="cancel"){await send(cb.message.chat.id,"Continue pelos botões da última pergunta do cadastro.");return new Response("ok");}
       if(acao==="nam"){
         const d=row.dados;
         const linked=await sb("telegram_links?chat_id=eq."+cb.message.chat.id+"&select=user_id");
@@ -1839,58 +1821,14 @@ serve(async (req) => {
           // Baixa automática: se o gasto for uma conta cadastrada, marca paga.
           // Se baixou, a conta já existe — não oferece criar outra.
           if(await perguntarVinculoConta(row.user_id,ws,d,pendId,cb.message.chat.id,cb.message.message_id))return new Response("ok");
-          {
-            // Sem baixa: pergunta se é gasto do dia ou conta do mês.
-            const novo = { ...d, user_id: row.user_id, lancadoEm: ws, lancamentoId:pendId, savedExpense:true, levarContas: true };
-            await sb(`telegram_pendentes?id=eq.${pendId}`, "PATCH", { dados: novo });
-            const teclado = { inline_keyboard: [
-              [{ text: "Criar conta mensal", callback_data: `gdc:${pendId}:fixa` }, { text: "Criar parcelas desta compra", callback_data: `gdc:${pendId}:parcelada` }],
-            ]};
-            await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n\nPronto! Pode enviar o próximo gasto. Se precisar, use os botões abaixo para criar uma conta a partir deste valor total.`, parse_mode: "HTML", reply_markup: teclado });
-          }
+          const novo = { ...d, user_id: row.user_id, lancadoEm: ws, lancamentoId:pendId, savedExpense:true };
+          await sb(`telegram_pendentes?id=eq.${pendId}&user_id=eq.${row.user_id}`, "PATCH", { dados: novo });
+          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}).\n\nPode enviar o próximo gasto.`, parse_mode: "HTML", reply_markup: { inline_keyboard: [] } });
         }
         await tg("answerCallbackQuery", { callback_query_id: cb.id });
         return new Response("ok");
       }
 
-      if (acao === "gdc") {
-        // Nova pergunta pós-lançamento: gasto do dia ou conta do mês?
-        const escolha = terceiro; // "dia" ou "conta"
-        const d = row.dados;
-        if (escolha === "dia") {
-          await sb(`telegram_pendentes?id=eq.${pendId}`, "DELETE");
-          const valorFmt = Number(d.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-          const onde = d.lancadoEm === d.user_id ? "no seu Pessoal" : "no espaço Casal";
-          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `✅ Lançado ${onde}: <b>${escHtml(d.loja)}</b> — ${valorFmt} (${d.categoria}). Você pode mudar a categoria ou o pagamento no app.`, parse_mode: "HTML" });
-          await tg("answerCallbackQuery", { callback_query_id: cb.id });
-          return new Response("ok");
-        }
-        if(escolha==="fixa"||escolha==="parcelada"){
-          await startAccountFromExpense(cb.message.chat.id,row,escolha==="parcelada");return new Response("ok");
-        }
-        if(escolha==="conta"){
-          await send(cb.message.chat.id,"O gasto já está salvo. Qual cadastro deseja criar?",{inline_keyboard:[[{text:"Conta mensal",callback_data:`gdc:${pendId}:fixa`},{text:"Parcelas da compra",callback_data:`gdc:${pendId}:parcelada`}]]});
-        }
-        return new Response("ok");
-      }
-      if(acao==="ctc"){
-        await send(cb.message.chat.id,"O cadastro seguirá o mesmo espaço do gasto já salvo.",{inline_keyboard:[[{text:"Conta mensal",callback_data:`gdc:${pendId}:fixa`},{text:"Parcelas da compra",callback_data:`gdc:${pendId}:parcelada`}]]});return new Response("ok");
-      }
-      if(acao==="ctt"){
-        await startAccountFromExpense(cb.message.chat.id,row,terceiro==="parcelada");return new Response("ok");
-      }
-      if (acao === "ctd") {
-        // Dia do vencimento: "manter" usa o dia do gasto.
-        const d = row.dados;
-        if (terceiro !== "manter") {
-          await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: "Responda com o dia do vencimento (1 a 31) ou toque em Manter.", parse_mode: "HTML" });
-          await tg("answerCallbackQuery", { callback_query_id: cb.id });
-          return new Response("ok");
-        }
-        await criarContaDoBot(cb.message.chat.id, pendId, d);
-        await tg("answerCallbackQuery", { callback_query_id: cb.id });
-        return new Response("ok");
-      }
       if (acao === "ctm") {
         // A conta já existia: marcar a existente como paga neste mês (ou não).
         const d = row.dados;
