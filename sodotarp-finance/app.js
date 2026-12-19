@@ -1365,7 +1365,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    info.dataset.info=explanation;info.setAttribute("aria-label","Como calculamos: "+label);
    title.append(info);
   }
-  const amount=document.createElement("div");amount.className="value";amount.textContent=value;
+  const amount=document.createElement(compact&&["credit-current","committed"].includes(key)?"a":"div");amount.className="value";amount.textContent=value;
   const sub=document.createElement("div");sub.className="sub";sub.textContent=note;
   card.append(title,amount,sub);host.append(card);return {amount,sub,info,card};
  };
@@ -1396,13 +1396,14 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  const shortWarning=(value)=>[value.unknownCount?"Há compras sem dados do cartão.":null,value.cutoffCount?"Confira as compras do dia do fechamento.":null,needsMonthlyValue?"Há despesas recorrentes com valor a confirmar.":null,Store.status==="offline"?"Dados offline.":null].filter(Boolean).join(" ");
  const income=add("income","Entradas",personal?brl(totalEntradasMes(entradas,mes)/100):"Consultando…",compact?"Do mês selecionado":personal?"Base mensal da sua aba Entradas.":"Somente valores agregados autorizados pelos dois.",compact?(personal?"Soma as entradas da tua aba Entradas.":"Soma as entradas mensais dos dois, quando ambos autorizam compartilhar os totais."):null);
  const cash=compact?dashboardPaidWithoutCredit(mes,todayISO(),input.bundle,ledger):0;
- const out=add("outflow",compact?"Saiu da conta":"Saídas do mês",brl((compact?cash:p.month.cents)/100),
-  compact?(personal?"Já pago · só Pessoal":"Já pago no Casal · sem crédito"):(personal?"Crédito no mês da fatura. Inclui sua parte das contas do Casal; avulsos sem rateio ficam lá.":"Pagas e previstas do Casal. Crédito no mês da fatura.")+" "+estimate(p.month),
+ const out=add("outflow",compact?"Já saiu da conta":"Saídas do mês",brl((compact?cash:p.month.cents)/100),
+  compact?"Pagamentos sem crédito":(personal?"Crédito no mês da fatura. Inclui sua parte das contas do Casal; avulsos sem rateio ficam lá.":"Pagas e previstas do Casal. Crédito no mês da fatura.")+" "+estimate(p.month),
   compact?"Soma os gastos já registrados como pagos por Pix, dinheiro, débito (inclusive automático em conta) e boleto. Lançamentos avulsos entram pela data do gasto; contas entram pela data da baixa. Não soma crédito, contas ainda não pagas ou transferências. Considera somente o espaço selecionado, não é um extrato do banco.":null);
- const standardBalance=coupleSummary?null:add("balance",compact?"Sobra prevista":"Saldo projetado",personal?"":"Consultando…",compact?"Já desconta o que falta pagar.":"Entradas menos as saídas previstas. Não é saldo bancário.",
+ const standardBalance=coupleSummary?null:add("balance",compact?"Sobra prevista":"Saldo projetado",personal?"":"Consultando…",compact?"Não é saldo bancário.":"Entradas menos as saídas previstas. Não é saldo bancário.",
   compact?("Soma as entradas e desconta os gastos e vencimentos do mês, inclusive faturas de crédito e contas ainda previstas. "+(personal?"Inclui tua parte das contas do Casal. ":"Inclui os totais pessoais autorizados. ")+"Por isso não é apenas Entrada menos Saiu da conta. Não é saldo bancário e não traz a sobra do mês anterior."):null);
  const balanceHelp="Entradas autorizadas dos dois menos os gastos do Casal previstos para o mês, inclusive faturas e contas ainda a pagar. Só desconta as contas pessoais quando os dois autorizam. Não é saldo bancário.";
- const balance=standardBalance||add("balance","Sobra prevista","Consultando…","Do mês selecionado",balanceHelp);
+ const balance=standardBalance||add("balance","Sobra prevista","Consultando…","Não é saldo bancário.",balanceHelp);
+ if(compact)host.prepend(balance.card);
  // Only explain the values already included by the projection. Do not load
  // additional totals or show individual members' entries or personal bills.
  let balanceDetails=null,balanceParts=null;
@@ -1435,7 +1436,18 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  };
  const currentCredit=compact?add("credit-current","Crédito deste mês ("+creditMonthLabel(mes)+")","","",creditHelp):null;
  const upcomingCredit=add("committed",compact?"Crédito do próximo mês ("+creditMonthLabel(next)+")":"Já comprometido pro próximo mês","","",compact?creditHelp:null);
- if(compact)host.dataset.creditPair=shareCard?"with-share":"standard";
+ let creditSection=null;
+ if(compact){
+  host.dataset.creditPair=shareCard?"with-share":"standard";
+  creditSection=document.createElement("section");
+  creditSection.className="dashboard-invoice-band";
+  creditSection.setAttribute("aria-labelledby","dashboard-invoice-heading");
+  const heading=document.createElement("h3");
+  heading.id="dashboard-invoice-heading";heading.textContent="Faturas de cartão";
+  const grid=document.createElement("div");grid.className="dashboard-invoice-grid";
+  grid.append(currentCredit.card,upcomingCredit.card);
+  creditSection.append(heading,grid);host.append(creditSection);
+ }
  const renderCredit=(card,month,projected)=>{
   const joint=coupleSummary?dashboardJointCredit(month,projected,input,Store.space?.workspaceId,Store.reconciliacoes||[]):null;
   card.amount.textContent=brl((compact?(personal?projected.ownCreditCents:projected.credit):projected.cents)/100);
@@ -1452,10 +1464,11 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    });
   }
   if(compact){
-   const link=document.createElement("a");link.textContent="Ver faturas do mês";
-   link.href="cartoes.html?fatura="+encodeURIComponent(month)+"#invoice-list";
-   link.setAttribute("aria-label","Ver faturas do mês: "+monthName(month));
-   card.sub.append(document.createElement("br"),link);
+   card.amount.href="cartoes.html?fatura="+encodeURIComponent(month)+"#invoice-list";
+   card.amount.setAttribute("aria-label","Ver faturas de "+monthName(month)+": "+card.amount.textContent);
+   const arrow=document.createElement("span");arrow.className="dashboard-invoice-arrow";
+   arrow.setAttribute("aria-hidden","true");arrow.textContent="›";
+   card.amount.append(arrow);
   }
  };
  const drawCommitted=projection=>{
@@ -1483,7 +1496,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    if(!compact)out.amount.textContent=brl(projected.month.cents/100);
    if(avulsoPart&&!shareCard&&compact){
     shareCard=createShareCard();
-    host.insertBefore(shareCard.card,currentCredit.card);
+    host.insertBefore(shareCard.card,creditSection);
     host.dataset.creditPair="with-share";
    }
    if(shareCard){

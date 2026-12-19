@@ -260,3 +260,40 @@ body[data-page="dashboard"] #dashboard-planned-totals>[data-overview="credit-cur
  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair="standard"]>[data-overview="credit-current"],
  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair="standard"]>[data-overview="committed"]{grid-column:span 3}
 }
+
+/* Dashboard: projeção primeiro; crédito em uma faixa própria. */
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] {
+  grid-column:1/-1; display:block; background:linear-gradient(112deg,#eaf6ee,#f7fbf8);
+  border:1px solid #c5dfce; padding:13px 15px;
+}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] .label {font-weight:750;color:#28523f}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] .value {font-size:clamp(1.64rem,5.9vw,2.3rem);font-variant-numeric:tabular-nums}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] details.sub {margin-top:5px}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="couple-share"] {grid-column:1/-1}
+.dashboard-invoice-band {
+  grid-column:1/-1; min-width:0; margin-top:4px; padding:10px;
+  background:#fffaf4; border:1px solid #ecded0; border-radius:14px;
+}
+.dashboard-invoice-band h3 {font-size:.89rem;line-height:1.25;color:#653e20;margin:0 0 8px}
+.dashboard-invoice-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dashboard-invoice-grid .kpi {min-width:0;margin:0;padding:8px;border:1px solid #ead7c2;border-top:2px solid #cf792d;border-radius:11px;background:#fff}
+.dashboard-invoice-grid .label {align-items:flex-start!important;min-height:30px!important;font-size:.75rem;line-height:1.2}
+.dashboard-invoice-grid .value {display:flex;align-items:center;justify-content:space-between;gap:3px;min-height:44px;min-width:0;margin:0;
+  color:#7e3709;text-decoration:underline;text-underline-offset:3px;font-size:clamp(.92rem,4.5vw,1.44rem);line-height:1.12;overflow-wrap:anywhere}
+.dashboard-invoice-grid .value:focus-visible {outline:2px solid #933c08;outline-offset:2px;border-radius:4px}
+.dashboard-invoice-arrow {flex:none;text-decoration:none;font-size:1.22em;line-height:1}
+.dashboard-invoice-grid .sub {font-size:.72rem;line-height:1.32;overflow-wrap:anywhere}
+@media(max-width:540px){
+  .dashboard-brief-heading .dashboard-month-control {max-width:none}
+  .dashboard-brief-heading #base-note {display:inline-flex;padding:2px 8px;border-radius:999px;background:#fff0e1;color:#743906;font-size:.75rem}
+  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="income"],
+  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="outflow"] {grid-column:auto;display:flex}
+}
+@media(min-width:1050px){
+  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="income"],
+  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="outflow"] {grid-column:span 3}
+  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"],
+  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="couple-share"] {grid-column:1/-1}
+  .dashboard-invoice-band {padding:12px}
+  .dashboard-invoice-grid .kpi {padding:12px}
+}
