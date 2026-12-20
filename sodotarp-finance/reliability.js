@@ -67,10 +67,10 @@
   if(trash||!user()||['suporte','admin-suporte','admin'].includes(document.body.dataset.page))return;
   const toolbar=document.querySelector('.finance-global-tools');if(!toolbar)return;
   const closing=node('button','Conferir mês','btn-ghost'),recycle=node('button','Lixeira','btn-ghost');closing.type=recycle.type='button';closing.id='finance-month-review-open';recycle.id='finance-trash-open';toolbar.append(closing,recycle);
-  trash=modal('finance-trash','Recuperar exclusões');const trashBody=node('div');trashBody.dataset.content='';trash.append(trashBody);recycle.onclick=openTrash;
-  review=modal('finance-month-review','Conferência do mês');const label=node('label','Mês da conferência'),month=node('input');month.type='month';month.id='finance-review-month';label.htmlFor=month.id;const body=node('div');body.dataset.content='';review.append(label,month,body);month.onchange=()=>renderReview(month.value,body);closing.onclick=openReview;
+  trash=modal('finance-trash','Recuperar exclusões');const trashBody=node('div');trashBody.dataset.content='';trash.append(trashBody);recycle.onclick=()=>{root.FinanceTools?.prepareTool(recycle);openTrash();};
+  review=modal('finance-month-review','Conferência do mês');const label=node('label','Mês da conferência'),month=node('input');month.type='month';month.id='finance-review-month';label.htmlFor=month.id;const body=node('div');body.dataset.content='';review.append(label,month,body);month.onchange=()=>renderReview(month.value,body);closing.onclick=()=>{root.FinanceTools?.prepareTool(closing);openReview();};
   owner=user();root.addEventListener('pagehide',invalidate);root.addEventListener('focus',()=>{if(owner!==user())invalidate();});
-  for(const [dialog,button]of [[trash,recycle],[review,closing]])dialog.addEventListener('close',()=>{version++;dialog.querySelector('[data-content]').replaceChildren();button.focus();});
+  for(const [dialog,button]of [[trash,recycle],[review,closing]])dialog.addEventListener('close',()=>{version++;dialog.querySelector('[data-content]').replaceChildren();if(root.FinanceTools?.focusTool)root.FinanceTools.focusTool(button);else button.focus();});
  }
  root.FinanceReliability={init,invalidate,candidates};
 })(window);

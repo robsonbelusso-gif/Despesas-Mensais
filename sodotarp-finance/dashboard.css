@@ -297,3 +297,50 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
   .dashboard-invoice-band {padding:12px}
   .dashboard-invoice-grid .kpi {padding:12px}
 }
+
+/* Seletor compacto no telefone; mantém o cabeçalho e controle do desktop. */
+.dashboard-month-reset-mobile {display:none}
+@media(max-width:899px) {
+ .dashboard-brief-heading {position:relative;display:block;margin-bottom:8px}
+ .dashboard-brief-title,.dashboard-brief-heading .dashboard-month-caption>label {
+   position:absolute!important;width:1px;height:1px;margin:-1px!important;padding:0!important;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0;pointer-events:none;
+ }
+ .dashboard-brief-title #base-note {display:none}
+ .dashboard-brief-heading .dashboard-month-control {display:grid;width:100%;min-width:0;max-width:none}
+ .dashboard-month-caption {display:contents}
+ .dashboard-month-buttons {grid-row:1;grid-template-columns:44px minmax(0,1fr) 44px}
+ .dashboard-month-buttons>button {min-width:44px;min-height:44px}
+ .dashboard-brief-heading .dashboard-month-select #dashboard-planned-month {
+   min-height:44px;font-size:16px;text-align:center;text-align-last:center;padding:0 24px 0 24px;
+ }
+ .dashboard-month-caption #dashboard-month-current {
+   display:block;justify-self:end;grid-row:2;min-height:44px;margin-top:2px;padding:4px 8px;
+   background:transparent;text-decoration:underline;text-underline-offset:2px;
+ }
+ .dashboard-month-caption #dashboard-month-current[data-current="true"],
+ .dashboard-month-caption #dashboard-month-current:not([data-current]),
+ .dashboard-month-reset-desktop {display:none}
+ .dashboard-month-reset-mobile {display:inline}
+ #dashboard-monthly {padding-block-start:10px}
+}
+@media(max-width:360px) {
+ .dashboard-brief-heading .dashboard-month-select #dashboard-planned-month {padding-inline:5px 23px}
+}
+
+/* Sobra negativa: mantém a hierarquia, sem sinal verde conflitante. */
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"][data-negative="true"] {
+ background:var(--card);border-color:var(--line);
+}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"][data-negative="true"] .label {color:var(--ink)}
+.dashboard-invoice-caption-mobile {display:none}
+@media(max-width:899px) {
+ body[data-page="dashboard"] #dashboard-planned-totals > :is([data-overview="income"],[data-overview="outflow"]) .label {min-height:2.7em;flex-shrink:0}
+ body[data-page="dashboard"] #dashboard-planned-totals > :is([data-overview="income"],[data-overview="outflow"]) .value {font-variant-numeric:tabular-nums}
+ body[data-page="dashboard"] .dashboard-invoice-grid .label {
+   min-height:40px!important;text-transform:none;letter-spacing:0;
+ }
+ .dashboard-invoice-caption-desktop {display:none}
+ .dashboard-invoice-caption-mobile {display:block;min-width:0;font-size:.88rem;line-height:1.18;font-weight:750;overflow-wrap:anywhere}
+ .dashboard-invoice-caption-mobile small {display:block;font-size:.68rem;font-weight:600;color:var(--muted)}
+ .dashboard-invoice-grid .value {font-size:clamp(1rem,4.8vw,1.56rem);font-variant-numeric:tabular-nums}
+}

@@ -1405,7 +1405,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   }
   const amount=document.createElement(compact&&["credit-current","committed"].includes(key)?"a":"div");amount.className="value";amount.textContent=value;
   const sub=document.createElement("div");sub.className="sub";sub.textContent=note;
-  card.append(title,amount,sub);host.append(card);return {amount,sub,info,card};
+  card.append(title,amount,sub);host.append(card);return {amount,sub,info,card,title};
  };
  const personal=spaceTipo==="pessoal",memberIds=(membrosCasal||[]).map(m=>m.user_id),uid=Store.uid;
  const coupleSummary=compact&&!personal;
@@ -1442,6 +1442,11 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  const balanceHelp="Entradas autorizadas dos dois menos os gastos do Casal previstos para o mês, inclusive faturas e contas ainda a pagar. Só desconta as contas pessoais quando os dois autorizam. Não é saldo bancário.";
  const balance=standardBalance||add("balance","Sobra prevista","Consultando…","Não é saldo bancário.",balanceHelp);
  if(compact)host.prepend(balance.card);
+ const presentBalance=result=>{
+  balance.amount.textContent=brl(result);
+  balance.amount.style.color=result<0?"var(--danger)":"";
+  if(compact)balance.card.dataset.negative=String(result<0);
+ };
  // Only explain the values already included by the projection. Do not load
  // additional totals or show individual members' entries or personal bills.
  let balanceDetails=null,balanceParts=null;
@@ -1483,6 +1488,16 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   const heading=document.createElement("h3");
   heading.id="dashboard-invoice-heading";heading.textContent="Faturas de cartão";
   const grid=document.createElement("div");grid.className="dashboard-invoice-grid";
+  for(const [kpi,month] of [[currentCredit,mes],[upcomingCredit,next]]){
+   const desktop=document.createElement("span"),mobile=document.createElement("span");
+   desktop.className="dashboard-invoice-caption-desktop";desktop.textContent=kpi.title.firstChild.textContent;
+   mobile.className="dashboard-invoice-caption-mobile";
+   const year=month.slice(0,4);
+   mobile.textContent=monthName(month).replace(" de "+year,"");
+   const suffix=document.createElement("small");suffix.textContent=year;
+   mobile.append(" ",suffix);
+   kpi.title.firstChild.replaceWith(desktop,mobile);
+  }
   grid.append(currentCredit.card,upcomingCredit.card);
   creditSection.append(heading,grid);host.append(creditSection);
  }
@@ -1544,7 +1559,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    }
    drawCommitted(projected);
    const result=(incoming-projected.month.cents-avulsoPart)/100;
-   balance.amount.textContent=brl(result);balance.amount.style.color=result<0?"var(--danger)":"";
+   presentBalance(result);
    balance.sub.textContent=balanceNote+(partial||(!compact&&projected.month.unknownCount)?" Projeção parcial.":"");
    const sharedPart=projected.month.sharedCents+avulsoPart;
    const parts=[["Entradas do Pessoal",incoming],["Saídas previstas do Pessoal",-(projected.month.cents-projected.month.sharedCents)]];
@@ -1608,8 +1623,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    if(incoming==null){balance.amount.textContent="Aguardando autorização";return;}
    const coupleOnly=(incoming-p.month.cents)/100;
    if(!billsShared){
-    balance.amount.textContent=brl(coupleOnly);
-    if(coupleOnly<0)balance.amount.style.color="var(--danger)";
+    presentBalance(coupleOnly);
     balance.sub.textContent="Só o Casal · contas pessoais não incluídas";
     balance.info.dataset.info=balanceHelp+" Sobra só do Casal: "+brl(coupleOnly)+". Contas pessoais não incluídas.";
     explainBalance([["Entradas autorizadas do Casal",incoming],["Saídas previstas do Casal",-p.month.cents]],incoming-p.month.cents);
@@ -1622,7 +1636,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   const total=p.month.cents+personalBills;
   if(!compact){out.amount.textContent=brl(total/100);out.sub.textContent="Despesas do Casal por vencimento e contas pessoais autorizadas. "+estimate(p.month);}
   if(incoming==null){balance.amount.textContent="Aguardando autorização";return;}
-  const result=(incoming-total)/100;balance.amount.textContent=brl(result);if(result<0)balance.amount.style.color="var(--danger)";
+  const result=(incoming-total)/100;presentBalance(result);
   explainBalance([["Entradas autorizadas do Casal",incoming],["Saídas previstas do Casal",-p.month.cents],["Contas pessoais compartilhadas",-personalBills]],incoming-total);
   if(!compact&&p.month.unknownCount)balance.sub.textContent+=" Projeção parcial.";
  }).catch(()=>{
@@ -1828,13 +1842,15 @@ function initDashboardMonth(){
   if(!plannedMonth)return;
   syncDashboardMonthOptions(plannedMonth,currentMonth());
   plannedMonth.addEventListener("change",renderPlannedTotals);
+  const monthReset=el("dashboard-month-current");
   const moveMonth=offset=>{
     const month=offset===0?currentMonth():addMonths(plannedMonth.value||currentMonth(),offset);
     syncDashboardMonthOptions(plannedMonth,month);
+    if(offset===0&&document.activeElement===monthReset&&window.matchMedia("(max-width:899px)").matches)plannedMonth.focus({preventScroll:true});
     renderPlannedTotals();
   };
   el("dashboard-month-prev")?.addEventListener("click",()=>moveMonth(-1));
-  el("dashboard-month-current")?.addEventListener("click",()=>moveMonth(0));
+  monthReset?.addEventListener("click",()=>moveMonth(0));
   el("dashboard-month-next")?.addEventListener("click",()=>moveMonth(1));
 }
 
@@ -1858,6 +1874,8 @@ function renderPlannedTotals(){
  if(!host||!monthControl)return;
  const mes=monthControl.value||currentMonth();
  syncDashboardMonthOptions(monthControl,mes);
+ const monthReset=el("dashboard-month-current");
+ if(monthReset) monthReset.dataset.current=String(monthControl.value===currentMonth());
  renderDashboardVisuals(mes);
  setText("base-note",spaceTipo==="casal"?"Espaço Casal":"Espaço Pessoal");
  host.replaceChildren();
@@ -4151,8 +4169,8 @@ const TOUR_STEPS = [
   },
   {"pagina":"index.html","titulo":"Confirmação de salvamento","texto":"Durante uma gravação, o app mostra Salvando. Salvo e confirmado só aparece após resposta do servidor. Em falhas, o formulário permanece preenchido. Se a conexão caiu durante o envio, atualize e confira o registro antes de tentar outra vez.","seletor":"#sync-badge"},
   {"pagina":"despesas-fixas.html","titulo":"Conferir parcelas antes de salvar","texto":"Ao escolher Parcelado, informe o total, a quantidade, o primeiro mês e o dia de pagamento. Abra Conferir calendário para ver as parcelas e o ajuste de centavos na última. Confira separadamente o mês do gasto e o início dos pagamentos. A prévia não grava nada.","seletor":"#conta-form"},
-  {"pagina":"index.html","titulo":"Recuperar exclusões","texto":"Use Lixeira no topo. Despesas programadas, cartões/contas e seus lançamentos excluídos a partir da ativação podem ser recuperados por 30 dias. Ao recuperar uma conta, suas baixas históricas também voltam. Escolha o espaço correto; a lixeira respeita Pessoal e Casal.","seletor":"#finance-trash-open"},
-  {"pagina":"index.html","titulo":"Conferência do mês","texto":"Use Conferir mês para revisar contas sem baixa, possíveis lançamentos repetidos e cadastros incompletos. Escolha o mês e abra cada tela para corrigir. É uma conferência: não paga, exclui nem fecha o mês automaticamente.","seletor":"#finance-month-review-open"},
+  {"pagina":"index.html","titulo":"Recuperar exclusões","texto":"Use Lixeira no topo (no Menu no celular). Despesas programadas, cartões/contas e seus lançamentos excluídos a partir da ativação podem ser recuperados por 30 dias. Ao recuperar uma conta, suas baixas históricas também voltam. Escolha o espaço correto; a lixeira respeita Pessoal e Casal.","seletor":"#finance-trash-open"},
+  {"pagina":"index.html","titulo":"Conferência do mês","texto":"Use Conferir mês (no Menu no celular) para revisar contas sem baixa, possíveis lançamentos repetidos e cadastros incompletos. Escolha o mês e abra cada tela para corrigir. É uma conferência: não paga, exclui nem fecha o mês automaticamente.","seletor":"#finance-month-review-open"},
   {
     "pagina": "index.html",
     "titulo": "Pessoal e Casal",
@@ -4264,10 +4282,10 @@ const TOUR_STEPS = [
   },
   {"pagina":"despesas-fixas.html","titulo":"Revisar cadastros incompletos","texto":"A área Revisar cadastros aponta banco, forma de pagamento, conta ou categoria que faltam nos registros deste espaço. Para dinheiro em espécie, conta e banco não são exigidos. Abra Revisar para ajustar o cadastro; nenhuma correção é feita automaticamente.","seletor":"#registration-review"},
   {
-    "pagina":"lancamentos.html","titulo":"Busca única","texto":"Use Buscar em tudo para encontrar gastos, cadastros de parcelas e pagamentos pelo nome. A busca considera apenas seu Pessoal e os espaços Casal autorizados. Ver registro abre uma consulta sem alterar os dados.","seletor":"#finance-search-open"
+    "pagina":"lancamentos.html","titulo":"Busca única","texto":"Use Buscar (no Menu no celular) para encontrar gastos, cadastros de parcelas e pagamentos pelo nome. A busca considera apenas seu Pessoal e os espaços Casal autorizados. Ver registro abre uma consulta sem alterar os dados.","seletor":"#finance-search-open"
   },
   {
-    "pagina":"despesas-fixas.html","titulo":"Histórico de alterações","texto":"Histórico mostra quem cadastrou, alterou ou excluiu registros e o que mudou. Começa na ativação da função, mantém até 180 dias e respeita as permissões do espaço. Use Ver alterações para comparar os valores.","seletor":"#finance-history-open"
+    "pagina":"despesas-fixas.html","titulo":"Histórico de alterações","texto":"Histórico de alterações (no Menu no celular) mostra quem cadastrou, alterou ou excluiu registros e o que mudou. Começa na ativação da função, mantém até 180 dias e respeita as permissões do espaço. Use Ver alterações para comparar os valores.","seletor":"#finance-history-open"
   },
   {
     "pagina":"lancar.html","titulo":"Lançar por voz","texto":"Abra Lançar por voz e use Ditar gasto quando o navegador permitir. Confira o texto e toque em Preencher lançamento. O ditado não salva a despesa. Se indisponível, use o microfone do teclado; no Telegram, envie o texto ditado, não um áudio gravado.","seletor":"#finance-voice"
@@ -4337,7 +4355,9 @@ function tourMostrar(i) {
       </div>
     </div>`;
   document.body.appendChild(overlay);
-  const alvo = step.seletor ? document.querySelector(step.seletor) : null;
+  let alvo = step.seletor ? document.querySelector(step.seletor) : null;
+  const mobileMenu = alvo?.closest("#mobile-menu-tools") && document.getElementById("finance-mobile-menu-open");
+  if (mobileMenu?.getClientRects().length) alvo = mobileMenu;
   if (alvo) {
     let container = alvo.closest("details");
     while (container) { container.open = true; container = container.parentElement?.closest("details"); }
@@ -4510,32 +4530,6 @@ function renderAdmin() {
   })();
 }
 
-/* ---------- Aviso de novidade: bot do Telegram (some após 2 dias) ---------- */
-const LS_NOVIDADE_TG = "seiva-casal-novidade-tg-v1";
-function mostrarNovidadeTelegram() {
-  const main = document.querySelector("main");
-  if (!main || document.getElementById("novidade-tg")) return;
-  try {
-    const raw = localStorage.getItem(LS_NOVIDADE_TG);
-    const st = raw ? JSON.parse(raw) : {};
-    if (st.fechado) return;
-    const agora = Date.now();
-    const visto = st.visto || agora;
-    if (!st.visto) localStorage.setItem(LS_NOVIDADE_TG, JSON.stringify({ visto: agora }));
-    if (agora - visto > 2 * 24 * 60 * 60 * 1000) return; // some após 2 dias
-  } catch { /* sem localStorage, mostra mesmo assim */ }
-  const bot = (typeof window !== "undefined" && window.SEIVA_CONFIG && window.SEIVA_CONFIG.TELEGRAM_BOT) || "sodotarpfinance_bot";
-  const div = document.createElement("div");
-  div.className = "novidade-banner";
-  div.id = "novidade-tg";
-  div.innerHTML = `<div class="novidade-texto">🆕 <b>Novidade: lançar gasto pelo Telegram!</b> Envie a foto da notinha ou digite o valor no bot — ele aparece no seu Pessoal.</div><a class="btn btn-small" href="https://t.me/${bot}" target="_blank" rel="noopener">Abrir o bot</a><button type="button" class="novidade-fechar" aria-label="Fechar aviso">✕</button>`;
-  div.querySelector(".novidade-fechar").addEventListener("click", () => {
-    try { localStorage.setItem(LS_NOVIDADE_TG, JSON.stringify({ visto: Date.now(), fechado: true })); } catch { /* segue */ }
-    div.remove();
-  });
-  main.prepend(div);
-}
-
 /* ---------- Render geral ---------- */
 
 let mensalEditingWorkspace=null;
@@ -4616,7 +4610,6 @@ function render() {
   const filtered = reportFilteredTransactions(all);
   const per = txNoPeriodo(filtered);
   safe(renderPeriodo);
-  safe(mostrarNovidadeTelegram);
   if(!el("dashboard-visuals"))safe(renderKpis, per);
   safe(renderExpenseTotals,per,"dashboard-expense-totals");
   safe(renderPlannedTotals);
@@ -5360,8 +5353,9 @@ function agruparMenuFinance(links,status) {
   const take=(container,keys)=>keys.forEach(key=>{
     const link=links.querySelector('[data-nav="'+key+'"]');
     if(!link)return;
-    const renamed={lancamentos:"Histórico de gastos",fixas:"Despesas programadas",lancar:"Lançar gasto avulso"}[key];
+    const renamed={telegram:"Lançar pelo bot",lancamentos:"Histórico de gastos",fixas:"Despesas programadas",lancar:"Lançar gasto avulso"}[key];
     if(renamed){const text=link.querySelector("span");if(text)text.textContent=renamed;else link.textContent=renamed;}
+    if(key==="telegram"){const bot=window.SEIVA_CONFIG?.TELEGRAM_BOT;if(typeof bot==="string"&&/^[A-Za-z0-9_]+$/.test(bot))link.href="https://t.me/"+bot;}
     if(FINANCE_NAV_ICONS[key])link.prepend(financeNavIcon(key));
     container.append(link);
   });
@@ -5418,13 +5412,12 @@ function initMobileMoreNav() {
     link.setAttribute("aria-label",key==="lancamentos"?"Histórico de gastos":key==="lancar"?"Lançar gasto avulso":mobileLabels[key]);
     link.replaceChildren(financeNavIcon(key),label);
   });
-  const more=document.createElement("button");
-  more.type="button";more.className="finance-header-more";more.append(financeNavIcon("menu"),"Mais");
-  more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-controls","mobile-more-dialog");
+  const more=document.createElement("button"),moreLabel=document.createElement("span");
+  more.type="button";more.id="finance-mobile-menu-open";more.className="mobile-more-button";
+  moreLabel.className="finance-bottom-label";moreLabel.textContent="Menu";more.append(financeNavIcon("menu"),moreLabel);
+  more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-controls","mobile-more-dialog");more.setAttribute("aria-expanded","false");
+  nav.insertBefore(more,nav.querySelector('[data-nav="contas"]'));
   header.classList.add("finance-menu-header");
-  const actions=header.querySelector(".finance-header-actions")||header;
-  const accountAction=actions.querySelector(".finance-header-settings,.finance-header-signout");
-  actions.insertBefore(more,accountAction);
   const updateHeaderHeight=()=>top.style.setProperty("--finance-header-height",header.getBoundingClientRect().height+"px");
   updateHeaderHeight();
   if(typeof ResizeObserver!=="undefined")new ResizeObserver(updateHeaderHeight).observe(header);
@@ -5437,25 +5430,30 @@ function initMobileMoreNav() {
   heading.append(title,close);dialog.append(heading);
   const content=document.createElement("div");content.className="mobile-more-content";dialog.append(content);
   document.body.append(dialog);
-  const status=panel.querySelector(".topnav-status"), space=top.querySelector(".space-switch");
+  const tools=document.createElement("div");tools.id="mobile-menu-tools";content.append(tools);
+  const status=panel.querySelector(".topnav-status");
   const mobile=window.matchMedia("(max-width: 899px)");
   const dismiss=()=>{if(dialog.open)dialog.close();};
   const sync=()=>{
     dismiss();
-    if(space)top.prepend(space);
     const target=mobile.matches?content:panel;
     target.append(links);if(status)target.append(status);
   };
   sync();mobile.addEventListener?.("change",sync);
   more.addEventListener("click",()=>{
-    dialog.showModal();if(space)content.prepend(space);
+    dialog.returnValue="";dialog.showModal();more.setAttribute("aria-expanded","true");
     document.body.classList.add("finance-more-open");close.focus({preventScroll:true});
   });
   close.addEventListener("click",dismiss);
-  dialog.addEventListener("close",()=>{
-    document.body.classList.remove("finance-more-open");if(space)top.prepend(space);
-    if(mobile.matches)more.focus({preventScroll:true});
+  dialog.addEventListener("finance-tool-launch",()=>{
+    if(dialog.open){dialog.close("finance-tool");document.body.classList.remove("finance-more-open");more.setAttribute("aria-expanded","false");}
   });
+  dialog.addEventListener("close",()=>{
+    if(dialog.open)return;
+    document.body.classList.remove("finance-more-open");more.setAttribute("aria-expanded","false");
+    if(mobile.matches&&dialog.returnValue!=="finance-tool")more.focus({preventScroll:true});
+  });
+  dialog.addEventListener("click",event=>{if(event.target!==dialog)return;const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dismiss();});
   content.addEventListener("click",event=>{if(!event.defaultPrevented&&event.target.closest("a[href]"))dismiss();});
   document.body.classList.add("finance-menu-ready");
 }
