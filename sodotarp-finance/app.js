@@ -1781,6 +1781,49 @@ function renderDashboardTopSpend(transactions,total){
  renderDashboardTable("top-spend",top.map(item=>[item.label,item.value,item.date]));
 }
 
+function renderDashboardMonthly(months,scope){
+ const chart=el("dashboard-month-bars"),readout=el("dashboard-month-readout");
+ if(!chart||!readout)return;
+ const unchanged=chart.dataset.scope===scope;
+ const selected=unchanged&&months.some(([key])=>key===chart.dataset.selectedMonth)?chart.dataset.selectedMonth:"";
+ const focused=unchanged&&chart.contains(document.activeElement)?document.activeElement.dataset.chartMonth:null;
+ chart.dataset.scope=scope;chart.dataset.selectedMonth=selected;
+ chart.style.setProperty("--month-bars",String(months.length||1));
+ const max=Math.max(1,...months.map(([,value])=>value));
+ const message=(month,value)=>monthName(month)+" · "+brl(value);
+ const chosen=months.find(([month])=>month===selected);
+ readout.textContent=chosen?message(...chosen):months.length?"Toque em uma barra para ver o total.":"Sem dados neste período.";
+ chart.replaceChildren(...months.map(([month,value])=>{
+  const button=document.createElement("button");button.type="button";
+  button.className="vbar dashboard-month-bar";button.dataset.chartMonth=month;
+  button.setAttribute("aria-pressed",String(month===selected));
+  button.setAttribute("aria-label",monthName(month)+": "+brl(value));
+  const track=document.createElement("span"),fill=document.createElement("span"),label=document.createElement("span"),amount=document.createElement("span");
+  track.className="vbar-track";fill.className="vbar-fill";label.className="vbar-label";amount.className="vbar-value";
+  for(const item of [track,label,amount])item.setAttribute("aria-hidden","true");
+  fill.style.height=(value===0?0:Math.max(4,(value/max)*100))+"%";
+  const [year,number]=month.split("-");
+  label.textContent=new Intl.DateTimeFormat("pt-BR",{month:"short"}).format(new Date(Number(year),Number(number)-1,1)).replace(/\.$/,"")+"/"+year.slice(-2);
+  amount.textContent=brl(value);track.append(fill);button.append(amount,track,label);
+  button.onclick=()=>{
+   if(chart.dataset.scope!==scope)return;
+   chart.dataset.selectedMonth=month;
+   for(const bar of chart.querySelectorAll("button"))bar.setAttribute("aria-pressed",String(bar===button));
+   readout.textContent=message(month,value);
+  };
+  return button;
+ }));
+ if(focused)Array.from(chart.children).find(b=>b.dataset.chartMonth===focused)?.focus({preventScroll:true});
+}
+
+function clearDashboardMonthlySelection(){
+ const chart=el("dashboard-month-bars"),readout=el("dashboard-month-readout");
+ if(!chart||!readout)return;
+ delete chart.dataset.scope;delete chart.dataset.selectedMonth;
+ for(const button of chart.querySelectorAll("button[aria-pressed]"))button.setAttribute("aria-pressed","false");
+ readout.textContent="";
+}
+
 function renderDashboardVisuals(mes, all = realizedLedger().transactions){
  const selector=el("dashboard-category");
  if(!el("dashboard-visuals"))return;
@@ -1807,8 +1850,8 @@ function renderDashboardVisuals(mes, all = realizedLedger().transactions){
  renderDashboardTopSpend(current,totals);
  const firstMonth=addMonths(mes,-5);
  const windowRows=filtered.filter(t=>{const m=monthOfDate(t.data);return m>=firstMonth&&m<=mes;});
- renderMonthly(windowRows,"dashboard-graph-monthly");
  const monthly=sumBy(windowRows,t=>monthOfDate(t.data)).sort((a,b)=>a[0].localeCompare(b[0]));
+ renderDashboardMonthly(monthly,JSON.stringify([spaceTipo,HAS_STORE?Store.uid:null,HAS_STORE?Store.space?.workspaceId:null,mes,selector?.value||""]));
  renderDashboardTable("monthly",monthly.map(([label,value])=>[monthName(label),value]));
  const dated=current.filter(t=>!t._paymentVirtual);
  renderDaily(dated,{chartId:"dashboard-daily-bars",legendId:"dashboard-daily-legend",readoutId:"dashboard-daily-readout",month:mes});
@@ -3949,6 +3992,7 @@ function initSpaceSwitch() {
         return;
       }
       switching = true;
+      clearDashboardMonthlySelection();
       const readyBeforeSwitch = appPronto;
       appPronto = false;
       const main = document.querySelector("main"), wasInert = main?.inert;
@@ -5374,6 +5418,10 @@ const FINANCE_NAV_ICONS = {
   lancar: "M5 12h14M12 5v14",
   telegram: "m3 10 18-6-5 16-5-5-4 3 1-6 9-6",
   menu: "M4 6h16M4 12h16M4 18h16",
+  buscar: "M10.5 16a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11Zm4-1 5 5",
+  alteracoes: "M4 11a8 8 0 1 1 1.5 5M4 5v6h6m2-4v5l3 2",
+  conferir: "M7 3h10v3h3v15H4V6h3V3Zm0 3h10m-9 8 2 2 5-5",
+  lixeira: "M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13m-8 4v5m4-5v5",
 };
 function financeNavIcon(key) {
   const ns="http://www.w3.org/2000/svg";
@@ -5408,7 +5456,7 @@ function agruparMenuFinance(links,status) {
   };
   group("Visão geral",["dashboard","relatorio"]);
   group("Movimentações",["lancamentos","entradas","contas","fixas","cartoes"]);
-  group("Planejamento",["metas","mei"]);
+  group("Planejamento",["metas","mei"],"finance-nav-planning");
   const utilities=document.createElement("div");utilities.className="finance-nav-utilities";
   take(utilities,["telegram","ajuda","suporte","site"]);
   const logout=status?.querySelector(".nav-logout");if(logout)utilities.append(logout);
@@ -5470,13 +5518,17 @@ function initMobileMoreNav() {
   heading.append(title,close);dialog.append(heading);
   const content=document.createElement("div");content.className="mobile-more-content";dialog.append(content);
   document.body.append(dialog);
-  const tools=document.createElement("div");tools.id="mobile-menu-tools";content.append(tools);
+  const tools=document.createElement("section"),toolsTitle=document.createElement("h2");
+  tools.id="mobile-menu-tools";tools.className="finance-nav-group";toolsTitle.textContent="Ferramentas";
+  tools.append(toolsTitle);content.append(tools);
   const status=panel.querySelector(".topnav-status");
   const mobile=window.matchMedia("(max-width: 899px)");
   const dismiss=()=>{if(dialog.open)dialog.close();};
   const sync=()=>{
     dismiss();
     const target=mobile.matches?content:panel;
+    if(mobile.matches)links.querySelector(".finance-nav-planning")?.after(tools);
+    else content.append(tools);
     target.append(links);if(status)target.append(status);
   };
   sync();mobile.addEventListener?.("change",sync);

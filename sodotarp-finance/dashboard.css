@@ -344,3 +344,29 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
  .dashboard-invoice-caption-mobile small {display:block;font-size:.68rem;font-weight:600;color:var(--muted)}
  .dashboard-invoice-grid .value {font-size:clamp(1rem,4.8vw,1.56rem);font-variant-numeric:tabular-nums}
 }
+
+/* Evolução mensal: valor selecionado fora das barras, sem recorte nas bordas. */
+.dashboard-month-readout {
+ display:block;min-height:30px;margin:0 0 5px;padding:5px 8px;border-radius:7px;
+ background:var(--accent);color:var(--ink);font-size:.83rem;line-height:1.45;
+ font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.dashboard-month-readout:empty {display:none}
+#dashboard-month-bars {
+ display:grid;grid-template-columns:repeat(var(--month-bars,1),minmax(44px,1fr));
+ align-items:end;gap:1px;height:150px;padding:0;max-width:100%;
+}
+#dashboard-month-bars:empty {display:none}
+#dashboard-month-bars .dashboard-month-bar {
+ width:100%;min-width:44px;min-height:44px;margin:0;padding:3px 0 2px;
+ color:var(--ink);border:0;border-radius:7px;background:transparent;font:inherit;cursor:pointer;
+}
+#dashboard-month-bars .dashboard-month-bar .vbar-track {height:105px}
+#dashboard-month-bars .dashboard-month-bar .vbar-label {font-size:.68rem;line-height:1.25;white-space:nowrap}
+#dashboard-month-bars .dashboard-month-bar[aria-pressed="true"] .vbar-track {outline:2px solid var(--green);outline-offset:-2px}
+#dashboard-month-bars .dashboard-month-bar[aria-pressed="true"] .vbar-label {color:var(--green-dark);font-weight:750}
+#dashboard-month-bars .dashboard-month-bar:focus-visible {outline:2px solid var(--green);outline-offset:-2px}
+@media(max-width:899px) {
+ #dashboard-month-bars {height:132px}
+ #dashboard-month-bars .vbar-value {display:none}
+}

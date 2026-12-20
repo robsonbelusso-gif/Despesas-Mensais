@@ -109,19 +109,36 @@
  function invalidate(){searchVersion++;historyVersion++;toolUser=uid();if(searchInput)searchInput.value="";if(searchStatus)searchStatus.textContent="Busca somente nos seus espaços autorizados.";if(historyStatus)historyStatus.textContent="";historyRecord=null;if(search?.open)search.close();if(history?.open)history.close();searchBody?.replaceChildren();historyBody?.replaceChildren();if(searchSubmit)searchSubmit.disabled=false;}
  function prepareTool(button){button?.closest('#mobile-more-dialog')?.dispatchEvent(new Event('finance-tool-launch'));}
  function focusTool(button){const more=document.getElementById('finance-mobile-menu-open');(button.closest('#mobile-menu-tools')&&more?more:button).focus({preventScroll:true});}
+ function decorateToolbar(toolbar){
+  const mobile=!!toolbar.closest('#mobile-menu-tools');
+  toolbar.classList.toggle('finance-menu-tool-buttons',mobile);
+  const items={
+   'finance-search-open':['Buscar','buscar'],
+   'finance-history-open':[mobile?'Histórico de alterações':'Histórico','alteracoes'],
+   'finance-month-review-open':['Conferir mês','conferir'],
+   'finance-trash-open':['Lixeira','lixeira']
+  };
+  for(const [id,[label,icon]] of Object.entries(items)){
+   const button=toolbar.querySelector('#'+id);if(!button)continue;
+   button.classList.toggle('nav-btn',mobile);
+   if(mobile&&typeof financeNavIcon==='function'){
+    const text=node('span',label);button.replaceChildren(financeNavIcon(icon),text);
+   }else button.textContent=label;
+  }
+ }
  function init(){
   if(search||!uid()||['suporte','admin-suporte','admin'].includes(document.body.dataset.page))return;
   const main=document.querySelector('main');if(!main)return;
   const toolbar=node('div',null,'finance-global-tools'),open=node('button','Buscar','btn-ghost'),audit=node('button','Histórico','btn-ghost');open.id='finance-search-open';audit.id='finance-history-open';open.type=audit.type='button';toolbar.append(open,audit);
   const slot=document.getElementById('mobile-menu-tools');
   const compact=root.matchMedia('(max-width:899px)');
-  const placeTools=()=>{if(compact.matches&&slot){slot.append(toolbar);audit.textContent='Histórico de alterações';}else{main.prepend(toolbar);audit.textContent='Histórico';}};
+  const placeTools=()=>{if(compact.matches&&slot)slot.append(toolbar);else main.prepend(toolbar);decorateToolbar(toolbar);};
   placeTools();compact.addEventListener?.('change',placeTools);
-  const compactStyle=node('style');compactStyle.textContent='@media(max-width:899px){.finance-global-tools{gap:6px!important;margin-bottom:10px!important}.finance-global-tools>button{min-height:44px!important;padding:6px 8px!important;font-size:.85rem!important;line-height:1.2!important}}';document.head.append(compactStyle);
+  const compactStyle=node('style');compactStyle.textContent='@media(max-width:899px){.finance-global-tools{gap:6px!important;margin-bottom:10px!important}.finance-global-tools:not(.finance-menu-tool-buttons)>button{min-height:44px!important;padding:6px 8px!important;font-size:.85rem!important;line-height:1.2!important}}';document.head.append(compactStyle);
   search=modal('finance-search','Buscar gastos, contas e pagamentos');const form=node('form',null,'finance-search-form');searchInput=node('input');searchInput.type='search';searchInput.required=true;searchInput.minLength=2;searchInput.maxLength=100;searchInput.placeholder='Ex.: C&A Jeans';searchInput.setAttribute('aria-label','Descrição para buscar');searchSubmit=node('button','Buscar','btn');searchSubmit.type='submit';form.append(searchInput,searchSubmit);searchStatus=node('p','Busca somente no seu Pessoal e nos espaços Casal aos quais você tem acesso.','muted');searchStatus.setAttribute('role','status');searchBody=node('div');search.append(form,searchStatus,searchBody);form.onsubmit=runSearch;
   open.onclick=()=>{prepareTool(open);searchSubmit.disabled=false;search.showModal();searchInput.focus();};search.addEventListener('close',()=>{searchVersion++;searchBody.replaceChildren();if(!history?.open)focusTool(open);});
   history=modal('finance-history','Histórico de alterações');const controls=node('div',null,'finance-history-controls');historySpace=node('select');historySpace.setAttribute('aria-label','Espaço do histórico');historyKind=node('select');historyKind.setAttribute('aria-label','Tipo de registro');for(const [v,label]of [['','Todos os tipos'],['expense','Despesas'],['account','Contas'],['card','Cartões'],['payment','Pagamentos']]){const o=node('option',label);o.value=v;historyKind.append(o);}historyReset=node('button','Ver todo o histórico','btn-ghost');historyReset.type='button';historyReset.hidden=true;historyReset.onclick=()=>{historyRecord=null;historyKind.disabled=false;historyReset.hidden=true;void loadHistory();};controls.append(historySpace,historyKind,historyReset);historyStatus=node('p',null,'muted');historyStatus.setAttribute('role','status');historyBody=node('div');historyMore=node('button','Carregar mais','btn-ghost');historyMore.type='button';historyMore.hidden=true;historyMore.onclick=()=>loadHistory(true);history.append(controls,historyStatus,historyBody,historyMore);historySpace.onchange=()=>{historyRecord=null;historyKind.disabled=false;historyReset.hidden=true;void loadHistory();};historyKind.onchange=()=>loadHistory();audit.onclick=()=>{prepareTool(audit);openHistory();};history.addEventListener('close',()=>{historyVersion++;historyBody.replaceChildren();focusTool(audit);});
   toolUser=uid();root.addEventListener('pagehide',invalidate);root.addEventListener('focus',()=>{if(toolUser!==uid())invalidate();});
  }
- root.FinanceTools={init,invalidate,searchRows,prepareTool,focusTool};
+ root.FinanceTools={init,invalidate,searchRows,prepareTool,focusTool,decorateToolbar};
 })(window);
