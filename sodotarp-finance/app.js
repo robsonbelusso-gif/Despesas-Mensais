@@ -1079,7 +1079,7 @@ function buildCardInvoiceForecast({cards=[],accounts=[],payments=[],ledger,decis
  return {cards:[...invoiceByCard.values()],unassigned:floating.size,scheduledHorizon,review};
 }
 
-function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,memberIds=[],purchaseMethods=null,linkedMethods=null}={}){
+function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,memberIds=[],purchaseMethods=null,linkedMethods=null,traceCredit=null}={}){
  const payments=bundle.payments||[],paid=new Map(payments.filter(p=>p.mes===month).map(p=>[p.conta_id,p]));
  const first=memberIds.slice().filter(Boolean).sort()[0];
  const totals={cents:0,credit:0,other:0,undefinedMethod:0,unconfirmedBills:0};
@@ -1094,7 +1094,11 @@ function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,mem
   const recorded=normDesc(p?(p.forma_registrada??paymentFields({banco:p.banco_registrado,conta_pagamento:p.pagamento_registrado}).forma_pagamento):paymentFields(c).forma_pagamento);
   const purchase=purchaseMethods?.get(c.id);
   const kind=dashboardPaymentBucket(purchase??linkedMethods?.get(key)??"",recorded);
-  if(!share){totals.cents+=amount;totals[kind]+=amount;continue;}
+  if(!share){
+   totals.cents+=amount;totals[kind]+=amount;
+   if(kind==="credit"&&traceCredit)traceCredit({account:c,payment:p,key,cents:amount});
+   continue;
+  }
   // Snapshot com titular nulo e percentual preenchido significa que a
   // baixa foi feita sem titular específico (rateio padrão à época).
   const snapshot=billSplitSnapshot(c,p);
@@ -1106,13 +1110,28 @@ function projectionAccountCents(bundle,month,baseMonth,{share=false,uid=null,mem
  }
  return totals;
 }
-function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],uid=null,memberIds=[],ledger,covered=[]}){
+function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],uid=null,memberIds=[],ledger,covered=[],traceCredit=false}){
  const nextMonth=addMonths(period,1), coveredIds=new Set(covered.map(m=>(m.transaction||m)._movement_id));
- const purchaseMethods=new Map(),links=new Map();
- for(const t of ledger.transactions)if(t._purchaseAccount)purchaseMethods.set(t._purchaseAccount,normDesc(t.pagamento));
- for(const m of [...(ledger.matches||[]),...covered])if(m.key&&m.transaction&&!m.separate)links.set(m.key,normDesc(m.transaction.pagamento));
+ const purchaseMethods=new Map(),links=new Map(),purchases=new Map(),linkedPurchases=new Map();
+ for(const t of ledger.transactions)if(t._purchaseAccount){
+  purchaseMethods.set(t._purchaseAccount,normDesc(t.pagamento));
+  if(traceCredit)purchases.set(t._purchaseAccount,t);
+ }
+ for(const m of [...(ledger.matches||[]),...covered])if(m.key&&m.transaction&&!m.separate){
+  links.set(m.key,normDesc(m.transaction.pagamento));
+  if(traceCredit)linkedPurchases.set(m.key,m.transaction);
+ }
  const amountFor=month=>{
-  const own=projectionAccountCents({...bundle,adjustments:ledger.paymentAdjustments},month,baseMonth,{purchaseMethods,linkedMethods:links});
+  const creditEntries=traceCredit?[]:null;
+  const own=projectionAccountCents({...bundle,adjustments:ledger.paymentAdjustments},month,baseMonth,{purchaseMethods,linkedMethods:links,
+   traceCredit:traceCredit?({account,payment,key,cents})=>{
+    const tx=purchases.get(account.id)||linkedPurchases.get(key);
+    const date=/^\d{4}-\d{2}-\d{2}$/.test(tx?.data||"")?tx.data:null;
+    const cardLabel=tx?.cartao||(payment?(payment.conta_registrada||payment.pagamento_registrado):account.conta_pagamento);
+    const card=projectionCardFor({cartao:cardLabel,pessoa:tx?.pessoa},cards);
+    creditEntries.push({cents,date,card:card?.nome||String(cardLabel||"").trim(),paid:Boolean(payment),
+     description:payment?.descricao_paga||account.descricao||tx?.local,part:account.categoria==="Parcelado"});
+   }:null});
   const ownCreditCents=own.credit;
   let sharedCents=0;
   if(shared){
@@ -1120,7 +1139,7 @@ function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],
    for(const key of Object.keys(own))own[key]+=couple[key];
    sharedCents=couple.cents;
   }
-  return {...own,ownCreditCents,sharedCents,unknownCount:0,cutoffCount:0,invoiceReview:[]};
+  return {...own,ownCreditCents,sharedCents,unknownCount:0,cutoffCount:0,invoiceReview:[],...(traceCredit?{creditEntries}:{})};
  };
  const result={month:amountFor(period),next:amountFor(nextMonth),nextMonth};
  const addMovement=(target,value,method)=>{
@@ -1151,6 +1170,9 @@ function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],
   const target=cycle.dueMonth===period?result.month:cycle.dueMonth===nextMonth?result.next:null;
   if(target){
    addMovement(target,t.valor,method);
+   if(traceCredit&&dashboardPaymentBucket(method)==="credit")target.creditEntries.push({
+    cents:projectionCents(t.valor),date:t.data,card:card?.nome||String(t.cartao||"").trim(),description:t.local
+   });
    if(cycle.atCutoff){
     target.cutoffCount++;
     target.invoiceReview.push({transaction:t,kind:"cutoff",reason:"Compra no dia do fechamento. Confira a fatura do banco."});
@@ -1392,6 +1414,19 @@ function dashboardJointCredit(next,projected,input,workspaceId,decisions){
 
 let overviewBudgetSequence=0;
 const overviewBudgetPending=new Map();
+function overviewProjectionInput(mes){
+ const personal=spaceTipo==="pessoal",memberIds=(membrosCasal||[]).map(m=>m.user_id),uid=Store.uid;
+ const ledger=realizedLedger(),covered=[];
+ // Reutiliza o vínculo já adotado em Contas, inclusive pendências com gasto
+ // correspondente, sem reconciliar nem alterar a baixa nesta tela.
+ for(let offset=-2;offset<=1;offset++){
+  for(const match of monthlyAccountOverview(addMonths(mes,offset),ledger).matches){
+   if(match.pending&&!match.separate)covered.push(match);
+  }
+ }
+ const shared=personal&&uid?{accounts:contasOutro.contas||[],payments:contasOutro.pagamentos||[],decisions:contasOutro.reconciliacoes||[]}:null;
+ return {period:mes,baseMonth:currentMonth(),bundle:{accounts:contas,payments:contasPag},shared,cards:cartoes,uid,memberIds,ledger,covered};
+}
 function renderOverviewBudget(host,mes,{compact=false}={}){
  const token=String(++overviewBudgetSequence);host.dataset.budgetRequest=token;
  const add=(key,label,value,note,explanation)=>{
@@ -1407,18 +1442,9 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   const sub=document.createElement("div");sub.className="sub";sub.textContent=note;
   card.append(title,amount,sub);host.append(card);return {amount,sub,info,card,title};
  };
- const personal=spaceTipo==="pessoal",memberIds=(membrosCasal||[]).map(m=>m.user_id),uid=Store.uid;
+ const input=overviewProjectionInput(mes);
+ const personal=spaceTipo==="pessoal",uid=input.uid,ledger=input.ledger,next=addMonths(mes,1),shared=input.shared;
  const coupleSummary=compact&&!personal;
- const ledger=realizedLedger(),next=addMonths(mes,1),covered=[];
- // Reutiliza o vínculo já adotado em Contas, inclusive pendências com gasto
- // correspondente, sem reconciliar nem alterar a baixa nesta tela.
- for(let offset=-2;offset<=1;offset++){
-  for(const match of monthlyAccountOverview(addMonths(mes,offset),ledger).matches){
-   if(match.pending&&!match.separate)covered.push(match);
-  }
- }
- const shared=personal&&uid?{accounts:contasOutro.contas||[],payments:contasOutro.pagamentos||[],decisions:contasOutro.reconciliacoes||[]}:null;
- const input={period:mes,baseMonth:currentMonth(),bundle:{accounts:contas,payments:contasPag},shared,cards:cartoes,uid,memberIds,ledger,covered};
  const p=buildDashboardProjection(input);
  const estimate=x=>[
   x.unknownCount?"Projeção parcial: lançamentos no crédito ou marcados como Cartão, sem ciclo definido, ficaram fora.":"",
@@ -1471,58 +1497,34 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  const createShareCard=()=>add("couple-share","Minha parte do Casal","","Contas pagas ou previstas",
    "Soma a tua parte nas contas do Casal e, nos cartões com rateio habilitado, metade das compras avulsas no crédito pelo mês da fatura. Já entra na Sobra prevista; não some outra vez. Não entra nos cartões de crédito do Pessoal.");
  let shareCard=compact&&personal&&shared&&shared.accounts.length?createShareCard():null;
- const creditHelp=(personal?"Mostra só compras e parcelas no crédito do teu espaço Pessoal. O rateio aparece em Minha parte do Casal e continua incluído na Sobra prevista. ":"Mostra as compras e parcelas previstas no crédito do Casal. Não inclui gastos pessoais. ")+
-  "O mês considera o fechamento e o vencimento do cartão. Pix, dinheiro, débito e despesas sem forma definida não entram. Confira o valor final no banco.";
- const creditMonthLabel=ym=>{
-  const months=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
-  return months[Number(ym.slice(5,7))-1]+"/"+ym.slice(2,4);
+ const invoiceLink=(month)=>{
+  const link=document.createElement("a"),label=document.createElement("span"),amount=document.createElement("strong"),arrow=document.createElement("span");
+  link.className="dashboard-invoice-link";link.dataset.invoiceMonth=month;
+  link.href="cartoes.html?"+new URLSearchParams({fatura:month,visao:"compras",espaco:spaceTipo,resumo:mes})+"#invoice-movements";
+  label.textContent=monthName(month);arrow.className="dashboard-invoice-arrow";arrow.setAttribute("aria-hidden","true");arrow.textContent="›";
+  link.append(label,amount,arrow);
+  return {card:link,amount};
  };
- const currentCredit=compact?add("credit-current","Crédito deste mês ("+creditMonthLabel(mes)+")","","",creditHelp):null;
- const upcomingCredit=add("committed",compact?"Crédito do próximo mês ("+creditMonthLabel(next)+")":"Já comprometido pro próximo mês","","",compact?creditHelp:null);
+ const currentCredit=compact?invoiceLink(mes):null;
+ const upcomingCredit=compact?invoiceLink(next):add("committed","Já comprometido pro próximo mês","","",null);
  let creditSection=null;
  if(compact){
   host.dataset.creditPair=shareCard?"with-share":"standard";
   creditSection=document.createElement("section");
   creditSection.className="dashboard-invoice-band";
+  creditSection.id="dashboard-invoices";
   creditSection.setAttribute("aria-labelledby","dashboard-invoice-heading");
   const heading=document.createElement("h3");
   heading.id="dashboard-invoice-heading";heading.textContent="Faturas de cartão";
-  const grid=document.createElement("div");grid.className="dashboard-invoice-grid";
-  for(const [kpi,month] of [[currentCredit,mes],[upcomingCredit,next]]){
-   const desktop=document.createElement("span"),mobile=document.createElement("span");
-   desktop.className="dashboard-invoice-caption-desktop";desktop.textContent=kpi.title.firstChild.textContent;
-   mobile.className="dashboard-invoice-caption-mobile";
-   const year=month.slice(0,4);
-   mobile.textContent=monthName(month).replace(" de "+year,"");
-   const suffix=document.createElement("small");suffix.textContent=year;
-   mobile.append(" ",suffix);
-   kpi.title.firstChild.replaceWith(desktop,mobile);
-  }
-  grid.append(currentCredit.card,upcomingCredit.card);
-  creditSection.append(heading,grid);host.append(creditSection);
+  creditSection.append(heading,currentCredit.card,upcomingCredit.card);host.append(creditSection);
  }
  const renderCredit=(card,month,projected)=>{
-  const joint=coupleSummary?dashboardJointCredit(month,projected,input,Store.space?.workspaceId,Store.reconciliacoes||[]):null;
   card.amount.textContent=brl((compact?(personal?projected.ownCreditCents:projected.credit):projected.cents)/100);
-  card.sub.textContent=compact?(personal?"Só Pessoal · rateio separado":"Só crédito do Casal"):
-   monthName(month)+" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":"");
-  if(joint){
-   const items=[["Sicoob Conjunta",joint.primary],["Outros cartões",joint.otherCents]];
-   if(joint.unallocated)items.push(["Sem detalhe",joint.unallocated]);
-   card.sub.append(document.createElement("br"));
-   items.forEach(([label,cents],i)=>{
-    const amount=document.createElement("strong");
-    amount.textContent=brl(cents/100);
-    card.sub.append((i?" · ":"")+label+": ",amount);
-   });
-  }
   if(compact){
-   card.amount.href="cartoes.html?fatura="+encodeURIComponent(month)+"#invoice-list";
-   card.amount.setAttribute("aria-label","Ver faturas de "+monthName(month)+": "+card.amount.textContent);
-   const arrow=document.createElement("span");arrow.className="dashboard-invoice-arrow";
-   arrow.setAttribute("aria-hidden","true");arrow.textContent="›";
-   card.amount.append(arrow);
+   card.card.setAttribute("aria-label","Ver compras da fatura de "+monthName(month)+" · total estimado "+card.amount.textContent);
+   return;
   }
+  card.sub.textContent=monthName(month)+" · contas e compras já registradas. Não é uma fatura. "+estimate(projected)+(!personal?" Total do Casal, em todas as formas de pagamento.":"")+(Store.status==="offline"?" Dados offline.":"");
  };
  const drawCommitted=projection=>{
   if(currentCredit)renderCredit(currentCredit,mes,projection.month);
@@ -1883,7 +1885,8 @@ function syncDashboardMonthOptions(select,selected){
 function initDashboardMonth(){
   const plannedMonth=el("dashboard-planned-month");
   if(!plannedMonth)return;
-  syncDashboardMonthOptions(plannedMonth,currentMonth());
+  const returnedMonth=new URLSearchParams(location.search).get("resumo");
+  syncDashboardMonthOptions(plannedMonth,returnedMonth||currentMonth());
   plannedMonth.addEventListener("change",renderPlannedTotals);
   const monthReset=el("dashboard-month-current");
   const moveMonth=offset=>{
@@ -5754,6 +5757,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     render();
     appPronto = true;
+    if(location.hash==="#dashboard-invoices")requestAnimationFrame(()=>el("dashboard-invoices")?.scrollIntoView({block:"start"}));
   } catch (e) {
     console.error("Falha ao renderizar o painel:", e);
     showError("Não foi possível mostrar o painel. Atualize a página — se continuar, limpe o cache do navegador.");

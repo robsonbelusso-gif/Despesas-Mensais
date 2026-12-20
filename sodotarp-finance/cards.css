@@ -25,3 +25,32 @@ body[data-page="cartoes"] .invoice-card {border:1px solid var(--line);border-rad
 .invoice-month-row > strong {white-space:nowrap;font-variant-numeric:tabular-nums;}
 @media(max-width:700px){#cartoes-list {grid-template-columns:1fr;}}
 @media(max-width:520px){.payment-account-card {padding:14px;}.payment-form-group {padding:14px 12px;}.payment-form-group .row {grid-template-columns:1fr;}.invoice-month-row {align-items:flex-start;flex-wrap:wrap;}}
+
+/* Vista somente de compras registradas da fatura, sem alterar a página Cartões normal. */
+.finance-invoice-movements-page main>section:not(#invoice-movements) {display:none!important}
+#invoice-movements {scroll-margin-top:145px}
+#invoice-movements[hidden] {display:none}
+#invoice-movements-back {display:inline-flex;align-items:center;margin-bottom:14px;min-height:44px}
+#invoice-movements-title {margin:0 0 4px}
+.invoice-movements-caption {font-size:.88rem;color:var(--muted);margin:0 0 12px}
+.invoice-movements-total {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--accent);padding:12px;border-radius:11px}
+.invoice-movements-total strong,.invoice-movements-list>li>strong {font-variant-numeric:tabular-nums}
+.invoice-movements-list {list-style:none;margin:8px 0 0;padding:0}
+.invoice-movements-list>li {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
+.invoice-movements-list small {display:block;color:var(--muted);margin-top:3px}
+.invoice-movements-list>li>strong {white-space:nowrap;text-align:right}
+.invoice-movements-note {font-size:.82rem;margin:12px 0 0}
+
+.invoice-movements-estimate {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 7px;padding:0 12px;color:var(--muted);font-size:.84rem}
+
+.invoice-other-credit {margin-top:14px;border:1px solid var(--line);border-radius:11px;padding:0 12px}
+.invoice-other-credit>summary {display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;padding:4px 0;list-style:none}
+.invoice-other-credit>summary::-webkit-details-marker {display:none}
+.invoice-other-credit>summary::before {content:"›";color:var(--muted);font-size:1.25rem;line-height:1}
+.invoice-other-credit[open]>summary::before {transform:rotate(90deg)}
+.invoice-other-credit>summary>strong,.invoice-other-card>h3>strong {margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.invoice-other-credit>summary:focus-visible {outline:2px solid currentColor;outline-offset:3px;border-radius:4px}
+.invoice-other-card {padding:10px 0}
+.invoice-other-card>h3 {display:flex;gap:8px;font-size:.9rem;margin:0;overflow-wrap:anywhere}
+.invoice-other-card>ul {margin:0}
+.invoice-other-card>ul>li:last-child {border-bottom:0}

@@ -178,8 +178,79 @@ function renderCardInvoiceReview(records) {
   }
   body.append(list);
 }
+function renderInvoiceMovements(params){
+  const month=params.get('fatura')||'',dashboardMonth=params.get('resumo')||month,scope=params.get('espaco')||'';
+  const host=document.getElementById('invoice-movements-body'),back=document.getElementById('invoice-movements-back'),heading=document.getElementById('invoice-movements-title');
+  if(!host||!back||!heading)return;
+  host.replaceChildren();
+  const validMonth=value=>/^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  back.href="index.html"+(validMonth(dashboardMonth)?"?resumo="+encodeURIComponent(dashboardMonth):"")+"#dashboard-invoices";
+  document.getElementById('invoice-movements').hidden=false;
+  if(!validMonth(month)||!['pessoal','casal'].includes(scope)){
+    host.append(textElement('p','Selecione um mês de fatura no painel.','muted'));return;
+  }
+  heading.textContent="Fatura de "+monthName(month);
+  const name=scope==='casal'?'Casal':'Pessoal';
+  host.append(textElement('p','Espaço '+name+' · mês do vencimento','invoice-movements-caption'));
+  const workspace=Store.space?.workspaceId;
+  const authorized=workspace&&!String(workspace).startsWith("local-")&&Store.space.tipo===scope&&spaceTipo===scope&&
+    Store.uid===Auth.getUserId()&&Boolean(Auth.getUserId())&&
+    Store.spaces?.some(s=>s.tipo===scope&&s.workspaceId===workspace);
+  if(!authorized){
+    host.append(textElement('p','A fatura é do espaço '+name+'. Selecione esse espaço no topo para consultar as compras.','muted'));return;
+  }
+  const summaryMonth=validMonth(dashboardMonth)&&[dashboardMonth,addMonths(dashboardMonth,1)].includes(month)?dashboardMonth:month;
+  const projection=buildDashboardProjection({...overviewProjectionInput(summaryMonth),traceCredit:true});
+  const focused=summaryMonth===month?projection.month:projection.next;
+  const estimated=scope==='pessoal'?focused.ownCreditCents:focused.credit;
+  const entries=focused.creditEntries.filter(item=>item.date).sort((a,b)=>b.date.localeCompare(a.date));
+  const other=focused.creditEntries.filter(item=>!item.date);
+  const sum=items=>items.reduce((total,item)=>total+item.cents,0);
+  const total=sum(entries);
+  if(other.length){
+    const estimate=textElement('div','','invoice-movements-estimate');
+    estimate.append(textElement('span','Total estimado no painel'),textElement('strong',brl(estimated/100)));host.append(estimate);
+  }
+  const display=textElement('div','','invoice-movements-total');
+  display.append(textElement('span','Compras registradas'),textElement('strong',brl(total/100)));
+  host.append(display);
+  const renderList=(items,context)=>{
+    const list=textElement('ul','','invoice-movements-list '+context);
+    for(const item of items){
+      const line=textElement('li',''),content=textElement('div','');
+      const status=item.date?'Compra em '+formatISODate(item.date):item.paid?'Baixa registrada · sem compra vinculada':'Despesa programada · valor previsto';
+      content.append(textElement('strong',item.description||(item.date?'Compra sem descrição':'Despesa sem descrição')),
+        textElement('small',[item.date?(item.card||'Cartão não identificado'):null,status,item.part?'Parcela':null].filter(Boolean).join(' · ')));
+      line.append(content,textElement('strong',brl(item.cents/100)));list.append(line);
+    }
+    return list;
+  };
+  if(entries.length)host.append(renderList(entries,'invoice-registered-list'));
+  else host.append(textElement('p','Nenhuma compra no crédito identificada nesta fatura.','muted'));
+  if(other.length){
+    const section=textElement('details','','invoice-other-credit');
+    const summary=textElement('summary','');
+    summary.append(textElement('span','Outros gastos no crédito'),textElement('strong',brl(sum(other)/100)));
+    section.append(summary);
+    const groups=new Map();
+    for(const item of other){
+      const label=item.card||'Cartão não identificado';
+      if(!groups.has(label))groups.set(label,[]);
+      groups.get(label).push(item);
+    }
+    for(const [label,items] of groups){
+      const group=textElement('div','','invoice-other-card');
+      const heading=textElement('h3','');
+      heading.append(textElement('span',label),textElement('strong',brl(sum(items)/100)));
+      group.append(heading,renderList(items,'invoice-other-list'));section.append(group);
+    }
+    host.append(section);
+  }
+}
 function renderInvoices() {
   const host=document.getElementById('invoice-list');if(!host)return;
+  const params=new URLSearchParams(location.search);
+  if(params.get('visao')==='compras')return renderInvoiceMovements(params);
   host.replaceChildren();
   if(typeof buildCardInvoiceForecast!=='function'){
     host.append(textElement('p','Atualize a página para ver o cálculo de faturas por vencimento.','muted'));return;
