@@ -1180,9 +1180,10 @@ async function loadSharedPaidMatches(bundle,workspace,months){
 
 const partnerInvoiceMonth=m=>typeof m==="string"&&/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(m);
 // O avulso não vira uma conta, não é baixado e não muda a fatura do Casal.
-function sharedCardAvulsoPart({workspace,period,baseMonth,viewer,memberIds,cards,bundle,transactions}){
+function sharedCardAvulsoPart({workspace,period,baseMonth,viewer,memberIds,cards,bundle,transactions,trace=false}){
+ const empty=()=>trace?{cents:0,originalCents:0,items:[]}:0;
  const pair=[...new Set(memberIds)].sort();
- if(pair.length!==2||!pair.includes(viewer)||!partnerInvoiceMonth(period))return 0;
+ if(pair.length!==2||!pair.includes(viewer)||!partnerInvoiceMonth(period))return empty();
  const scopedCards=cards.filter(c=>c.workspace_id===workspace);
  const accounts=bundle.accounts.filter(c=>c.workspace_id===workspace);
  const known=new Set(accounts.map(c=>c.id));
@@ -1197,6 +1198,7 @@ function sharedCardAvulsoPart({workspace,period,baseMonth,viewer,memberIds,cards
   }
  }
  let total=0;
+ const items=[];
  for(const t of ledger.transactions){
   if(!t.id||t._purchaseAccount||t._paymentVirtual||t._reconciledPayment||t.despesa_fixa_id||t.conta_id||blocked.has(t.id)||normDesc(t.pagamento)!=="credito")continue;
   const card=projectionCardFor(t,scopedCards);
@@ -1217,11 +1219,15 @@ function sharedCardAvulsoPart({workspace,period,baseMonth,viewer,memberIds,cards
    return method==="credito"&&label===normDesc(card.nome)&&amount===cents&&
     [c.descricao,paid?.descricao_paga].some(name=>normDesc(name)&&normDesc(name)===normDesc(t.local));
   });
-  if(cents>0&&!overlaps)total+=cents;
+  if(cents>0&&!overlaps){
+   total+=cents;
+   if(trace)items.push({date:String(t.data||""),description:String(t.local||"").trim()||"Compra no crédito",card:String(card.nome||"").trim(),cents});
+  }
  }
  if(!Number.isSafeInteger(total))throw Error("Total de avulsos indisponível.");
  const first=Math.ceil(total/2);
- return viewer===pair[0]?first:total-first;
+ const cents=viewer===pair[0]?first:total-first;
+ return trace?{cents,originalCents:total,items:items.sort((a,b)=>b.date.localeCompare(a.date)||a.description.localeCompare(b.description,"pt-BR"))}:cents;
 }
 
 const sharedCardAvulsoPending=new Map();
@@ -1232,11 +1238,11 @@ async function loadSharedCardAvulsoPart(bundle,workspace,period,viewer,baseMonth
  const members=await client.from("workspace_members").select("workspace_id,user_id").eq("workspace_id",workspace);
  if(members.error||!Array.isArray(members.data))throw Error("Membros do Casal indisponíveis.");
  const ids=[...new Set(members.data.filter(m=>m.workspace_id===workspace).map(m=>m.user_id))];
- if(ids.length!==2||!ids.includes(viewer))return 0;
+ if(ids.length!==2||!ids.includes(viewer))return {cents:0,originalCents:0,items:[]};
  const result=await client.from("cartoes").select("workspace_id,nome,pessoa,fechamento_dia,vencimento_dia,rateio_avulsos_inicio_mes").eq("workspace_id",workspace);
  if(result.error||!Array.isArray(result.data))throw Error("Rateio de cartões indisponível.");
  const cards=result.data.filter(c=>c.workspace_id===workspace);
- if(!cards.some(c=>partnerInvoiceMonth(c.rateio_avulsos_inicio_mes)&&c.rateio_avulsos_inicio_mes<=period))return 0;
+ if(!cards.some(c=>partnerInvoiceMonth(c.rateio_avulsos_inicio_mes)&&c.rateio_avulsos_inicio_mes<=period))return {cents:0,originalCents:0,items:[]};
  const transactions=[],start=addMonths(period,-2)+"-01",end=addMonths(period,1)+"-01",limit=250;
  for(let offset=0;;offset+=limit){
   const batch=await client.from("lancamentos").select("id,workspace_id,kind,data,valor,cartao,pessoa,local,pagamento,despesa_fixa_id,fatura_confirmada_mes")
@@ -1245,7 +1251,39 @@ async function loadSharedCardAvulsoPart(bundle,workspace,period,viewer,baseMonth
   transactions.push(...batch.data.filter(t=>t.workspace_id===workspace&&t.data>=start&&t.data<end));
   if(batch.data.length<limit)break;
  }
- return sharedCardAvulsoPart({workspace,period,baseMonth,viewer,memberIds:ids,cards,bundle,transactions});
+ return sharedCardAvulsoPart({workspace,period,baseMonth,viewer,memberIds:ids,cards,bundle,transactions,trace:true});
+}
+
+// Explica somente a parte já calculada, sem buscar outro espaço ou criar baixa.
+function renderDashboardShareTrace(card,period,scheduled,credit){
+ if(!credit?.items.length)return;
+ let details=card.card.querySelector("[data-couple-share-trace]");
+ if(details){details.querySelector("[data-scheduled-share]").textContent="Tua parte nas contas do Casal: "+brl(scheduled/100);return;}
+ details=document.createElement("details");
+ details.className="sub";
+ details.dataset.coupleShareTrace="";
+ const summary=document.createElement("summary");
+ summary.textContent="Ver origem do rateio";
+ const note=document.createElement("p");
+ note.textContent="Fatura de "+monthName(period)+". O rateio já está incluído na Sobra prevista.";
+ const totals=document.createElement("div");
+ const scheduledLine=document.createElement("span");
+ scheduledLine.dataset.scheduledShare="";
+ scheduledLine.textContent="Tua parte nas contas do Casal: "+brl(scheduled/100);
+ totals.append(scheduledLine,document.createElement("br"),
+  "Tua parte nas compras avulsas: "+brl(credit.cents/100),document.createElement("br"),
+  "Compras avulsas no Casal antes do rateio: "+brl(credit.originalCents/100));
+ const list=document.createElement("ul");
+ list.style.paddingInlineStart="1.2em";
+ list.style.overflowWrap="anywhere";
+ list.setAttribute("aria-label","Compras originais do Casal");
+ for(const item of credit.items){
+  const row=document.createElement("li");
+  row.textContent=[formatISODate(item.date),item.description,item.card,brl(item.cents/100)].filter(Boolean).join(" · ");
+  list.append(row);
+ }
+ details.append(summary,note,totals,list);
+ card.card.append(details);
 }
 
 // Movimentação já paga sem crédito: lançamentos pela data real e baixas
@@ -1490,11 +1528,11 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  if(!compact&&Store.status==="offline"){out.sub.textContent+=" Dados offline; atualize quando conectar.";}
  if(personal){
   const incoming=totalEntradasMes(entradas,mes),balanceNote=balance.sub.textContent;
-  let visibleProjection=p,avulsoPart=0,partial=false;
+  let visibleProjection=p,avulsoPart=0,avulsoTrace=null,partial=false;
   const apply=()=>{
    const projected=visibleProjection;
    if(!compact)out.amount.textContent=brl(projected.month.cents/100);
-   if(avulsoPart&&!shareCard&&compact){
+   if(avulsoTrace?.items.length&&!shareCard&&compact){
     shareCard=createShareCard();
     host.insertBefore(shareCard.card,creditSection);
     host.dataset.creditPair="with-share";
@@ -1502,6 +1540,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    if(shareCard){
     shareCard.amount.textContent=brl((projected.month.sharedCents+avulsoPart)/100);
     shareCard.sub.textContent=avulsoPart?"Inclui "+brl(avulsoPart/100)+" de avulsos no crédito":"Contas pagas ou previstas";
+    renderDashboardShareTrace(shareCard,mes,projected.month.sharedCents,avulsoTrace);
    }
    drawCommitted(projected);
    const result=(incoming-projected.month.cents-avulsoPart)/100;
@@ -1536,9 +1575,9 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
      sharedCardAvulsoPending.set(key,request);
      request.finally(()=>{if(sharedCardAvulsoPending.get(key)===request)sharedCardAvulsoPending.delete(key);}).catch(()=>{});
     }
-    sharedCardAvulsoPending.get(key).then(cents=>{
-     if(!stillCurrent()||cents===0)return;
-     avulsoPart=cents;apply();
+    sharedCardAvulsoPending.get(key).then(trace=>{
+     if(!stillCurrent()||!trace.items.length)return;
+     avulsoPart=trace.cents;avulsoTrace=trace;apply();
     }).catch(()=>{
      if(!stillCurrent())return;
      partial=true;apply();
