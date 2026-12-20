@@ -382,3 +382,6 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
 .dashboard-invoice-link .dashboard-invoice-arrow {color:#7e3709}
 .dashboard-invoice-link:hover {background:var(--accent)}
 .dashboard-invoice-link:focus-visible {outline:2px solid #933c08;outline-offset:-2px;border-radius:5px}
+
+#dashboard-planned-totals .dashboard-planned-spend {font-size:.86rem;line-height:1.35;margin-top:6px;color:var(--ink);grid-column:1/-1}
+#dashboard-planned-totals .dashboard-planned-spend strong {font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
