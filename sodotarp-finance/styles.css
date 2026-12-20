@@ -922,11 +922,13 @@ body[data-page="dashboard"] .dashboard-analysis-controls{display:block;}
   body.finance-menu-ready .space-switch button {min-height:44px}
   #mobile-more-dialog { margin:auto auto max(8px,env(safe-area-inset-bottom)); }
   #mobile-more-dialog .mobile-more-heading button {min-height:44px}
-  #mobile-menu-tools .finance-global-tools {
-    display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important;
-    margin:0 0 12px!important;
+  #mobile-menu-tools:not(:has(.finance-global-tools)) {display:none}
+  #mobile-menu-tools .finance-global-tools {display:contents!important}
+  #mobile-menu-tools .finance-global-tools > button {
+    display:flex;min-height:44px;align-items:center;justify-content:flex-start;
+    border:0;background:transparent;text-align:left;gap:7px;
   }
-  #mobile-menu-tools .finance-global-tools > button {white-space:normal;text-align:left}
+  #mobile-menu-tools .finance-global-tools > button:hover {background:var(--surface-muted)}
   .finance-menu-dialog [data-nav="telegram"] {color:var(--muted);text-decoration:underline;}
 }
 @media(max-width:899px) {
