@@ -1125,11 +1125,13 @@ function buildDashboardProjection({period,baseMonth,bundle,shared=null,cards=[],
   const creditEntries=traceCredit?[]:null;
   const own=projectionAccountCents({...bundle,adjustments:ledger.paymentAdjustments},month,baseMonth,{purchaseMethods,linkedMethods:links,
    traceCredit:traceCredit?({account,payment,key,cents})=>{
-    const tx=purchases.get(account.id)||linkedPurchases.get(key);
+    const scheduledPurchase=purchases.get(account.id);
+    const tx=scheduledPurchase||linkedPurchases.get(key);
     const date=/^\d{4}-\d{2}-\d{2}$/.test(tx?.data||"")?tx.data:null;
     const cardLabel=tx?.cartao||(payment?(payment.conta_registrada||payment.pagamento_registrado):account.conta_pagamento);
     const card=projectionCardFor({cartao:cardLabel,pessoa:tx?.pessoa},cards);
-    creditEntries.push({cents,date,card:card?.nome||String(cardLabel||"").trim(),paid:Boolean(payment),
+    creditEntries.push({cents,date,scheduledPurchase:Boolean(scheduledPurchase||account.categoria==="Parcelado"),
+     confirmedPurchase:Boolean(scheduledPurchase||tx?._reconciledPayment===key),card:card?.nome||String(cardLabel||"").trim(),paid:Boolean(payment),
      description:payment?.descricao_paga||account.descricao||tx?.local,part:account.categoria==="Parcelado"});
    }:null});
   const ownCreditCents=own.credit;
