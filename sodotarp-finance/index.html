@@ -60,18 +60,24 @@
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
 
-  <section class="card" id="casal-setup" hidden>
-    <h2>Espaço Casal <button class="info-btn" type="button" data-info="Cada pessoa cria sua própria conta e mantém o espaço Pessoal privado. Uma pessoa cria o espaço Casal e envia o código de convite à outra. A outra entra com sua conta e usa esse código. O espaço aceita até duas pessoas. As duas veem apenas os dados cadastrados no Casal, incluindo gastos, cartões, contas e metas. Defina em cada conta o percentual de cada um e registre a baixa quando pagar. Entrar no Casal não compartilha seus dados do Pessoal. Guarde o convite e compartilhe somente com quem fará parte do seu Casal." aria-label="Como funciona o espaço Casal">i</button></h2>
-    <p class="muted">Crie um Casal ou entre com o código de convite.</p>
-    <div id="casal-setup-criar">
+  <section class="card" id="casal-setup-entry" hidden>
+    <h2>Espaço Casal</h2>
+    <p class="muted" id="casal-setup-entry-label"></p>
+    <button class="btn-ghost" id="casal-setup-entry-button" type="button">Configurar Espaço Casal</button>
+  </section>
+  <section class="card" id="casal-setup" aria-label="Vínculo do Espaço Casal" hidden>
+    <p id="casal-setup-status" role="status"></p>
+    <div id="casal-setup-criar" hidden>
       <div class="row"><div><label for="casal-setup-nome">Nome do espaço</label><input id="casal-setup-nome" value="Casal"></div></div>
       <button class="btn" id="btn-criar-casal" type="button">Criar espaço Casal</button>
     </div>
-    <div id="casal-setup-entrar">
-      <div class="row"><div><label for="casal-setup-codigo-input">Código de convite</label><input id="casal-setup-codigo-input" placeholder="Ex.: K7M2QX" style="text-transform:uppercase"></div></div>
-      <button class="btn" id="btn-entrar-casal" type="button">Entrar com o código</button>
+    <div id="casal-setup-entrar" hidden>
+      <div class="row"><div><label for="casal-setup-codigo-input">Código de convite</label><input id="casal-setup-codigo-input" placeholder="Informe o código" style="text-transform:uppercase"></div></div>
+      <button class="btn" id="btn-entrar-casal" type="button">Entrar no espaço Casal</button>
     </div>
-    <p id="casal-setup-codigo" class="muted"></p>
+    <button class="btn-ghost" id="casal-setup-show-code" type="button" hidden>Mostrar código de convite</button>
+    <button class="btn-ghost" id="casal-setup-check" type="button" hidden>Tentar novamente</button>
+    <p id="casal-setup-codigo" class="muted" aria-live="polite"></p>
     <p id="casal-setup-msg" role="status"></p>
   </section>
 
@@ -165,12 +171,12 @@
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
 <script src="store.js?v=20261218-vigencia-fixa1"></script>
-<script src="auth.js?v=20261218-origem1"></script>
+<script src="auth.js?v=20261218-origem1-casal1"></script>
 <script src="trust.js?v=150"></script>
 <script src="couple-budget.js?v=20261218-entradas-vigencia1"></script>
 <script src="money.js?v=134"></script>
-<script src="notifications.js?v=20261216-mobile2"></script>
-<script src="app.js?v=20261219-origem-rateio2-menu2-compacto1-final1"></script>
+<script src="notifications.js?v=20261220-casal1"></script>
+<script src="app.js?v=20261219-origem-rateio2-menu2-compacto1-final1-casal1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2"></script>

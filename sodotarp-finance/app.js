@@ -3762,70 +3762,110 @@ function renderReport() {
   }
 }
 
-/* ---------- Espaço Casal: criar / entrar (só com login ligado) ---------- */
+/* ---------- Espaço Casal: configuração, sem convite na tela inicial ---------- */
+let casalSetupStatus="unknown",casalSetupVersion=0,casalSetupOpen=false,casalSetupSaving=false;
 function renderCasalSetup() {
-  const card = el("casal-setup");
-  if (!card) return;
-  const authOn = HAS_AUTH && Auth.isEnabled();
-  const isCasal = spaceTipo === "casal";
-  const ws = HAS_STORE && Store.space ? Store.space : null;
-  const hasWs = isCasal && ws && ws.workspaceId && !String(ws.workspaceId).startsWith("local-");
-  if (!authOn || !isCasal) {
-    card.hidden = true;
-    return;
-  }
-  card.hidden = false;
-  setText("casal-setup-codigo", hasWs && ws.codigo ? `Código de convite deste espaço: ${ws.codigo} — passe para a outra pessoa entrar com ele.` : "");
-  const createBox = el("casal-setup-criar");
-  const joinBox = el("casal-setup-entrar");
-  if (createBox) createBox.hidden = !!hasWs;
-  if (joinBox) joinBox.hidden = !!hasWs;
+  const entry=el("casal-setup-entry"),card=el("casal-setup");
+  if(!entry||!card)return;
+  entry.hidden=!(HAS_AUTH&&Auth.isEnabled()&&Auth.getUserId()&&spaceTipo==="casal"&&["unlinked","pending"].includes(casalSetupStatus));
+  setText("casal-setup-entry-label",casalSetupStatus==="pending"?"O convite está pendente.":"Crie um Casal ou entre com um convite.");
+  card.hidden=!casalSetupOpen;
+  el("casal-setup-criar").hidden=casalSetupStatus!=="unlinked";
+  el("casal-setup-entrar").hidden=casalSetupStatus!=="unlinked";
+  el("casal-setup-show-code").hidden=casalSetupStatus!=="pending";
+  el("casal-setup-check").hidden=casalSetupStatus!=="unavailable";
+  setText("casal-setup-status",({
+    loading:"Verificando o vínculo…",
+    linked:"Espaço Casal vinculado. Os dois membros têm acesso ao espaço compartilhado.",
+    pending:"A outra pessoa ainda não entrou no espaço Casal.",
+    unlinked:"Crie um Casal ou entre com um código de convite.",
+    disconnected:"A outra pessoa não está mais neste espaço Casal.",
+    unavailable:"Não foi possível confirmar o vínculo. Tente novamente."
+  })[casalSetupStatus]||"");
 }
-
+function clearCasalSetupInvite(){
+  setText("casal-setup-codigo","");
+  const input=el("casal-setup-codigo-input");
+  if(input)input.value="";
+}
+function casalSetupWorkspace(){
+  const workspace=HAS_STORE?Store.spaces?.find(s=>s.tipo==="casal")?.workspaceId:null;
+  return workspace&&!String(workspace).startsWith("local-")?workspace:null;
+}
+async function refreshCasalSetup({showInvite=false}={}){
+  if(!el("casal-setup")||!HAS_AUTH||!Auth.isEnabled())return null;
+  const uid=Auth.getUserId(),workspace=casalSetupWorkspace(),version=++casalSetupVersion;
+  setText("casal-setup-codigo","");
+  casalSetupStatus="loading";renderCasalSetup();
+  try{
+    const result=await Auth.checkCasalSetup({showInvite,expectedWorkspace:workspace});
+    if(version!==casalSetupVersion||!uid||Auth.getUserId()!==uid||casalSetupWorkspace()!==workspace)return null;
+    casalSetupStatus=result.status;renderCasalSetup();
+    if(showInvite&&casalSetupOpen&&result.status==="pending")
+      setText("casal-setup-codigo",result.invite?"Código de convite: "+result.invite:"Código de convite indisponível.");
+    return result;
+  }catch{
+    if(version===casalSetupVersion&&Auth.getUserId()===uid&&casalSetupWorkspace()===workspace){casalSetupStatus="unavailable";renderCasalSetup();}
+    return null;
+  }
+}
+function showCasalSetup(settingsSlot){
+  const card=el("casal-setup");if(!card||!settingsSlot)return;
+  if(card.parentElement!==settingsSlot)settingsSlot.append(card);
+  casalSetupOpen=true;clearCasalSetupInvite();setText("casal-setup-msg","");void refreshCasalSetup();
+}
+function closeCasalSetup(){
+  if(!casalSetupOpen)return;
+  casalSetupOpen=false;casalSetupVersion++;clearCasalSetupInvite();setText("casal-setup-msg","");
+  if(casalSetupStatus==="loading")casalSetupStatus="unknown";
+  renderCasalSetup();
+}
 function initCasalSetup() {
-  const btnCriar = el("btn-criar-casal");
-  if (btnCriar) {
-    btnCriar.addEventListener("click", async () => {
-      if (!HAS_AUTH) return;
-      const nome = (el("casal-setup-nome")?.value || "Casal").trim() || "Casal";
-      setText("casal-setup-msg", "Criando o espaço Casal…");
-      try {
-        const ws = await Auth.createCasalWorkspace(nome);
-        setText("casal-setup-msg", `Espaço "${ws.nome}" criado! Código de convite: ${ws.codigo_convite} — passe para a outra pessoa.`);
-        if (HAS_STORE) {
-          const data = await Store.switchSpace("casal");
-          syncStoreData(data);
-          spaceTipo = "casal";
-          updateSpaceUI();
-        }
-        render();
-      } catch (e) {
-        setText("casal-setup-msg", "Não foi possível criar o espaço: " + (e.message || "tente de novo."));
+  if(!el("casal-setup"))return;
+  el("casal-setup-entry-button")?.addEventListener("click",()=>window.FinanceNotifications?.openCasalSetup?.());
+  el("casal-setup-check")?.addEventListener("click",()=>void refreshCasalSetup());
+  el("casal-setup-show-code")?.addEventListener("click",()=>{if(casalSetupOpen&&casalSetupStatus==="pending")void refreshCasalSetup({showInvite:true});});
+  const buttons=[el("btn-criar-casal"),el("btn-entrar-casal")];
+  const apply=async creating=>{
+    if(casalSetupSaving||!casalSetupOpen||casalSetupStatus!=="unlinked")return;
+    const uid=Auth.getUserId();
+    if(!uid)return;
+    const name=(el("casal-setup-nome")?.value||"Casal").trim()||"Casal",code=(el("casal-setup-codigo-input")?.value||"").trim();
+    if(!creating&&!code){setText("casal-setup-msg","Informe o código de convite.");return;}
+    casalSetupSaving=true;buttons.forEach(b=>{if(b)b.disabled=true;});
+    setText("casal-setup-msg",creating?"Criando o espaço Casal…":"Entrando no espaço Casal…");
+    try{
+      const status=await refreshCasalSetup();
+      if(!status||status.status!=="unlinked"||!casalSetupOpen||Auth.getUserId()!==uid)return;
+      if(creating)await Auth.createCasalWorkspace(name);
+      else await Auth.joinCasalWorkspace(code);
+      if(Auth.getUserId()!==uid)return;
+      clearCasalSetupInvite();
+      const updated=await refreshCasalSetup();
+      if(updated?.spaces&&HAS_STORE&&Auth.getUserId()===uid){
+        Store.spaces=updated.spaces;
+        const data=await Store.switchSpace("casal");
+        if(Auth.getUserId()!==uid)return;
+        syncStoreData(data);spaceTipo="casal";updateSpaceUI();render();
       }
-    });
-  }
-  const btnEntrar = el("btn-entrar-casal");
-  if (btnEntrar) {
-    btnEntrar.addEventListener("click", async () => {
-      if (!HAS_AUTH) return;
-      const codigo = el("casal-setup-codigo-input")?.value || "";
-      setText("casal-setup-msg", "Entrando no espaço Casal…");
-      try {
-        const ws = await Auth.joinCasalWorkspace(codigo);
-        setText("casal-setup-msg", `Você entrou no espaço "${ws.nome}". Agora vocês dois veem os mesmos dados.`);
-        if (HAS_STORE) {
-          const data = await Store.switchSpace("casal");
-          syncStoreData(data);
-          spaceTipo = "casal";
-          updateSpaceUI();
-        }
-        render();
-      } catch (e) {
-        setText("casal-setup-msg", "Não foi possível entrar: " + (e.message || "verifique o código."));
-      }
-    });
+      if(casalSetupOpen&&Auth.getUserId()===uid)setText("casal-setup-msg",creating?"Espaço criado.":"Você entrou no espaço Casal.");
+    }catch{
+      if(casalSetupOpen&&Auth.getUserId()===uid)setText("casal-setup-msg",creating?"Não foi possível criar o espaço. Confira o vínculo e tente novamente.":"Não foi possível entrar. Confira o código e tente novamente.");
+    }finally{casalSetupSaving=false;buttons.forEach(b=>{if(b)b.disabled=false;});}
+  };
+  buttons[0]?.addEventListener("click",()=>void apply(true));
+  buttons[1]?.addEventListener("click",()=>void apply(false));
+  const hideSensitive=()=>{casalSetupVersion++;clearCasalSetupInvite();casalSetupStatus="unknown";renderCasalSetup();};
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)hideSensitive();else void refreshCasalSetup();});
+  window.addEventListener("pagehide",hideSensitive);
+  window.addEventListener("pageshow",event=>{if(event.persisted)void refreshCasalSetup();});
+  void refreshCasalSetup();
+  if(location.hash==="#configurar-casal"){
+    history.replaceState(null,"",location.pathname+location.search);
+    window.FinanceNotifications?.openCasalSetup?.();
   }
 }
+window.FinanceCasalSetup={show:showCasalSetup,close:closeCasalSetup};
 
 /* ---------- Seletor de espaço (Pessoal / Casal) ---------- */
 function updateSpaceUI() {

@@ -1,7 +1,7 @@
 /* Private inbox for new activity in shared Casal spaces. No push permission. */
 (function(root){
   const state={uid:null,rows:[],unread:0,view:"list",request:0};
-  let bell,badge,dialog,body,status,readAll,client,pending,timer;
+  let bell,badge,dialog,body,status,readAll,client,pending,timer,openCasalSetup;
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const currentUser=()=>typeof Auth!=="undefined"?Auth.getUserId():null;
   function updateBadge(){
@@ -127,7 +127,20 @@
         form.onsubmit=async e=>{e.preventDefault();if(save.disabled||currentUser()!==uid||Store.space?.workspaceId!==ws||generation!==reminderGeneration)return;save.disabled=true;try{const patch={lembretes_ativos:enabled.checked,lembretes_dias:Number(days.value),updated_at:new Date().toISOString()};const query=data?api.from("finance_preferencias").update(patch).eq("user_id",uid).eq("workspace_id",ws):api.from("finance_preferencias").upsert({user_id:uid,workspace_id:ws,...patch},{onConflict:"user_id,workspace_id"});const {error}=await query;if(error)throw error;if(typeof reloadExperiencePreferences==="function")await reloadExperiencePreferences();if(typeof renderExperience==="function")renderExperience();msg.textContent="Preferências salvas.";}catch{msg.textContent="Não foi possível salvar.";}finally{save.disabled=false;}};
       }catch{if(generation===reminderGeneration)reminderBody.replaceChildren(node("p","Não foi possível consultar as preferências."));}
     });
-    const coupleLink=node("button","Gerenciar vínculo com o Casal","btn-ghost");coupleLink.type="button";coupleLink.onclick=()=>{preferences.close();document.querySelector('[data-espaco="casal"]')?.click();};reminders.after(coupleLink);
+    const casalSetupDetails=node("details"),casalSetupSummary=node("summary","Espaço Casal","btn-ghost"),casalSetupSlot=node("div");
+    casalSetupSummary.style.cssText=sharingSummary.style.cssText;
+    casalSetupDetails.append(casalSetupSummary,casalSetupSlot);links.prepend(casalSetupDetails);
+    if(!document.getElementById("casal-setup")){
+      const go=node("a","Gerenciar vínculo no painel","btn-ghost");go.href="index.html#configurar-casal";casalSetupSlot.append(go);
+    }
+    casalSetupDetails.addEventListener("toggle",()=>{
+      if(casalSetupDetails.open&&preferences.open)root.FinanceCasalSetup?.show(casalSetupSlot);
+      else root.FinanceCasalSetup?.close();
+    });
+    openCasalSetup=()=>{
+      if(!preferences.open)settings.click();
+      casalSetupDetails.open=true;casalSetupSummary.focus({preventScroll:true});
+    };
     const payment=node("button","Assinatura e pagamentos","btn-ghost");payment.type="button";payment.onclick=()=>{location.href="ajuda.html#conta-ajuda";};links.append(payment);
     const security=node("details"),securitySummary=node("summary","Segurança e alteração de senha","btn-ghost"),securityBody=node("section","","card");securitySummary.style.cssText=sharingSummary.style.cssText;security.append(securitySummary,securityBody);links.append(security);
     const reset=node("button","Enviar link para alterar senha","btn-ghost"),resetMsg=node("p");reset.type="button";resetMsg.setAttribute("role","status");securityBody.append(node("p","Enviaremos um link seguro ao e-mail da sua conta. Nenhuma senha será solicitada aqui.","muted"),reset,resetMsg);
@@ -159,7 +172,7 @@
         };
       }catch{if(generation===sharingGeneration)sharing.replaceChildren(node("p","Não foi possível consultar suas preferências. Feche e abra as configurações para tentar novamente.","muted"));}
     }preferences.append(links);document.body.append(preferences);
-    settings.onclick=()=>{preferences.showModal();prefClose.focus();sharingDetails.open=false;reminders.open=false;security.open=false;resetMsg.textContent="";};preferences.addEventListener("close",()=>{sharingGeneration++;sharingDetails.open=false;reminders.open=false;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
+    settings.onclick=()=>{preferences.showModal();prefClose.focus();casalSetupDetails.open=false;sharingDetails.open=false;reminders.open=false;security.open=false;resetMsg.textContent="";};preferences.addEventListener("close",()=>{casalSetupDetails.open=false;root.FinanceCasalSetup?.close();sharingGeneration++;sharingDetails.open=false;reminders.open=false;sharing.replaceChildren();settings.focus();});toolbar.append(settings);
     const logout=node("button","","finance-header-signout");logout.type="button";logout.title="Sair";logout.setAttribute("aria-label","Sair");logout.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>';logout.onclick=()=>Auth.signOut();toolbar.append(logout);
     header.append(toolbar);
     dialog=node("dialog","","finance-notifications-dialog");dialog.id="finance-notifications";dialog.setAttribute("aria-labelledby","finance-notifications-title");
@@ -178,5 +191,5 @@
     root.addEventListener("pagehide",()=>{clearInterval(timer);timer=null;});
     root.addEventListener("pageshow",()=>{startPolling();void refresh();});
   }
-  root.FinanceNotifications={init,refresh};
+  root.FinanceNotifications={init,refresh,openCasalSetup:()=>openCasalSetup?.()};
 })(window);
