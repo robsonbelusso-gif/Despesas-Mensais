@@ -258,7 +258,7 @@ const Auth = {
 
   // Retorna [{tipo:'pessoal', workspaceId, nome}, {tipo:'casal', workspaceId|null, nome, codigo}]
   // Em modo local (login desligado), os ids são 'local-pessoal'/'local-casal'.
-  async loadSpaces() {
+  async loadSpaces({strict=false,includeInvite=true}={}) {
     if (!this.isEnabled()) {
       return [
         { tipo: "pessoal", workspaceId: "local-pessoal", nome: "Pessoal", codigo: null },
@@ -281,7 +281,7 @@ const Auth = {
         const ids = mem.map((m) => m.workspace_id);
         const { data: ws, error: wsErr } = await client
           .from("workspaces")
-          .select("id,nome,codigo_convite")
+          .select(includeInvite?"id,nome,codigo_convite":"id,nome")
           .in("id", ids)
           .eq("tipo", "casal")
           .limit(1);
@@ -296,9 +296,40 @@ const Auth = {
         }
       }
     } catch (e) {
+      if(strict)throw e;
       console.warn("Não foi possível carregar os espaços do casal:", e);
     }
     return [pessoal, casal];
+  },
+
+  async checkCasalSetup({showInvite=false,expectedWorkspace=null}={}) {
+    const uid=this.getUserId();
+    if(!uid||!this.isEnabled())throw new Error("Sessão indisponível");
+    const spaces=await this.loadSpaces({strict:true,includeInvite:false});
+    if(!Array.isArray(spaces)||!spaces.some(s=>s.tipo==="pessoal"&&s.workspaceId===uid))throw new Error("Sessão indisponível");
+    const workspace=spaces.find(s=>s.tipo==="casal")?.workspaceId;
+    if(!workspace)return {status:expectedWorkspace?"disconnected":"unlinked",spaces};
+    if(expectedWorkspace&&workspace!==expectedWorkspace)throw new Error("Vínculo indisponível");
+    if(String(workspace).startsWith("local-"))throw new Error("Vínculo indisponível");
+    const client=await this.client();
+    let members,invite;
+    if(showInvite){
+      // Uma única leitura: não usa um código em cache nem mostra o código
+      // depois que a outra pessoa já entrou no espaço.
+      const {data,error}=await client.from("workspaces").select("id,codigo_convite,workspace_members(user_id,papel)").eq("id",workspace).maybeSingle();
+      if(error||data?.id!==workspace)throw new Error("Convite indisponível");
+      members=data.workspace_members;
+      invite=data.codigo_convite;
+    }else{
+      const {data,error}=await client.from("workspace_members").select("user_id,papel").eq("workspace_id",workspace);
+      if(error)throw new Error("Vínculo indisponível");
+      members=data;
+    }
+    if(!Array.isArray(members)||!members.every(m=>typeof m?.user_id==="string"&&m.user_id))throw new Error("Vínculo indisponível");
+    const distinct=new Map(members.map(m=>[m.user_id,m.papel]));
+    if(!distinct.has(uid)||distinct.size<1||distinct.size>2)throw new Error("Vínculo indisponível");
+    const status=distinct.size===2?"linked":distinct.get(uid)==="admin"?"pending":"disconnected";
+    return {status,spaces,invite:status==="pending"&&typeof invite==="string"&&invite?invite:null};
   },
 
   _codigoConvite() {
