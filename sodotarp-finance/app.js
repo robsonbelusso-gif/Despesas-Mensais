@@ -1463,14 +1463,26 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  const income=add("income","Entradas",personal?brl(totalEntradasMes(entradas,mes)/100):"Consultando…",compact?"Do mês selecionado":personal?"Base mensal da sua aba Entradas.":"Somente valores agregados autorizados pelos dois.",compact?(personal?"Soma as entradas da tua aba Entradas.":"Soma as entradas mensais dos dois, quando ambos autorizam compartilhar os totais."):null);
  const cash=compact?dashboardPaidWithoutCredit(mes,todayISO(),input.bundle,ledger):0;
  const out=add("outflow",compact?"Saídas":"Saídas do mês",brl((compact?cash:p.month.cents)/100),
-  compact?"Pagamentos sem crédito":(personal?"Crédito no mês da fatura. Inclui sua parte das contas do Casal; avulsos sem rateio ficam lá.":"Pagas e previstas do Casal. Crédito no mês da fatura.")+" "+estimate(p.month),
+  compact?"Já pagos sem crédito":(personal?"Crédito no mês da fatura. Inclui sua parte das contas do Casal; avulsos sem rateio ficam lá.":"Pagas e previstas do Casal. Crédito no mês da fatura.")+" "+estimate(p.month),
   compact?"Soma os gastos já registrados como pagos por Pix, dinheiro, débito (inclusive automático em conta) e boleto. Lançamentos avulsos entram pela data do gasto; contas entram pela data da baixa. Não soma crédito, contas ainda não pagas ou transferências. Considera somente o espaço selecionado, não é um extrato do banco.":null);
  const standardBalance=coupleSummary?null:add("balance",compact?"Sobra prevista":"Saldo projetado",personal?"":"Consultando…",compact?"Não é saldo bancário.":"Entradas menos as saídas previstas. Não é saldo bancário.",
   compact?("Soma as entradas e desconta os gastos e vencimentos do mês, inclusive faturas de crédito e contas ainda previstas. "+(personal?"Inclui tua parte das contas do Casal. ":"Inclui os totais pessoais autorizados. ")+"Por isso não é apenas Entrada menos Saiu da conta. Não é saldo bancário e não traz a sobra do mês anterior."):null);
  const balanceHelp="Entradas autorizadas dos dois menos os gastos do Casal previstos para o mês, inclusive faturas e contas ainda a pagar. Só desconta as contas pessoais quando os dois autorizam. Não é saldo bancário.";
  const balance=standardBalance||add("balance","Sobra prevista","Consultando…","Não é saldo bancário.",balanceHelp);
- if(compact)host.prepend(balance.card);
- const presentBalance=result=>{
+ let plannedValue=null,plannedLine=null;
+ if(compact){
+  host.prepend(balance.card);
+  plannedLine=document.createElement("div");plannedLine.className="dashboard-planned-spend";plannedLine.hidden=true;
+  plannedValue=document.createElement("strong");
+  plannedLine.append(document.createTextNode("Gastos previstos: "),plannedValue);
+  balance.amount.after(plannedLine);
+ }
+ const presentBalance=(incomeCents,spendCents)=>{
+  const result=(incomeCents-spendCents)/100;
+  if(plannedValue){
+   plannedValue.textContent=brl(spendCents/100);
+   plannedLine.hidden=false;
+  }
   balance.amount.textContent=brl(result);
   balance.amount.style.color=result<0?"var(--danger)":"";
   if(compact)balance.card.dataset.negative=String(result<0);
@@ -1562,13 +1574,13 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
     renderDashboardShareTrace(shareCard,mes,projected.month.sharedCents,avulsoTrace);
    }
    drawCommitted(projected);
-   const result=(incoming-projected.month.cents-avulsoPart)/100;
-   presentBalance(result);
+   const spendCents=projected.month.cents+avulsoPart;
+   presentBalance(incoming,spendCents);
    balance.sub.textContent=balanceNote+(partial||(!compact&&projected.month.unknownCount)?" Projeção parcial.":"");
    const sharedPart=projected.month.sharedCents+avulsoPart;
    const parts=[["Entradas do Pessoal",incoming],["Saídas previstas do Pessoal",-(projected.month.cents-projected.month.sharedCents)]];
    if(sharedPart)parts.push(["Minha parte do Casal",-sharedPart]);
-   explainBalance(parts,incoming-projected.month.cents-avulsoPart);
+   explainBalance(parts,incoming-spendCents);
   };
   apply();
   const selectedWs=Store.space?.workspaceId;
@@ -1627,7 +1639,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    if(incoming==null){balance.amount.textContent="Aguardando autorização";return;}
    const coupleOnly=(incoming-p.month.cents)/100;
    if(!billsShared){
-    presentBalance(coupleOnly);
+    presentBalance(incoming,p.month.cents);
     balance.sub.textContent="Só o Casal · contas pessoais não incluídas";
     balance.info.dataset.info=balanceHelp+" Sobra só do Casal: "+brl(coupleOnly)+". Contas pessoais não incluídas.";
     explainBalance([["Entradas autorizadas do Casal",incoming],["Saídas previstas do Casal",-p.month.cents]],incoming-p.month.cents);
@@ -1640,7 +1652,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   const total=p.month.cents+personalBills;
   if(!compact){out.amount.textContent=brl(total/100);out.sub.textContent="Despesas do Casal por vencimento e contas pessoais autorizadas. "+estimate(p.month);}
   if(incoming==null){balance.amount.textContent="Aguardando autorização";return;}
-  const result=(incoming-total)/100;presentBalance(result);
+  presentBalance(incoming,total);
   explainBalance([["Entradas autorizadas do Casal",incoming],["Saídas previstas do Casal",-p.month.cents],["Contas pessoais compartilhadas",-personalBills]],incoming-total);
   if(!compact&&p.month.unknownCount)balance.sub.textContent+=" Projeção parcial.";
  }).catch(()=>{
