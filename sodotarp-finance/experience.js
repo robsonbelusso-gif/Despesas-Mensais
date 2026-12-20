@@ -203,8 +203,8 @@ function renderInvoiceMovements(params){
   const projection=buildDashboardProjection({...overviewProjectionInput(summaryMonth),traceCredit:true});
   const focused=summaryMonth===month?projection.month:projection.next;
   const estimated=scope==='pessoal'?focused.ownCreditCents:focused.credit;
-  const entries=focused.creditEntries.filter(item=>item.date).sort((a,b)=>b.date.localeCompare(a.date));
-  const other=focused.creditEntries.filter(item=>!item.date);
+  const entries=focused.creditEntries.filter(item=>item.date&&!item.scheduledPurchase).sort((a,b)=>b.date.localeCompare(a.date));
+  const other=focused.creditEntries.filter(item=>!item.date||item.scheduledPurchase);
   const sum=items=>items.reduce((total,item)=>total+item.cents,0);
   const total=sum(entries);
   if(other.length){
@@ -218,9 +218,9 @@ function renderInvoiceMovements(params){
     const list=textElement('ul','','invoice-movements-list '+context);
     for(const item of items){
       const line=textElement('li',''),content=textElement('div','');
-      const status=item.date?'Compra em '+formatISODate(item.date):item.paid?'Baixa registrada · sem compra vinculada':'Despesa programada · valor previsto';
+      const status=item.scheduledPurchase&&item.date?(item.confirmedPurchase?'Despesa programada · compra vinculada':'Despesa programada · com lançamento correspondente'):item.date?'Compra em '+formatISODate(item.date):item.paid?'Baixa registrada · sem compra vinculada':'Despesa programada · valor previsto';
       content.append(textElement('strong',item.description||(item.date?'Compra sem descrição':'Despesa sem descrição')),
-        textElement('small',[item.date?(item.card||'Cartão não identificado'):null,status,item.part?'Parcela':null].filter(Boolean).join(' · ')));
+        textElement('small',[context==='invoice-registered-list'?(item.card||'Cartão não identificado'):null,status,item.part?'Parcela':null].filter(Boolean).join(' · ')));
       line.append(content,textElement('strong',brl(item.cents/100)));list.append(line);
     }
     return list;
