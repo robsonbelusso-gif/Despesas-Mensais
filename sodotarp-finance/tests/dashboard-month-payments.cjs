@@ -50,3 +50,16 @@ assert.equal(edge.paid,3500); // Entra pela data real da saída, não pela compe
 assert.equal(edge.open,0); // Nenhuma das baixas deste mês entra em "Falta pagar".
 assert.equal(edge.rows.length,0);
 console.log('Resumo: pago, vencido, a vencer, valor a confirmar, cartão estimado, deduplicação, espaço e mês isolados.');
+
+// A baixa de uma conta de janeiro, paga em dezembro sem forma informada,
+// aparece apenas na revisão de dezembro; não vira Pix, crédito ou pendência.
+const unclassified=acc('Exemplo antecipado',119.90,18,'',{inicio_mes:period});
+const unknownAdvance={...input,bundle:{accounts:[unclassified],payments:[paid(unclassified,119.90,'2027-01-01T00:30:00Z')]},ledger:{matches:[],transactions:[]},covered:[]};
+const january=calc(unknownAdvance);
+assert.equal(january.paid,0);assert.equal(january.open,0);assert.equal(january.withoutMethod.length,0);
+const december=calc({...unknownAdvance,period:'2026-12'});
+assert.equal(december.paid,0);assert.equal(december.open,0);
+assert.deepEqual(JSON.parse(JSON.stringify(december.withoutMethod)),[{label:'Exemplo antecipado',cents:11990,day:'2026-12-31',reference:period}]);
+const outside=calc({...unknownAdvance,period:'2026-12',workspaceId:'other'});
+assert.equal(outside.withoutMethod.length,0);
+console.log('Baixas antecipadas sem forma na data local, sem mudar dinheiro ou pendências.');
