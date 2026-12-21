@@ -1312,7 +1312,7 @@ function renderDashboardShareTrace(card,period,scheduled,credit){
 
 // Movimentação já paga sem crédito: lançamentos pela data real e baixas
 // pela data de pagamento. Nunca converte a previsão de uma conta em saída.
-function dashboardPaidWithoutCredit(mes,today,bundle,ledger){
+function dashboardPaidWithoutCredit(mes,today,bundle,ledger,withoutMethod=[]){
  const inPeriod=day=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&day.slice(0,7)===mes&&day<=today;
  const matches=new Map((ledger.matches||[]).filter(m=>m.payment&&!m.separate).map(m=>[m.key,m.transaction]));
  const accounts=new Map(bundle.accounts.map(c=>[c.id,c]));
@@ -1326,11 +1326,14 @@ function dashboardPaidWithoutCredit(mes,today,bundle,ledger){
  let sum=0;
  for(const p of bundle.payments){
   const c=accounts.get(p.conta_id),key=p.conta_id+":"+p.mes;
-  if(!c||!inPeriod(paidDate(p.pago_em)))continue;
+  const day=paidDate(p.pago_em);
+  if(!c||!inPeriod(day))continue;
   const t=matches.get(key);
   const recorded=normDesc(p.forma_registrada??paymentFields({banco:p.banco_registrado,conta_pagamento:p.pagamento_registrado}).forma_pagamento);
-  if(dashboardPaymentBucket(["","cartao","nao informado"].includes(recorded)?normDesc(t?.pagamento):recorded)!=="other")continue;
-  sum+=ledger.paymentAdjustments?.get(key)?.actual??projectionCents(p.valor_pago??t?.valor??valorContaNoMes(c,p.mes,bundle.payments));
+  const mode=dashboardPaymentBucket(["","cartao","nao informado"].includes(recorded)?normDesc(t?.pagamento):recorded);
+  const cents=ledger.paymentAdjustments?.get(key)?.actual??projectionCents(p.valor_pago??t?.valor??valorContaNoMes(c,p.mes,bundle.payments));
+  if(mode==="other")sum+=cents;
+  else if(mode==="undefinedMethod"&&cents>0)withoutMethod.push({label:p.descricao_paga||c.descricao||"Conta programada",cents,day,reference:p.mes});
  }
  for(const t of ledger.transactions){
   if(t._paymentVirtual||t._purchaseAccount||t._reconciledPayment||!inPeriod(t.data))continue;
@@ -1356,9 +1359,26 @@ function dashboardMonthPayments({period,baseMonth,bundle,cards,ledger,covered,de
   rows.push({label,cents,date,kind});
  }
  const open=rows.filter(r=>r.kind==="late"||r.kind==="pending").reduce((n,r)=>n+r.cents,0);
- const paid=dashboardPaidWithoutCredit(period,today,{accounts,payments},{...ledger,transactions:ledger.transactions.filter(own)});
+ const withoutMethod=[];
+ const paid=dashboardPaidWithoutCredit(period,today,{accounts,payments},{...ledger,transactions:ledger.transactions.filter(own)},withoutMethod);
  const forecast=buildCardInvoiceForecast({cards,accounts,payments,ledger,decisions,workspaceId,baseMonth:period<baseMonth?period:baseMonth});
- return {paid,open,rows,forecast};
+ return {paid,open,rows,forecast,withoutMethod};
+}
+
+function renderDashboardPaidReview(card,rows){
+ if(!rows.length)return;
+ const details=document.createElement("details");details.className="dashboard-paid-review";
+ const summary=document.createElement("summary");
+ summary.textContent="Baixas sem forma · "+brl(rows.reduce((n,r)=>n+r.cents,0)/100);
+ const note=document.createElement("p");note.textContent="Já baixadas. Não entram em Falta pagar nem na soma dos pagamentos sem crédito acima.";
+ const list=document.createElement("ul");
+ for(const row of [...rows].sort((a,b)=>a.day.localeCompare(b.day)||a.label.localeCompare(b.label,"pt-BR"))){
+  const item=document.createElement("li");
+  const name=document.createElement("strong");name.textContent=row.label+" · "+brl(row.cents/100);
+  const timing=document.createElement("span");timing.textContent="Baixa em "+formatISODate(row.day)+" · Referência "+monthName(row.reference);
+  item.append(name,timing);list.append(item);
+ }
+ details.append(summary,note,list);card.append(details);
 }
 
 function renderDashboardDueList(button,summary,period,space){
@@ -1534,8 +1554,9 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  if(compact){
   add("spend-total","Total de gastos",brlCents(p.month.cents-p.month.sharedCents),currentCreditUnconfirmed?"Parcial · há dados a conferir":"Inclui faturas do mês",
     "Soma os gastos e as contas conhecidas deste espaço por mês de referência, com o crédito no mês da fatura, uma só vez. No Pessoal, tua parte do Casal está no cartão separado. Não é a soma de Já pago e Falta pagar: a data da baixa pode cair em outro mês.");
-  add("outflow","Já pago",brlCents(summary.paid),"Sem crédito · pela data da baixa",
+  const paidCard=add("outflow","Já pago",brlCents(summary.paid),"Sem crédito · pela data da baixa",
     "Gastos pagos sem crédito, pela data do lançamento avulso ou da baixa da conta programada. É o mesmo valor do antigo cartão Saídas. O app não confirma a quitação da fatura no banco.");
+  renderDashboardPaidReview(paidCard.card,summary.withoutMethod);
  }
  const out=compact?null:add("outflow","Saídas do mês",brl(p.month.cents/100),
   (personal?"Crédito no mês da fatura. Inclui sua parte das contas do Casal; avulsos sem rateio ficam lá.":"Pagas e previstas do Casal. Crédito no mês da fatura.")+" "+estimate(p.month),null);
