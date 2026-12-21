@@ -1561,8 +1561,10 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  const out=compact?null:add("outflow","Saídas do mês",brl(p.month.cents/100),
   (personal?"Crédito no mês da fatura. Inclui sua parte das contas do Casal; avulsos sem rateio ficam lá.":"Pagas e previstas do Casal. Crédito no mês da fatura.")+" "+estimate(p.month),null);
  if(compact){
-  const due=add("due","Falta pagar",brlCents(summary.open),"Contas programadas sem baixa",
+  const hasOverdue=summary.rows.some(row=>row.kind==="late");
+  const due=add("due","Falta pagar",brlCents(summary.open),hasOverdue?"Há contas vencidas":"Contas programadas sem baixa",
     "Soma as contas programadas em aberto deste mês, inclusive parcelas sem baixa. Não soma a fatura inteira nem contas com baixa. Gastos correspondentes ou valores a conferir aparecem à parte.");
+  due.card.dataset.overdue=String(hasOverdue);
   dueButton=document.createElement("button");dueButton.type="button";dueButton.className="dashboard-due-action";
   dueButton.textContent="Ver pendências";due.card.append(dueButton);
  }
