@@ -1471,7 +1471,6 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  const balance=standardBalance||add("balance","Sobra prevista","Consultando…","Não é saldo bancário.",balanceHelp);
  let plannedValue=null,plannedLine=null;
  if(compact){
-  host.prepend(balance.card);
   plannedLine=document.createElement("div");plannedLine.className="dashboard-planned-spend";plannedLine.hidden=true;
   plannedValue=document.createElement("strong");
   plannedLine.append(document.createTextNode("Gastos previstos: "),plannedValue);

@@ -394,3 +394,25 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
 @media (max-width: 899px) and (pointer: coarse) {
   body[data-page="dashboard"] #dashboard-planned-totals .info-btn::after {inset:-7px}
 }
+
+/* No Pessoal, os dois números relacionados ficam na mesma linha. */
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair="with-share"] > .kpi:is([data-overview="balance"],[data-overview="couple-share"]) {
+  grid-column:span 1;
+}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair="with-share"] > [data-overview="balance"] {
+  grid-template-columns:minmax(0,1fr);align-content:start;
+}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair="with-share"] > [data-overview="balance"] .label {
+  justify-content:space-between;gap:8px;
+}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair="with-share"] > [data-overview="balance"] .value {
+  text-align:start;justify-self:start;
+}
+body[data-page="dashboard"] #dashboard-planned-totals > [data-overview="balance"] .dashboard-planned-spend strong {
+  white-space:normal;overflow-wrap:anywhere;
+}
+@media(min-width:1050px) {
+  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair="with-share"] > .kpi:is([data-overview="balance"],[data-overview="couple-share"]) {
+    grid-column:span 3;
+  }
+}
