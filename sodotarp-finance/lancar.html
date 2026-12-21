@@ -19,7 +19,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script></head>
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=1">
+</head>
 <body data-page="lancar">
 <header>
   <h1>💰 Sodotarp Finance</h1>
@@ -49,7 +50,7 @@
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card finance-page-head">
-    <h2>➕ Lançar gasto avulso</h2><p class="muted">Registre gastos do dia a dia, como mercado ou combustível. Para cadastrar uma conta recorrente ou compra parcelada, use <a href="despesas-fixas.html">Despesas programadas</a>.</p>
+    <h2>Lançar</h2><nav class="finance-launch-choices" aria-label="Tipo de lançamento"><a href="lancar.html" aria-current="page"><strong>Gasto avulso</strong><small>Mercado, combustível e outras compras do dia.</small></a><a href="despesas-fixas.html#cadastro-conta"><strong>Despesa programada</strong><small>Contas mensais, valores variáveis e parcelas.</small></a></nav>
     <div class="tg-banner">🤖 <b>Lançar pelo Telegram</b> — mande a foto da notinha ou digite o valor no bot e ele lança aqui no seu Pessoal. <a class="btn btn-small" id="btn-tg-lancar" href="https://t.me/sodotarpfinance_bot" target="_blank" rel="noopener">Abrir o bot no Telegram</a></div>
     <details class="favorite-panel" open><summary>Favoritos</summary><div id="favorites-list"></div></details>
     <form id="gasto-form">

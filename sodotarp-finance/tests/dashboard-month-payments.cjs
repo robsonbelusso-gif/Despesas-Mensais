@@ -1,0 +1,42 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+function slice(from,to){const i=src.indexOf(from),j=src.indexOf(to,i+1);assert.ok(i>=0&&j>i);return src.slice(i,j)}
+const period='2027-01', card={nome:'Cartão Teste',fechamento_dia:9,vencimento_dia:19,workspace_id:'a'};
+const acc=(id,amount,day,forma='Pix',extra={})=>({id,descricao:id,workspace_id:'a',amount,dia:day,forma_pagamento:forma,ativa:true,inicio_mes:'2026-12',...extra});
+const tx=(id,value,pagamento,day,extra={})=>({id,_movement_id:'tx:'+id,workspace_id:'a',valor:value,pagamento,data:period+'-'+day,local:id,...extra});
+const paid=(c,value,stamp='2027-01-03T18:00:00Z')=>({conta_id:c.id,mes:period,valor_pago:value,pago_em:stamp,forma_registrada:c.forma_pagamento,conta_registrada:c.conta_pagamento});
+const aluguel=acc('Aluguel',100,5),luz=acc('Luz',null,16),agua=acc('Água',15,3),internet=acc('Internet',25,18);
+const telefone=acc('Telefone',30,20,'Crédito',{conta_pagamento:card.nome});
+const ajuste=acc('Ajuste',11,15), extr=acc('Outro espaço',1000,3,'Pix',{workspace_id:'b'});
+const parcelado=acc('Compra parcelada',20,19,'Crédito',{categoria:'Parcelado',compra_lancamento_id:'parcelado',conta_pagamento:card.nome,inicio_mes:period});
+const vinculada=tx('lançamento confirmado',100,'Pix','02',{_reconciledPayment:'Aluguel:'+period});
+const dupla=tx('Ajuste',11,'Pix','04');
+const planoCompra=tx('parcelado',40,'Crédito','02',{_purchaseAccount:'Compra parcelada',cartao:card.nome});
+const teleCompra=tx('Telefone',30,'Crédito','02',{cartao:card.nome});
+const c=vm.createContext({
+ normDesc:v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),
+ paymentFields:x=>x,daysInMonth:m=>new Date(+m.slice(0,4),+m.slice(5),0).getDate(),
+ addMonths:(m,n)=>new Date(Date.UTC(+m.slice(0,4),+m.slice(5)-1+n,1)).toISOString().slice(0,7),
+ effectiveInvoiceCycle:(t,card)=>card?{dueMonth:t.data.slice(0,7),atCutoff:false}:null,
+ contaNoMes:(x,m,ps)=>({visivel:x.inicio_mes<=m&&x.ativa!==false,paga:ps.some(p=>p.conta_id===x.id&&p.mes===m)}),
+ valorContaNoMes:x=>x.amount,billDueDate:(x,m)=>m+'-'+String(x.dia).padStart(2,'0'),totalParcelasConta:()=>2,
+});
+const calc=vm.runInContext(slice('function projectionCardFor','function projectionAccountCents')+slice('function dashboardMonthPayments','function renderDashboardDueList')+'dashboardMonthPayments',c);
+const input={period,baseMonth:period,workspaceId:'a',today:'2027-01-12',cards:[card],decisions:[],
+ bundle:{accounts:[aluguel,luz,agua,internet,telefone,ajuste,extr,parcelado],payments:[paid(aluguel,100),paid(telefone,30)]},
+ ledger:{transactions:[vinculada,dupla,planoCompra,teleCompra,tx('Mercado',50,'Débito','01'),tx('Cartão não identificado',270,'Crédito','02'),tx('Outro espaço',2000,'Pix','01',{workspace_id:'b'})],matches:[{key:'Aluguel:'+period,transaction:vinculada,account:aluguel,payment:paid(aluguel,100)}],paymentAdjustments:new Map([['Aluguel:'+period,{actual:9000}]])},
+ covered:[{key:'Ajuste:'+period,transaction:dupla,pending:true,account:ajuste}]
+};
+const out=calc(input);
+assert.equal(out.paid,14000); // Ajuste confirmado de aluguel + débito avulso; não duplica.
+assert.equal(out.open,10100); // 15 atrasada, 25 futura, 11 a conferir, 50 fatura estimada.
+assert.equal(out.total,24100);
+assert.deepEqual(Array.from(out.rows.filter(x=>x.kind==='invoice'),x=>[x.cents,x.date]),[[5000,'2027-01-19']]); // Telefone conciliado só uma vez, parcela só do mês.
+assert.equal(out.rows.find(x=>x.label==='Luz').kind,'unknown-value');
+assert.equal(out.rows.find(x=>x.label==='Água').kind,'late');
+assert.equal(out.rows.find(x=>x.label==='Ajuste').kind,'review');
+assert.ok(!out.rows.some(x=>x.label==='Outro espaço'||x.label==='Cartão não identificado'));
+const unknown=calc({...input,bundle:{accounts:[],payments:[]},ledger:{matches:[],transactions:[tx('Sem método',12,'','10')]},covered:[]});
+assert.equal(unknown.total,0);assert.equal(unknown.rows[0].kind,'unknown-method');
+const zero=calc({...input,bundle:{accounts:[],payments:[]},ledger:{matches:[],transactions:[]},covered:[]});assert.equal(zero.total,0);assert.equal(zero.rows.length,0);
+console.log('Resumo: pago, vencido, a vencer, valor a confirmar, cartão estimado, deduplicação, espaço e mês isolados.');

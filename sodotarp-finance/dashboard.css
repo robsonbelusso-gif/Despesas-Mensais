@@ -416,3 +416,26 @@ body[data-page="dashboard"] #dashboard-planned-totals > [data-overview="balance"
     grid-column:span 3;
   }
 }
+
+/* Resumo do mês: quatro indicadores principais; projeção abaixo. */
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > .kpi:is([data-overview="spend-total"],[data-overview="due"]) {
+ grid-column:auto;min-width:0;
+}
+@media(min-width:1050px){
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > .kpi:is([data-overview="spend-total"],[data-overview="due"]) {grid-column:span 3}
+}
+#dashboard-planned-totals [data-overview="due"] .value{color:var(--ink)}
+.dashboard-due-action{margin:2px 0 0;padding:5px 0;min-height:36px;border:0;background:transparent;color:#87400c;text-decoration:underline;text-underline-offset:3px;text-align:start;cursor:pointer}
+.dashboard-due-action:focus-visible,.dashboard-due-list summary:focus-visible{outline:2px solid #9d4516;outline-offset:2px}
+.dashboard-due-list{grid-column:1/-1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
+.dashboard-due-list[hidden]{display:none}
+.dashboard-due-list summary{font-weight:740;min-height:38px;cursor:pointer}
+.dashboard-due-list p,.dashboard-due-list li{font-size:.86rem}
+.dashboard-due-group h3{font-size:.88rem;margin:0;padding:8px 10px;border-radius:7px;background:#f3f2ef}
+.dashboard-due-group[data-due-group="late"] h3{background:#feeceb;color:#952f23}
+.dashboard-due-group ul{list-style:none;margin:0 0 12px;padding:0}
+.dashboard-due-group li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px;border-bottom:1px solid var(--line)}
+.dashboard-due-group li span,.dashboard-due-group li strong{overflow-wrap:anywhere}
+.dashboard-due-group li strong{text-align:end;font-variant-numeric:tabular-nums}
+.dashboard-invoice-date{grid-column:1/-1;font-size:.73rem;color:var(--muted);overflow-wrap:anywhere}
+.dashboard-invoice-date[hidden]{display:none}
