@@ -480,3 +480,13 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
   width:100%;min-width:0;grid-column:auto;overflow-wrap:break-word;
  }
 }
+
+/* Finas linhas de cor, só nos indicadores principais do resumo. */
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > .kpi:is([data-overview="income"],[data-overview="spend-total"],[data-overview="outflow"],[data-overview="due"]){
+ border-top:2px solid var(--dashboard-kpi-accent);background:var(--card);
+}
+#dashboard-planned-totals > [data-overview="income"]{--dashboard-kpi-accent:#23815d}
+#dashboard-planned-totals > [data-overview="spend-total"]{--dashboard-kpi-accent:#c75b1c}
+#dashboard-planned-totals > [data-overview="outflow"]{--dashboard-kpi-accent:#747c87}
+#dashboard-planned-totals > [data-overview="due"]{--dashboard-kpi-accent:#b37b0b}
+#dashboard-planned-totals > [data-overview="due"][data-overdue="true"]{--dashboard-kpi-accent:#b43b31}
