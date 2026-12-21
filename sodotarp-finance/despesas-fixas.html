@@ -21,7 +21,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script></head>
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=1">
+</head>
 <body data-page="fixas">
 <header>
   <h1>💰 Sodotarp Finance</h1>
@@ -52,7 +53,7 @@
 <p class="error-banner" id="error-banner" role="alert" hidden></p>
 <section class="card finance-page-head programadas-top"><div class="monthly-page-heading"><div><h2>Despesas programadas</h2><p>Organize contas recorrentes, despesas extras e compras parceladas.</p></div><div class="programadas-links"><a class="btn-ghost" href="#cadastro-conta">Ir para cadastro</a><a href="#despesas-cadastradas">Ver despesas</a></div></div></section>
   <section class="card programadas-cadastro" id="cadastro-conta" tabindex="-1">
-    <div class="monthly-form-intro"><h2>Cadastro de despesa</h2><p>Monte a previsão. Confirme o pagamento depois, em Contas a pagar.</p></div>
+    <div class="monthly-form-intro"><h2>Cadastro de despesa</h2><p>Confirme o pagamento depois, em Contas a pagar.</p></div><nav class="finance-launch-choices" aria-label="Tipo de lançamento"><a href="lancar.html"><strong>Gasto avulso</strong><small>Mercado, combustível e outras compras do dia.</small></a><a href="despesas-fixas.html#cadastro-conta" aria-current="page"><strong>Despesa programada</strong><small>Contas mensais, valores variáveis e parcelas.</small></a></nav>
     <form id="conta-form">
       <input type="hidden" id="f-conta-edit-id" value="">
       <fieldset class="monthly-form-section"><legend>Despesa</legend>
@@ -71,7 +72,7 @@
           <option value="Parcelado">Parcelada</option>
         </select></div>
       </div>
-      <p id="conta-cobranca-ajuda" class="monthly-form-hint">Fixas mantêm o valor. Variáveis e extras podem se repetir com valor a confirmar.</p>
+      <p id="conta-cobranca-ajuda" class="monthly-form-hint">Aluguel: escolha Fixa se o valor se repete. Luz: escolha Variável e marque a opção abaixo pra confirmar o valor a cada mês.</p>
       <div class="monthly-form-hint" id="conta-fixa-vigencia-row" hidden><label for="f-conta-fixa-vigencia">Novo valor a partir de</label><input id="f-conta-fixa-vigencia" type="month" aria-describedby="conta-fixa-vigencia-nota"><p id="conta-fixa-vigencia-nota" class="muted">Os meses anteriores e as baixas não mudam.</p></div>
       <div class="monthly-form-hint" id="conta-recorrente-row" hidden><label class="purchase-choice"><input id="f-conta-recorrente" type="checkbox" aria-describedby="conta-recorrente-nota"> Repetir todo mês com valor a confirmar</label><p id="conta-recorrente-nota" class="muted"></p></div>
       <div><label for="f-conta-gasto-categoria">Categoria do gasto</label><select id="f-conta-gasto-categoria"></select></div>
