@@ -457,3 +457,26 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
  .dashboard-invoice-band .dashboard-invoice-link{min-width:0}
  .dashboard-invoice-band .dashboard-invoice-link strong{overflow-wrap:anywhere;min-width:0}
 }
+
+.dashboard-paid-review{width:100%;min-width:0;border-top:1px solid var(--line);margin-top:7px;font-size:.76rem;line-height:1.35}
+.dashboard-paid-review summary{min-height:44px;padding:6px 0;color:#87400c;cursor:pointer;overflow-wrap:anywhere}
+.dashboard-paid-review p{margin:0 0 6px;color:var(--muted)}
+.dashboard-paid-review ul{margin:0 0 2px;padding:0;list-style:none}
+.dashboard-paid-review li{padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.dashboard-paid-review li span{display:block;color:var(--muted)}
+
+/* On phones the balance card must not inherit the old second amount column. */
+@media(max-width:540px){
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > .kpi[data-overview="balance"] {
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:5px;min-width:0;padding:10px;
+ }
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > .kpi[data-overview="balance"] .label{
+  display:flex;width:100%;justify-content:space-between;gap:6px;min-height:2.7em;line-height:1.15;
+ }
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > .kpi[data-overview="balance"] .value{
+  grid-column:auto;align-self:stretch;text-align:start;max-width:100%;margin:0;line-height:1.2;
+ }
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > .kpi[data-overview="balance"] > :is(.dashboard-planned-spend,.sub){
+  width:100%;min-width:0;grid-column:auto;overflow-wrap:break-word;
+ }
+}
