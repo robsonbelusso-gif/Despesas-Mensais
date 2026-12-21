@@ -261,14 +261,23 @@ body[data-page="dashboard"] #dashboard-planned-totals>[data-overview="credit-cur
  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair="standard"]>[data-overview="committed"]{grid-column:span 3}
 }
 
-/* Dashboard: projeção primeiro; crédito em uma faixa própria. */
+/* Projeção em faixa neutra, sem competir com Entradas, Saídas ou Faturas. */
 body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] {
-  grid-column:1/-1; display:block; background:linear-gradient(112deg,#eaf6ee,#f7fbf8);
-  border:1px solid #c5dfce; padding:13px 15px;
+  grid-column:1/-1; display:grid; grid-template-columns:minmax(0,1fr) auto;
+  align-items:center; gap:3px 10px; min-height:0; background:var(--card);
+  border:1px solid var(--line); box-shadow:none; padding:9px 12px;
 }
-body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] .label {font-weight:750;color:#28523f}
-body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] .value {font-size:clamp(1.64rem,5.9vw,2.3rem);font-variant-numeric:tabular-nums}
-body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] details.sub {margin-top:5px}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] .label {
+  width:auto; justify-content:flex-start; gap:12px; font-weight:650; color:var(--muted);
+}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] .value {
+  margin:0; font-size:clamp(1rem,3.7vw,1.23rem); font-weight:700; font-variant-numeric:tabular-nums;
+  text-align:end; justify-self:end;
+}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"] > .sub,
+body[data-page="dashboard"] #dashboard-planned-totals > [data-overview="balance"] > .dashboard-planned-spend {grid-column:1/-1;margin-top:0}
+body[data-page="dashboard"] #dashboard-planned-totals > [data-overview="balance"] > .dashboard-planned-spend {font-size:.78rem;color:var(--muted)}
+body[data-page="dashboard"] #dashboard-planned-totals > [data-overview="balance"] details > summary {min-height:32px;cursor:pointer;padding-block:6px}
 body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="couple-share"] {grid-column:1/-1}
 .dashboard-invoice-band {
   grid-column:1/-1; min-width:0; margin-top:4px; padding:10px;
@@ -327,11 +336,6 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
  .dashboard-brief-heading .dashboard-month-select #dashboard-planned-month {padding-inline:5px 23px}
 }
 
-/* Sobra negativa: mantém a hierarquia, sem sinal verde conflitante. */
-body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"][data-negative="true"] {
- background:var(--card);border-color:var(--line);
-}
-body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > [data-overview="balance"][data-negative="true"] .label {color:var(--ink)}
 .dashboard-invoice-caption-mobile {display:none}
 @media(max-width:899px) {
  body[data-page="dashboard"] #dashboard-planned-totals > :is([data-overview="income"],[data-overview="outflow"]) .label {min-height:2.7em;flex-shrink:0}
