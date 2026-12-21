@@ -385,3 +385,8 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
 
 #dashboard-planned-totals .dashboard-planned-spend {font-size:.86rem;line-height:1.35;margin-top:6px;color:var(--ink);grid-column:1/-1}
 #dashboard-planned-totals .dashboard-planned-spend strong {font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* Área de toque de 44 px, sem aumentar os ícones nem mudar o desktop. */
+@media (max-width: 899px) and (pointer: coarse) {
+  body[data-page="dashboard"] #dashboard-planned-totals .info-btn::after {inset:-7px}
+}
