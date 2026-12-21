@@ -1339,66 +1339,38 @@ function dashboardPaidWithoutCredit(mes,today,bundle,ledger){
  return sum;
 }
 
-// Resumo do próprio espaço por competência, sem reclassificar as baixas.
+// Pendências das contas programadas, não o saldo da fatura.
 function dashboardMonthPayments({period,baseMonth,bundle,cards,ledger,covered,decisions,workspaceId,today}){
- const matchByKey=new Map([...(ledger.matches||[]),...covered].filter(m=>m.key&&m.transaction&&!m.separate).map(m=>[m.key,m]));
- const matched=new Set([...matchByKey.values()].map(m=>m.transaction._movement_id||m.transaction.id).filter(Boolean));
- const purchaseMethods=new Map(ledger.transactions.filter(t=>t._purchaseAccount).map(t=>[t._purchaseAccount,normDesc(t.pagamento)]));
+ const coveredKeys=new Set(covered.filter(m=>m.key&&m.transaction&&!m.separate).map(m=>m.key));
  const own=row=>!workspaceId||!row.workspace_id||row.workspace_id===workspaceId;
- const regional=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"});
- const dayOf=stamp=>{
-  if(!stamp)return "";
-  if(/^\d{4}-\d{2}-\d{2}$/.test(stamp))return stamp;
-  const date=new Date(stamp);return Number.isNaN(date.getTime())?"":regional.format(date);
- };
+ const accounts=bundle.accounts.filter(own),ids=new Set(accounts.map(c=>c.id));
+ const payments=bundle.payments.filter(p=>ids.has(p.conta_id)&&own(p));
  const rows=[];
- const add=(label,cents,date,kind)=>{
-  if(cents==null||Number.isSafeInteger(cents)&&cents>0)rows.push({label,cents,date,kind});
- };
- const payments=new Map(bundle.payments.filter(p=>own(p)&&p.mes===period).map(p=>[p.conta_id,p]));
- for(const c of bundle.accounts.filter(own)){
-  if(!contaNoMes(c,period,bundle.payments,baseMonth).visivel)continue;
-  const key=c.id+":"+period,p=payments.get(c.id),t=matchByKey.get(key)?.transaction;
-  const raw=p?.forma_registrada??(p?paymentFields({banco:p.banco_registrado,conta_pagamento:p.pagamento_registrado}).forma_pagamento:paymentFields(c).forma_pagamento);
-  const mode=dashboardPaymentBucket(purchaseMethods.get(c.id)??normDesc(t?.pagamento),normDesc(raw));
-  const amount=ledger.paymentAdjustments?.get(key)?.actual;
-  const value=p?.valor_pago??valorContaNoMes(c,period,bundle.payments);
-  const label=p?.descricao_paga||c.descricao||"Conta programada",date=billDueDate(c,period);
-  if(value==null&&amount==null){add(label,null,date,"unknown-value");continue;}
-  if(mode==="credit")continue; // O crédito aparece na fatura, não de novo na conta.
-  const cents=amount??projectionCents(value);
-  if(mode!=="other"){add(label,null,date,"unknown-method");continue;}
-  const paidOn=dayOf(p?.pago_em);
-  if(p&&(!paidOn||paidOn<=today)){add(label,cents,date,"paid");continue;}
-  if(t&&!p){add(label,cents,date,"review");continue;}
-  add(label,cents,date,date<today?"late":"pending");
+ for(const c of accounts){
+  const state=contaNoMes(c,period,payments,baseMonth);
+  if(!state.visivel||state.paga)continue; // A baixa registrada vale para a competência, inclusive no crédito.
+  const key=c.id+":"+period,label=c.descricao||"Conta programada",date=billDueDate(c,period);
+  const value=valorContaNoMes(c,period,payments);
+  const cents=value==null?null:projectionCents(value);
+  const kind=coveredKeys.has(key)?"review":cents==null?"unknown-value":date<today?"late":"pending";
+  rows.push({label,cents,date,kind});
  }
- for(const t of ledger.transactions.filter(own)){
-  if(t._paymentVirtual||t._purchaseAccount||t._reconciledPayment||matched.has(t._movement_id||t.id)||!t.data?.startsWith(period+"-"))continue;
-  const mode=dashboardPaymentBucket(normDesc(t.pagamento));
-  if(mode==="other")add(t.local||"Gasto avulso",projectionCents(t.valor),t.data,t.data<=today?"paid":"pending");
-  else if(mode!=="credit"&&normDesc(t.pagamento)!=="cartao")add(t.local||"Gasto avulso",null,t.data,"unknown-method");
- }
- const forecast=buildCardInvoiceForecast({cards,accounts:bundle.accounts,payments:bundle.payments,ledger,decisions,workspaceId,baseMonth:period<baseMonth?period:baseMonth});
- for(const group of forecast.cards){
-  const value=group.months.get(period);
-  if(value)add(group.card.nome,value.cents,value.dueDate,"invoice");
- }
- const paid=rows.filter(r=>r.kind==="paid").reduce((n,r)=>n+r.cents,0);
- const open=rows.filter(r=>r.kind!=="paid"&&r.cents!=null).reduce((n,r)=>n+r.cents,0);
- return {paid,open,total:paid+open,rows,forecast};
+ const open=rows.filter(r=>r.kind==="late"||r.kind==="pending").reduce((n,r)=>n+r.cents,0);
+ const paid=dashboardPaidWithoutCredit(period,today,{accounts,payments},{...ledger,transactions:ledger.transactions.filter(own)});
+ const forecast=buildCardInvoiceForecast({cards,accounts,payments,ledger,decisions,workspaceId,baseMonth:period<baseMonth?period:baseMonth});
+ return {paid,open,rows,forecast};
 }
 
-function renderDashboardDueList(host,button,summary,period,space){
+function renderDashboardDueList(button,summary,period,space){
  const details=document.createElement("details");details.className="dashboard-due-list";
  details.id="dashboard-due-list";details.hidden=true;
  const title=document.createElement("summary");title.textContent="Pendências do mês";details.append(title);
  const caption=document.createElement("p");caption.className="muted";
- caption.textContent="Somente deste espaço. Faturas são estimativas, sem confirmação de pagamento no app.";
+ caption.textContent="Somente deste espaço. Contas com baixa não entram; valores a conferir ficam fora da soma. A fatura inteira aparece separadamente.";
  details.append(caption);
  const groups=[
   ["Vencidas","late"],["Próximas","pending"],["Conferir baixa","review"],
-  ["Faturas estimadas","invoice"],["Valor a confirmar","unknown-value"],["Meio de pagamento a conferir","unknown-method"]
+  ["Valor a confirmar","unknown-value"]
  ];
  let visible=0;
  for(const [label,kind] of groups){
@@ -1411,7 +1383,7 @@ function renderDashboardDueList(host,button,summary,period,space){
   for(const row of rows){
    const item=document.createElement("li"),name=document.createElement("span"),value=document.createElement("strong");
    const date=row.date?formatISODate(row.date):"";
-   name.textContent=row.label+(date?" · "+(kind==="invoice"?"Vence ":"")+date:"");
+   name.textContent=row.label+(date?" · "+date:"");
    value.textContent=row.cents==null?"A confirmar":brl(row.cents/100);item.append(name,value);list.append(item);
   }
   group.append(heading,list);details.append(group);
@@ -1427,7 +1399,7 @@ function renderDashboardDueList(host,button,summary,period,space){
   if(details.open){title.focus({preventScroll:true});details.scrollIntoView({block:"nearest"});}
  });
  details.addEventListener("toggle",()=>{button.setAttribute("aria-expanded",String(details.open));if(!details.open){if(details.contains(document.activeElement))button.focus({preventScroll:true});details.hidden=true;}});
- host.append(details);
+ button.closest(".kpi").after(details);
 }
 
 // Apenas os lançamentos já carregados no próprio espaço podem aparecer na lista.
@@ -1555,19 +1527,21 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
  const summary=compact?dashboardMonthPayments({...input,today:todayISO(),decisions:Store.reconciliacoes||[],workspaceId:Store.space?.workspaceId}):null;
  let dueButton=null;
  const brlCents=value=>brl(value/100);
- const estimateCredit=compact?summary.rows.filter(r=>r.kind==="invoice").reduce((sum,r)=>sum+r.cents,0):0;
- const currentCreditUnconfirmed=compact&&Boolean(p.month.unknownCount||p.month.cutoffCount||p.month.ownCreditCents>estimateCredit||needsMonthlyValue||summary.rows.some(r=>r.cents==null)||Store.status==="offline");
+
+ const detailedCredit=compact?summary.forecast.cards.reduce((n,g)=>n+(g.months.get(mes)?.cents||0),0):0;
+ const creditWithoutDetail=compact?Math.max(0,p.month.ownCreditCents-detailedCredit):0;
+ const currentCreditUnconfirmed=compact&&Boolean(p.month.unknownCount||p.month.cutoffCount||needsMonthlyValue||summary.rows.some(r=>r.cents==null)||Store.status==="offline");
  if(compact){
-  add("spend-total","Total de gastos",brlCents(summary.total),currentCreditUnconfirmed?"Parcial · há dados a conferir":"Já pago + falta pagar",
-    "Soma os valores conhecidos deste espaço no mês. No Pessoal, tua parte do Casal está no cartão separado. Não soma faturas duas vezes.");
-  add("outflow","Já pago",brlCents(summary.paid),"Pagamentos registrados",
-    "Gastos sem crédito registrados e contas com baixa, pela competência do mês selecionado. O app não confirma o pagamento da fatura no banco.");
+  add("spend-total","Total de gastos",brlCents(p.month.cents-p.month.sharedCents),currentCreditUnconfirmed?"Parcial · há dados a conferir":"Inclui faturas do mês",
+    "Soma os gastos e as contas conhecidas deste espaço por mês de referência, com o crédito no mês da fatura, uma só vez. No Pessoal, tua parte do Casal está no cartão separado. Não é a soma de Já pago e Falta pagar: a data da baixa pode cair em outro mês.");
+  add("outflow","Já pago",brlCents(summary.paid),"Sem crédito · pela data da baixa",
+    "Gastos pagos sem crédito, pela data do lançamento avulso ou da baixa da conta programada. É o mesmo valor do antigo cartão Saídas. O app não confirma a quitação da fatura no banco.");
  }
  const out=compact?null:add("outflow","Saídas do mês",brl(p.month.cents/100),
   (personal?"Crédito no mês da fatura. Inclui sua parte das contas do Casal; avulsos sem rateio ficam lá.":"Pagas e previstas do Casal. Crédito no mês da fatura.")+" "+estimate(p.month),null);
  if(compact){
-  const due=add("due","Falta pagar",brlCents(summary.open),summary.rows.some(r=>r.kind==="invoice")?"Inclui faturas estimadas":"Valores em aberto no app",
-    "Contas em aberto e estimativas de faturas sem confirmação bancária. Despesas sem valor ficam na lista, fora da soma.");
+  const due=add("due","Falta pagar",brlCents(summary.open),"Contas programadas sem baixa",
+    "Soma as contas programadas em aberto deste mês, inclusive parcelas sem baixa. Não soma a fatura inteira nem contas com baixa. Gastos correspondentes ou valores a conferir aparecem à parte.");
   dueButton=document.createElement("button");dueButton.type="button";dueButton.className="dashboard-due-action";
   dueButton.textContent="Ver pendências";due.card.append(dueButton);
  }
@@ -1640,7 +1614,7 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
   const heading=document.createElement("h3");
   heading.id="dashboard-invoice-heading";heading.textContent="Faturas de cartão";
   creditSection.append(heading,currentCredit.card,upcomingCredit.card);host.append(creditSection);
-  renderDashboardDueList(host,dueButton,summary,mes,spaceTipo);
+  renderDashboardDueList(dueButton,summary,mes,spaceTipo);
  }
  const renderCredit=(card,month,projected)=>{
   card.amount.textContent=brl((compact?(personal?projected.ownCreditCents:projected.credit):projected.cents)/100);
@@ -1657,10 +1631,13 @@ function renderOverviewBudget(host,mes,{compact=false}={}){
    const notice=el("dashboard-projection-note");
    if(notice){
     const future=projection.next;
-    const warning=shortWarning({unknownCount:p.month.unknownCount+future.unknownCount,cutoffCount:p.month.cutoffCount+future.cutoffCount});
+    const warning=[shortWarning({unknownCount:p.month.unknownCount+future.unknownCount,cutoffCount:p.month.cutoffCount+future.cutoffCount}),creditWithoutDetail?brlCents(creditWithoutDetail)+" de crédito do mês não está detalhado por cartão.":""].filter(Boolean).join(" ");
     notice.textContent=warning;notice.hidden=!warning;
     const workspace=Store.space?.workspaceId;
-    const rows=dashboardInvoiceReviewItems([...(p.month.invoiceReview||[]),...(future.invoiceReview||[])],allTx(),{workspace,space:spaceTipo,uid});
+    const undetailed=creditWithoutDetail?allTx().filter(t=>affectsExpenseTotal(t.kind||"expense")&&confirmedInvoiceMonth(t)===mes&&!projectionCardFor(t,input.cards)).map(transaction=>({
+     transaction,kind:"unallocated",reason:"Mês de fatura confirmado, mas o cartão não foi encontrado neste espaço."
+    })):[];
+    const rows=dashboardInvoiceReviewItems([...(p.month.invoiceReview||[]),...(future.invoiceReview||[]),...undetailed],allTx(),{workspace,space:spaceTipo,uid});
     renderDashboardInvoiceReview(notice,rows,{workspace,period:mes});
    }
   }

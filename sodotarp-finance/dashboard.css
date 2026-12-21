@@ -425,7 +425,7 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
  body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > .kpi:is([data-overview="spend-total"],[data-overview="due"]) {grid-column:span 3}
 }
 #dashboard-planned-totals [data-overview="due"] .value{color:var(--ink)}
-.dashboard-due-action{margin:2px 0 0;padding:5px 0;min-height:36px;border:0;background:transparent;color:#87400c;text-decoration:underline;text-underline-offset:3px;text-align:start;cursor:pointer}
+.dashboard-due-action{margin:2px 0 0;padding:6px 0;min-height:44px;border:0;background:transparent;color:#87400c;text-decoration:underline;text-underline-offset:3px;text-align:start;cursor:pointer}
 .dashboard-due-action:focus-visible,.dashboard-due-list summary:focus-visible{outline:2px solid #9d4516;outline-offset:2px}
 .dashboard-due-list{grid-column:1/-1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
 .dashboard-due-list[hidden]{display:none}
@@ -439,3 +439,21 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
 .dashboard-due-group li strong{text-align:end;font-variant-numeric:tabular-nums}
 .dashboard-invoice-date{grid-column:1/-1;font-size:.73rem;color:var(--muted);overflow-wrap:anywhere}
 .dashboard-invoice-date[hidden]{display:none}
+
+/* The two columns share the same label and amount positions on small screens. */
+@media(max-width:540px){
+ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-credit-pair] > .kpi:is([data-overview="income"],[data-overview="spend-total"],[data-overview="outflow"],[data-overview="due"]){
+  min-width:0;padding:10px;gap:0;
+ }
+ body[data-page="dashboard"] #dashboard-planned-totals > .kpi:is([data-overview="income"],[data-overview="spend-total"],[data-overview="outflow"],[data-overview="due"]) .label{
+  min-height:2.7em;flex-shrink:0;line-height:1.15;overflow-wrap:normal;
+ }
+ body[data-page="dashboard"] #dashboard-planned-totals > .kpi:is([data-overview="income"],[data-overview="spend-total"],[data-overview="outflow"],[data-overview="due"],[data-overview="balance"],[data-overview="couple-share"]) .value{
+  font-size:clamp(.95rem,4.4vw,1.14rem);letter-spacing:-.025em;
+ }
+ body[data-page="dashboard"] #dashboard-planned-totals .dashboard-planned-spend strong{white-space:normal;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+ .dashboard-due-list{padding:9px}
+ .dashboard-due-group li{grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+ .dashboard-invoice-band .dashboard-invoice-link{min-width:0}
+ .dashboard-invoice-band .dashboard-invoice-link strong{overflow-wrap:anywhere;min-width:0}
+}

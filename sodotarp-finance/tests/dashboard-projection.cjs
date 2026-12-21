@@ -9,6 +9,7 @@ for(const [start,end] of [
  ['function monthDiff','// Parcelado'],
  ['function categoriaEfetiva','// Minha parte (%)'],
  ['function resolveExplicitPaidAmounts','function realizedLedger'],
+ ['function validEntradaMonth','function entradaMesConsultado'],
  ['function projectionInvoiceCycle','let overviewBudgetSequence']
 ])vm.runInContext(src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start))),c);
 const cycle=c.projectionInvoiceCycle;
