@@ -1,3 +1,13 @@
+// Centraliza a neutralização de fórmulas e a sintaxe do CSV em todas as exportações.
+// Somente colunas numéricas conhecidas podem manter um literal número negativo.
+function financeCSVCell(value, numeric=false) {
+  let text=value==null?"":typeof value==="object"?JSON.stringify(value):String(value);
+  if(!(numeric&&/^-?\d+(?:[,.]\d+)?$/.test(text))&&(/^[\s\uFEFF]*[=+@＝＋－＠-]|^[\t\r\n]/.test(text)))text="'"+text;
+  return /[;"\r\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;
+}
+function financeCSVRow(values,numericColumns=[]) {
+  return values.map((value,index)=>financeCSVCell(value,numericColumns.includes(index))).join(";");
+}
 /* Sodotarp Finance — aceite individual, exportação e proteção de envio. */
 async function financeDownloadData(kind = "json") {
   const client = await Auth.client();
@@ -5,14 +15,9 @@ async function financeDownloadData(kind = "json") {
   if (error || !data) throw new Error(error?.message || "Não foi possível exportar. Tente novamente.");
   let text, type, extension;
   if (kind === "csv") {
-    const escape = (value) => {
-      let valueText = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
-      if (/^[=+@\-\t\r]/.test(valueText)) valueText = "'" + valueText;
-      return '"' + valueText.replace(/"/g,'""') + '"';
-    };
-    const lines = [["tabela","registro_json"].map(escape).join(";")];
+    const lines = [financeCSVRow(["tabela","registro_json"])];
     for (const [table,rows] of Object.entries(data)) if(Array.isArray(rows))
-      for (const row of rows) lines.push([table,JSON.stringify(row)].map(escape).join(";"));
+      for (const row of rows) lines.push(financeCSVRow([table,JSON.stringify(row)]));
     text = "\uFEFF" + lines.join("\r\n"); type="text/csv;charset=utf-8"; extension="csv";
   } else {text=JSON.stringify(data,null,2);type="application/json";extension="json";}
   financeDownload(text,type,"Sodotarp-Finance-dados-"+new Date().toISOString().slice(0,10)+"."+extension);
