@@ -490,3 +490,30 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
 #dashboard-planned-totals > [data-overview="outflow"]{--dashboard-kpi-accent:#747c87}
 #dashboard-planned-totals > [data-overview="due"]{--dashboard-kpi-accent:#b37b0b}
 #dashboard-planned-totals > [data-overview="due"][data-overdue="true"]{--dashboard-kpi-accent:#b43b31}
+
+
+/* Barras horizontais: valores e percentuais sempre junto à extremidade direita
+   da trilha, com comprimento comparável em todas as linhas do mesmo gráfico.
+   Em cartões estreitos, o nome ocupa a primeira linha e a barra e o valor a segunda. */
+:is(.dashboard-bars,#rel-pessoa,#rel-cat){container-type:inline-size;min-width:0}
+:is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-row{
+  grid-template-columns:minmax(0,1fr) minmax(0,clamp(132px,42%,160px));gap:4px 8px;margin:8px 0;min-width:0
+}
+:is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-label{
+  grid-column:1/-1;grid-row:1;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25
+}
+:is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-track{
+  grid-column:1;grid-row:2;width:100%;min-width:0;height:12px
+}
+:is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-value{
+  grid-column:2;grid-row:2;text-align:right;min-width:0;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
+}
+:is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-fill{background:#b94708}
+@container (min-width:420px){
+  :is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-row{
+    grid-template-columns:minmax(0,1.2fr) minmax(72px,1fr) minmax(140px,32%);gap:10px
+  }
+  :is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-label{grid-column:1;grid-row:1}
+  :is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-track{grid-column:2;grid-row:1;height:14px}
+  :is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-value{grid-column:3;grid-row:1}
+}

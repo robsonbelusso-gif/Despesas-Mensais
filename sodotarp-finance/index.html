@@ -20,7 +20,7 @@
 
 <link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="dashboard.css?v=20261221-cores-resumo4">
+<link rel="stylesheet" href="dashboard.css?v=20261222-barras-valores1">
 <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
 <link rel="manifest" href="manifest.json?v=finance-home-1">
@@ -60,20 +60,6 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
 /* Desktop: aproveita a coluna inteira depois do menu lateral, sem estreitar os cartões. */
 @media(min-width:900px){
  body[data-page="dashboard"]>main{width:100%;max-width:none;min-width:0;margin:0;padding-inline:clamp(16px,1.6vw,30px)}
-}
-/* Os gráficos conservam a escala, valores e percentuais. A largura da barra nunca depende de colunas fixas. */
-body[data-page="dashboard"] #dashboard-visuals .hbar-fill{background:#b94708}
-@media(min-width:721px){
- body[data-page="dashboard"] #dashboard-visuals .dashboard-bars{container-type:inline-size;min-width:0}
- body[data-page="dashboard"] #dashboard-visuals .hbar-row{grid-template-columns:minmax(0,1fr) minmax(0,max-content);gap:5px 10px;margin:8px 0}
- body[data-page="dashboard"] #dashboard-visuals .hbar-label{grid-column:1;grid-row:1;white-space:normal;overflow-wrap:anywhere}
- body[data-page="dashboard"] #dashboard-visuals .hbar-value{grid-column:2;grid-row:1;text-align:right;white-space:normal;overflow-wrap:anywhere}
- body[data-page="dashboard"] #dashboard-visuals .hbar-track{grid-column:1/-1;grid-row:2;min-width:0;width:100%;height:12px}
- @container (min-width:420px){
-  body[data-page="dashboard"] #dashboard-visuals .hbar-row{grid-template-columns:minmax(0,1.2fr) minmax(72px,1fr) minmax(140px,30%);gap:10px}
-  body[data-page="dashboard"] #dashboard-visuals .hbar-track{grid-column:2;grid-row:1;height:14px}
-  body[data-page="dashboard"] #dashboard-visuals .hbar-value{grid-column:3;grid-row:1}
- }
 }
 
 </style><script src="./origem-site.js?v=1" defer></script></head>
