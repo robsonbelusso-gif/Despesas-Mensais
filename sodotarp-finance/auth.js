@@ -136,9 +136,9 @@ const Auth = {
       password,
     });
     if (error) throw error;
-    this._session = data.session || null;
+    this._session = data?.session || null;
     this._sessionLoaded = true;
-    return data.session;
+    return this._session;
   },
 
   async signUp(email, password, nome) {
@@ -406,18 +406,66 @@ const Auth = {
     return "index.html";
   },
 
-  async initPasswordReset(hash, setMsg) {
+  _validLoginSession(session) {
+    // Somente para feedback/redirecionamento desta tela; não concede acesso.
+    return typeof session?.user?.id === "string" && !!session.user.id &&
+      typeof session?.access_token === "string" && !!session.access_token;
+  },
+
+  _loginConnectionError(err) {
+    const status = Number(err?.status);
+    return err?.name === "AuthRetryableFetchError" || err?.name === "TypeError" ||
+      status === 0 || status >= 500 ||
+      ["Falha ao carregar a biblioteca do Supabase (CDN)", "Tempo esgotado ao carregar o Supabase"].includes(err?.message);
+  },
+
+  _loginEmailRequestRejected(err) {
+    // Respostas de conta (inclusive SDKs sem status) recebem o mesmo texto.
+    // Só indisponibilidade de conexão claramente identificada permite erro distinto.
+    return !this._loginConnectionError(err);
+  },
+
+  _loginActionLock(forms) {
+    let busy = false;
+    return {
+      get busy() { return busy; },
+      begin(form, button, label) {
+        if (busy) return null;
+        busy = true;
+        const controls = [...forms.querySelectorAll("input,button,select,textarea")];
+        const disabled = controls.map(control => control.disabled);
+        const originalLabel = button?.textContent;
+        controls.forEach(control => { control.disabled = true; });
+        form?.setAttribute("aria-busy", "true");
+        if (button) button.textContent = label;
+        return () => {
+          controls.forEach((control, index) => { control.disabled = disabled[index]; });
+          form?.removeAttribute("aria-busy");
+          if (button) button.textContent = originalLabel;
+          busy = false;
+        };
+      },
+    };
+  },
+
+  async initPasswordReset(hash, setMsg, lock) {
     const tabs = document.querySelector("#login-forms .tabs");
     if (tabs) tabs.hidden = true;
     document.getElementById("form-entrar").hidden = true;
+    const heading = document.getElementById("login-heading");
+    const note = document.getElementById("login-paused-note");
+    if (heading) heading.textContent = "Recuperar senha";
+    if (note) note.hidden = true;
     const form = document.getElementById("form-nova-senha");
     const recoveryToken = hash.get("type") === "recovery" && hash.get("access_token");
-    const invalid = () => {
-      setMsg("Link de recuperação inválido ou expirado. Volte ao login e solicite um novo link.", true);
+    const invalid = (txt = "Link de recuperação inválido ou expirado. Volte ao login e solicite um novo link.") => {
+      setMsg(txt, true);
       const back = document.createElement("a");
       back.href = "login";
       back.textContent = "Voltar ao login";
+      back.className = "login-recovery-back";
       form.after(back);
+      back.focus();
     };
 
     if (!recoveryToken) {
@@ -425,36 +473,56 @@ const Auth = {
       return;
     }
 
+    setMsg("Verificando o link de recuperação…");
     try {
       const client = await this.client();
       const { data, error } = await client.auth.getSession();
-      if (error || data.session?.access_token !== recoveryToken) {
+      if (error) throw error;
+      if (!this._validLoginSession(data?.session) || data.session.access_token !== recoveryToken) {
         invalid();
         return;
       }
       history.replaceState(null, "", location.pathname + location.search);
       form.hidden = false;
+      if (heading) heading.textContent = "Nova senha";
+      setMsg("Defina sua nova senha.");
+      document.getElementById("nova-senha").focus();
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (lock.busy) return;
         const password = document.getElementById("nova-senha").value;
+        if (password.length < 6) {
+          setMsg("A senha precisa ter pelo menos 6 caracteres.", true);
+          document.getElementById("nova-senha").focus();
+          return;
+        }
         if (password !== document.getElementById("confirmar-nova-senha").value) {
           setMsg("As senhas não coincidem.", true);
+          document.getElementById("confirmar-nova-senha").focus();
           return;
         }
         const button = form.querySelector('[type="submit"]');
-        button.disabled = true;
+        const release = lock.begin(form,button,"Salvando…");
+        setMsg("Salvando sua nova senha…");
         try {
           const result = await client.auth.updateUser({ password });
           if (result.error) throw result.error;
           form.reset();
+          setMsg("Senha salva. Abrindo o app…");
           this._go("index.html");
         } catch (err) {
-          setMsg(err.code === "same_password" ? "Escolha uma senha diferente da anterior." : "Não foi possível salvar a senha. Solicite um novo link e tente novamente.", true);
-          button.disabled = false;
+          const message = err?.code === "same_password" ? "Escolha uma senha diferente da anterior."
+            : err?.code === "weak_password" ? "Escolha uma senha mais forte e tente novamente."
+            : this._loginConnectionError(err) ? "Não foi possível salvar a senha agora. Confira a conexão e tente novamente."
+            : "Não foi possível salvar a senha. Solicite um novo link e tente novamente.";
+          setMsg(message, true);
+          release();
         }
       });
-    } catch {
-      invalid();
+    } catch (err) {
+      invalid(this._loginConnectionError(err)
+        ? "Não foi possível verificar o link agora. Confira a conexão e abra novamente seu link de recuperação."
+        : undefined);
     }
   },
 
@@ -465,7 +533,7 @@ const Auth = {
     const setMsg = (txt, isErr) => {
       if (!msg) return;
       msg.textContent = txt || "";
-      msg.classList.toggle("error", !!isErr);
+      msg.classList.toggle("err", !!isErr);
     };
 
     if (!this.isEnabled()) {
@@ -498,85 +566,92 @@ const Auth = {
       wrapper.append(toggle);
     });
 
+    const lock = this._loginActionLock(forms);
     const callback = new URLSearchParams(location.search);
     const hash = new URLSearchParams(location.hash.slice(1));
     if (callback.has("recuperacao") || hash.get("type") === "recovery") {
-      this.initPasswordReset(hash, setMsg);
+      this.initPasswordReset(hash, setMsg, lock);
       return;
     }
 
     const formRecuperar = document.getElementById("form-recuperar");
     const recoveryEmail = document.getElementById("recuperar-email");
 
-    // Já logado? Vai direto para o app.
-    this.getSession()
-      .then((session) => {
-        if (session) this._go(this._nextPage());
-      })
-      .catch((e) => console.warn("Sessão indisponível:", e));
-
-    try {
-      const params = new URLSearchParams(location.search);
-      if (params.get("erro") === "verificar") {
-        setMsg("Não foi possível verificar sua sessão. Entre novamente.", true);
-      }
-    } catch (e) { /* ignora */ }
-
     const tabEntrar = document.getElementById("tab-entrar");
     const tabCriar = document.getElementById("tab-criar");
     const formEntrar = document.getElementById("form-entrar");
     const formCriar = document.getElementById("form-criar");
     const showTab = (qual) => {
+      if (lock.busy) return;
       const entrar = qual === "entrar";
       if (tabEntrar) tabEntrar.classList.toggle("active", entrar);
       if (tabCriar) tabCriar.classList.toggle("active", !entrar);
       if (formEntrar) formEntrar.hidden = !entrar;
       if (formCriar) formCriar.hidden = qual !== "criar";
       if (formRecuperar) formRecuperar.hidden = qual !== "recuperar";
+      const heading = document.getElementById("login-heading");
+      const note = document.getElementById("login-paused-note");
+      if (heading) heading.textContent = qual === "recuperar" ? "Recuperar senha" : entrar ? "Entrar no app" : "Criar acesso";
+      if (note) note.hidden = !entrar;
       setMsg("");
     };
     if (tabEntrar) tabEntrar.addEventListener("click", () => showTab("entrar"));
     if (tabCriar) tabCriar.addEventListener("click", () => showTab("criar"));
 
     document.getElementById("esqueci-senha")?.addEventListener("click", () => {
+      if (lock.busy) return;
       showTab("recuperar");
       recoveryEmail.value = document.getElementById("login-email").value;
       recoveryEmail.focus();
     });
-    document.getElementById("voltar-login")?.addEventListener("click", () => showTab("entrar"));
+    document.getElementById("voltar-login")?.addEventListener("click", () => { if (!lock.busy) { showTab("entrar"); document.getElementById("login-email")?.focus(); } });
+    const recoveryNotice = "Se houver uma conta com esse e-mail, procure o link de recuperação na caixa de entrada. Se solicitou há pouco, aguarde alguns minutos e confira também o spam.";
+    const resendNotice = "Se houver um cadastro pendente para esse e-mail, procure o novo link na caixa de entrada ou no spam. Se solicitou há pouco, aguarde alguns minutos.";
     formRecuperar?.addEventListener("submit", async (event) => {
       event.preventDefault();
+      if (lock.busy || !formRecuperar.reportValidity()) return;
+      const email = recoveryEmail.value.trim();
       const button = formRecuperar.querySelector('[type="submit"]');
-      button.disabled = true;
+      const release = lock.begin(formRecuperar,button,"Solicitando…");
       setMsg("Solicitando link…");
       try {
         const client = await this.client();
-        const { error } = await client.auth.resetPasswordForEmail(recoveryEmail.value.trim(), {
+        const { error } = await client.auth.resetPasswordForEmail(email, {
           redirectTo: "https://finance.sodotarp.com.br/login?recuperacao=1",
         });
-        if (error && ![400, 404].includes(error.status)) throw error;
-        setMsg("Se houver uma conta com esse e-mail, você receberá um link para redefinir a senha.");
-      } catch {
-        setMsg("Não foi possível solicitar o link agora. Tente novamente em alguns minutos.", true);
+        if (error && !this._loginEmailRequestRejected(error)) throw error;
+        setMsg(recoveryNotice);
+      } catch (err) {
+        if (this._loginEmailRequestRejected(err)) setMsg(recoveryNotice);
+        else setMsg("Não foi possível solicitar o link agora. Confira a conexão e tente novamente em alguns minutos.", true);
       } finally {
-        button.disabled = false;
+        release();
       }
     });
 
     if (formEntrar) {
       formEntrar.addEventListener("submit", async (e) => {
         e.preventDefault();
-        setMsg("Entrando…");
+        if (lock.busy || !formEntrar.reportValidity()) return;
         const email = document.getElementById("login-email").value.trim();
         const password = document.getElementById("login-senha").value;
+        const release = lock.begin(formEntrar,formEntrar.querySelector('[type="submit"]'),"Entrando…");
+        setMsg("Entrando…");
         try {
-          await this.signIn(email, password);
+          const session = await this.signIn(email, password);
+          if (!this._validLoginSession(session)) {
+            setMsg("Não foi possível concluir o login. Tente entrar novamente.", true);
+            release();
+            return;
+          }
           setMsg("Login feito! Abrindo o app…");
           this._go(this._nextPage());
         } catch (err) {
-          setMsg(err.code === "email_not_confirmed" || err.message === "Email not confirmed"
-            ? "Seu e-mail ainda não foi confirmado. Abra o link enviado ao seu e-mail e confira também a pasta de spam."
-            : "Não foi possível entrar: " + (err.message || "verifique e-mail e senha."), true);
+          // Não revelar se o e-mail existe, tem senha incorreta ou confirmação pendente.
+          setMsg(this._loginConnectionError(err)
+            ? "Não foi possível conectar agora. Confira a conexão e tente novamente."
+            : "Confira e-mail e senha. Se precisar confirmar o cadastro, use Reenviar confirmação. Aguarde alguns minutos se tentou várias vezes.", true);
+          release();
         }
       });
     }
@@ -584,18 +659,20 @@ const Auth = {
     document.getElementById("reenviar-confirmacao")?.addEventListener("click", async (event) => {
       const button = event.currentTarget;
       const field = document.getElementById("login-email");
-      if (!field.reportValidity()) return;
-      button.disabled = true;
+      if (lock.busy || !field.reportValidity()) return;
+      const email = field.value.trim();
+      const release = lock.begin(formEntrar,button,"Solicitando…");
       setMsg("Solicitando novo link de confirmação…");
       try {
         const client = await this.client();
-        const { error } = await client.auth.resend({ type: "signup", email: field.value.trim() });
-        if (error) throw error;
-        setMsg("Se o cadastro estiver pendente, procure o novo link na caixa de entrada ou no spam.");
-      } catch {
-        setMsg("Não foi possível reenviar a confirmação agora. Aguarde alguns minutos e tente novamente.", true);
+        const { error } = await client.auth.resend({ type: "signup", email });
+        if (error && !this._loginEmailRequestRejected(error)) throw error;
+        setMsg(resendNotice);
+      } catch (err) {
+        if (this._loginEmailRequestRejected(err)) setMsg(resendNotice);
+        else setMsg("Não foi possível solicitar a confirmação agora. Confira a conexão e tente novamente em alguns minutos.", true);
       } finally {
-        button.disabled = false;
+        release();
       }
     });
 
@@ -626,10 +703,54 @@ const Auth = {
             setMsg("Cadastro enviado. Procure o link de confirmação na caixa de entrada ou no spam. Depois de confirmar, volte aqui para entrar.");
           }
         } catch (err) {
-          setMsg("Não foi possível criar o acesso: " + (err.message || "tente outro e-mail."), true);
+          setMsg("Não foi possível concluir o cadastro. Tente novamente mais tarde.", true);
         }
       });
     }
+    const releaseCheck = lock.begin(formEntrar,formEntrar?.querySelector('[type="submit"]'),"Verificando…");
+    setMsg("Verificando sessão…");
+    // Mantém a tela utilizável mesmo se a biblioteca ficar aguardando o servidor.
+    // A leitura inicial não deve alterar _session após liberar a tentativa manual.
+    let initialDone = false;
+    const finishInitial = () => {
+      if (initialDone) return false;
+      initialDone = true;
+      clearTimeout(initialTimer);
+      return true;
+    };
+    const initialFailure = () => {
+      if (!finishInitial()) return;
+      setMsg("Não foi possível verificar sua sessão agora. Confira a conexão e tente entrar.", true);
+      releaseCheck();
+    };
+    const initialTimer = setTimeout(initialFailure, 12000);
+    const initialSession = async () => {
+      if (this._sessionLoaded) return this._session;
+      const client = await this.client();
+      if (initialDone) return null;
+      const {data,error} = await client.auth.getSession();
+      if (error) throw error;
+      return data?.session || null;
+    };
+    initialSession().then((session) => {
+      if (!finishInitial()) return;
+      if (this._validLoginSession(session)) {
+        this._session = session;
+        this._sessionLoaded = true;
+        setMsg("Sessão ativa. Abrindo o app…");
+        this._go(this._nextPage());
+        return;
+      }
+      if (!session) {
+        this._session = null;
+        this._sessionLoaded = true;
+      }
+      if (session || callback.get("erro") === "verificar") {
+        setMsg("Não foi possível verificar sua sessão. Entre novamente.", true);
+      } else setMsg("");
+      releaseCheck();
+    }).catch(initialFailure);
+
   },
 };
 
