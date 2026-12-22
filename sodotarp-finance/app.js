@@ -2258,16 +2258,17 @@ function renderMetas() {
 function initMetas(){
  const btn=el("btn-salvar-metas");if(!btn)return;
  el("budget-filter")?.addEventListener("change",()=>window.FinanceInsights?.filterBudget());
+ window.FinanceInsights?.initBudgetPicker();
  btn.addEventListener("click",async()=>{
   if(btn.disabled)return;
   const changes=[];
   for(const input of document.querySelectorAll(".meta-input")){
    const category=input.dataset.cat,value=input.value.trim()?parseValor(input.value):null;
-   if(value!==null&&(!Number.isFinite(value)||value<0)){setText("metas-msg","Informe um limite válido em reais para "+category+".");input.focus();return;}
+   if(value!==null&&(!Number.isFinite(value)||value<0)){setText("metas-msg","Informe um limite válido em reais para "+category+".");if(window.FinanceInsights)FinanceInsights.revealBudgetInput(input);else input.focus();return;}
    if((metas[category]??null)!==value)changes.push([category,value]);
   }
   btn.disabled=true;
-  const wasReady=appPronto,controls=[...document.querySelectorAll('.meta-input,#budget-filter,[data-espaco]')],states=controls.map(n=>n.disabled);appPronto=false;controls.forEach(n=>n.disabled=true);
+  const wasReady=appPronto,controls=[...document.querySelectorAll('.meta-input,#budget-filter,#budget-open-add,#budget-search,#budget-category,#budget-add,[data-espaco]')],states=controls.map(n=>n.disabled);appPronto=false;controls.forEach(n=>n.disabled=true);
   try{for(const [category,value]of changes)await persistMeta(category,value);setText("metas-msg","Limites salvos. Eles se repetem a cada mês neste espaço.");render();}
   catch(error){setText("metas-msg","Não foi possível concluir. Alguns limites podem ter sido salvos; o preenchimento foi mantido. Confira a conexão antes de tentar novamente.");}
   finally{appPronto=wasReady;controls.forEach((n,i)=>n.disabled=states[i]);btn.disabled=false;}

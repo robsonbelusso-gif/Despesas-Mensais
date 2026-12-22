@@ -14,9 +14,9 @@
   const month=currentMonth(),transactions=realizedMonth(month).transactions;
   const rows=budgetRows([...new Set([...CATEGORIAS,...Object.keys(metas),...transactions.map(t=>t.categoria||'Outros')])].sort((a,b)=>a.localeCompare(b,'pt-BR')),metas,transactions);
   setText('metas-title','Orçamento por categoria — '+monthName(month));
-  setText('metas-resumo','Espaço '+(spaceTipo==='casal'?'Casal':'Pessoal')+'. Os limites cadastrados se repetem a cada mês; alterações não mantêm um histórico de limites antigos.');
+  setText('metas-resumo','Espaço '+(spaceTipo==='casal'?'Casal':'Pessoal')+'. Limites mensais recorrentes. Alterações substituem o limite anterior.');
   const limited=rows.filter(r=>r.defined),total=limited.reduce((s,r)=>s+Math.round(r.limit*100),0)/100,spent=limited.reduce((s,r)=>s+Math.round(r.spent*100),0)/100,unlimited=rows.filter(r=>!r.defined).reduce((s,r)=>s+Math.round(r.spent*100),0)/100;
-  const summary=document.getElementById('budget-summary');if(summary){summary.replaceChildren();for(const [title,value]of [['Limites somados',total],['Gasto nas categorias com limite',spent],[total-spent>=0?'Saldo dos limites':'Excesso no total dos limites',Math.abs(total-spent)]]){const item=node('div',null,'kpi');item.append(node('div',title,'label'),node('div',brl(value),'value'));summary.append(item);}summary.append(node('p','Gastos sem limite definido: '+brl(unlimited)+'. O saldo total não substitui a conferência de cada categoria.','muted'));}
+  const summary=document.getElementById('budget-summary');if(summary){summary.replaceChildren();for(const [title,value]of [['Limites somados',total],['Gasto nas categorias com limite',spent],[total-spent>=0?'Saldo dos limites':'Excesso no total dos limites',Math.abs(total-spent)]]){const item=node('div',null,'kpi');item.append(node('div',title,'label'),node('div',brl(value),'value'));summary.append(item);}summary.append(node('p',limited.length+' '+(limited.length===1?'categoria com limite':'categorias com limite')+' · '+limited.filter(r=>r.state==='warn').length+' em alerta · '+limited.filter(r=>r.state==='over').length+' acima do limite','budget-alert-summary'));summary.append(node('p','Gastos sem limite definido: '+brl(unlimited)+'. O saldo total não substitui a conferência de cada categoria.','muted'));}
   host.replaceChildren();
   for(const r of rows){
    const card=node('article',null,'meta-row budget-card');card.dataset.state=r.state;card.dataset.defined=String(r.defined);
@@ -27,9 +27,44 @@
    const label=node('label','Limite mensal R$','meta-edit'),input=node('input');input.type='text';input.inputMode='decimal';input.className='meta-input';input.dataset.cat=r.category;input.value=r.defined?formatMoneyValue(r.limit):'';input.placeholder='Sem limite';label.append(input);
    card.append(heading,badge,vals,remaining,progress,label);host.append(card);
   }
-  filterBudget();
+  closeAddBudget();filterBudget();
  }
- function filterBudget(){const value=document.getElementById('budget-filter')?.value;for(const card of document.querySelectorAll('.budget-card'))card.hidden=value==='defined'?card.dataset.defined!=='true':value==='alerts'?!['warn','over'].includes(card.dataset.state):false;}
+ function budgetCards(){return [...document.querySelectorAll('#metas-list .budget-card')];}
+ function filterBudget(){
+  const value=document.getElementById('budget-filter')?.value;
+  const cards=budgetCards();
+  for(const card of cards)card.hidden=card.dataset.draft!=='true'&&(value==='defined'?card.dataset.defined!=='true':value==='alerts'?!['warn','over'].includes(card.dataset.state):false);
+  const empty=document.getElementById('budget-empty'),hasVisible=cards.some(c=>!c.hidden);
+  if(empty){empty.hidden=hasVisible;empty.textContent=hasVisible?'':value==='alerts'?'Nenhuma categoria em alerta ou acima do limite.':'Nenhum limite cadastrado. Adicione sua primeira meta.';}
+  const save=document.getElementById('btn-salvar-metas');if(save)save.hidden=!cards.some(c=>c.dataset.defined==='true'||c.dataset.draft==='true'||!c.hidden);
+ }
+ function populateAddBudget(){
+  const select=document.getElementById('budget-category');if(!select)return;
+  const query=(document.getElementById('budget-search')?.value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const previous=select.value;
+  const categories=budgetCards().filter(c=>c.dataset.defined!=='true'&&c.dataset.draft!=='true').map(c=>c.querySelector('.meta-input').dataset.cat);
+  const options=categories.filter(c=>c.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(query));
+  const placeholder=node('option',options.length?'Escolha uma categoria':'Nenhuma categoria disponível');placeholder.value='';placeholder.disabled=true;placeholder.selected=true;
+  select.replaceChildren(placeholder,...options.map(c=>{const opt=node('option',c);opt.value=c;return opt;}));
+  if(options.includes(previous))select.value=previous;
+  const add=document.getElementById('budget-add');if(add)add.disabled=!select.value;
+ }
+ function closeAddBudget(){
+  const panel=document.getElementById('budget-add-panel'),open=document.getElementById('budget-open-add'),search=document.getElementById('budget-search');
+  if(panel)panel.hidden=true;if(open)open.setAttribute('aria-expanded','false');if(search)search.value='';
+ }
+ function revealBudgetInput(input){
+  const card=input.closest('.budget-card');if(!card)return;
+  const filter=document.getElementById('budget-filter');if(filter)filter.value='defined';
+  if(card.dataset.defined!=='true')card.dataset.draft='true';filterBudget();input.focus();
+ }
+ function initBudgetPicker(){
+  const open=document.getElementById('budget-open-add'),panel=document.getElementById('budget-add-panel'),search=document.getElementById('budget-search'),select=document.getElementById('budget-category'),add=document.getElementById('budget-add');
+  if(!open||!panel||!search||!select||!add)return;
+  open.addEventListener('click',()=>{if(!panel.hidden){closeAddBudget();return;}panel.hidden=false;open.setAttribute('aria-expanded','true');populateAddBudget();search.focus();});
+  search.addEventListener('input',populateAddBudget);select.addEventListener('change',()=>{add.disabled=!select.value;});
+  add.addEventListener('click',()=>{const input=budgetCards().map(c=>c.querySelector('.meta-input')).find(i=>i.dataset.cat===select.value);if(!input)return;closeAddBudget();revealBudgetInput(input);});
+ }
  function renderComparison(month){
   const host=document.getElementById('dashboard-month-comparison');if(!host)return;
   const previous=prevMonth(month),now=realizedMonth(month),before=realizedMonth(previous),delta=arredondar(now.total-before.total);
@@ -44,5 +79,5 @@
    const article=node('div',null,'insight-change'),text=node('div');text.append(node('h3',row.category),node('p',brl(row.previous)+' → '+brl(row.current)));const change=node('div',null,'insight-change-value');change.dataset.direction=row.change>0?'up':'down';change.append(node('strong',(row.change>0?'+ ':'− ')+brl(Math.abs(row.change))),node('span',row.previous>0?Math.abs(row.change/row.previous*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% de '+(row.change>0?'aumento':'redução'):'Sem base anterior'));article.append(text,change);remainingHost.append(article);}
   host.append(node('p','Compara meses completos com os registros disponíveis. O mês atual ainda pode estar em andamento. Usa o gasto realizado, sem repetir parcelas de compras já lançadas; não representa saldo bancário.','muted'));
  }
- root.FinanceInsights={budgetRows,renderBudget,filterBudget,renderComparison};
+ root.FinanceInsights={budgetRows,renderBudget,filterBudget,initBudgetPicker,revealBudgetInput,renderComparison};
 })(window);
