@@ -22,7 +22,22 @@
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
 <style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><style>
-.report-month-links{display:flex;flex-wrap:wrap;align-items:center;gap:0.375rem;margin-top:0.375rem}
+.report-clean-head .finance-head-row{align-items:center}
+.report-clean-head .finance-primary-filter{width:min(100%,490px)}
+.report-month-controls{display:grid;grid-template-columns:minmax(14rem,1fr) auto;gap:6px;align-items:center}
+.report-month-links{display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap}
+.report-clean-head .finance-filter-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,14.1rem),1fr));gap:12px}
+.report-clean-head .finance-filter-grid>div{min-width:0}
+@media(min-width:1000px) and (max-width:1420px){body[data-page="relatorio"]:has(button[data-espaco="casal"].active) .report-clean-head .finance-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.report-clean-head .finance-header-filters{padding-top:12px}
+.report-clean-head #report-filters-summary{font-size:1rem;line-height:1.35;margin:0 0 12px;padding:0}
+.report-clean-head label{font-size:.86rem;color:#84400f}
+.report-clean-head :is(.finance-primary-filter select,.finance-filter-grid select,.finance-header-filters input,.report-month-links button,.report-period-presets button[aria-pressed="false"]){background:#fff1e6;border-color:#e8b18b;color:var(--ink)}
+.report-clean-head :is(.finance-primary-filter select,.finance-filter-grid select,.finance-header-filters input,.report-month-links button,.report-period-presets button):focus-visible{outline:2px solid #a84608;outline-offset:2px}
+.report-clean-head .report-person-filter{margin-top:12px;border:1px solid #e8b18b;background:#fff8f2;border-radius:10px;padding:0 12px 4px}
+.report-clean-head .report-person-filter>summary{color:#84400f}
+@media(max-width:520px){.report-month-controls{grid-template-columns:minmax(0,1fr)}.report-month-links{display:grid;grid-template-columns:44px minmax(0,1fr) 44px}.report-month-links button{width:100%}.report-clean-head .finance-primary-filter{width:100%}}
+
 .report-month-links button,.report-filter-actions button{min-height:44px}
 .report-month-links button{min-width:44px}
 .report-filter-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;margin-block:0.5rem}
@@ -66,20 +81,20 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
     <div class="finance-head-row">
       <div><h2 id="rel-mes-titulo">Relatório</h2><p class="muted">Veja quanto, onde e como você gastou neste espaço.</p></div>
       <div class="finance-primary-filter">
-        <label for="f-mes-rel">Mês do relatório</label><select id="f-mes-rel"></select>
+        <label for="f-mes-rel">Mês do relatório</label><div class="report-month-controls"><select id="f-mes-rel"></select>
         <div class="report-month-links" role="group" aria-label="Navegar entre meses do relatório">
           <button type="button" class="btn-ghost" id="report-month-prev" aria-label="Ir para o mês anterior" aria-controls="f-mes-rel">←</button>
           <button type="button" class="btn-ghost" id="report-month-now" aria-controls="f-mes-rel">Mês atual</button>
           <button type="button" class="btn-ghost" id="report-month-next" aria-label="Ir para o próximo mês" aria-controls="f-mes-rel">→</button>
-        </div>
+        </div></div>
       </div>
     </div>
     <div class="report-filter-actions">
       <span id="report-active-filters" class="muted" role="status"></span>
       <button type="button" class="btn-ghost" id="report-clear-filters" hidden>Limpar filtros de gastos</button>
     </div>
-    <details class="filter-panel finance-header-filters" id="dashboard-filters">
-      <summary id="report-filters-summary">Filtros do relatório</summary>
+    <section class="filter-panel finance-header-filters" id="dashboard-filters" aria-labelledby="report-filters-summary">
+      <h3 id="report-filters-summary" tabindex="-1">Filtros do relatório</h3>
       <div class="finance-filter-grid">
         <div><label for="dash-categoria">Categoria</label><select id="dash-categoria"></select></div>
         <div><label for="dash-pagamento">Pagamento</label><select id="dash-pagamento"></select></div>
@@ -106,7 +121,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
       <button class="btn-ghost" type="button" id="report-people-use-report-month">Usar mês do relatório</button>
     </div>
       </details>
-    </details>
+    </section>
     <details class="report-route-help"><summary>Para que serve esta tela?</summary><p class="muted">Relatório analisa gastos registrados, não saldo bancário nem previsão. Para consultar e editar, use <a href="lancamentos.html">Histórico de gastos</a>; para baixas e pendências, <a href="contas.html">Contas a pagar</a>; para entradas e previsão, <a href="index.html">Início</a>.</p></details>
   </section>
   <div class="report-empty-region" role="status"><p class="card muted" id="report-empty-notice" hidden></p></div>
