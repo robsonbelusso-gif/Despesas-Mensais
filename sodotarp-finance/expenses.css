@@ -52,3 +52,38 @@ body[data-page="lancamentos"] #tx-body {display:block;width:100%;}
  .expense-result-controls,.expense-day-jump {display:grid;grid-template-columns:minmax(0,1fr);}
  .expense-result-controls select,.expense-result-controls button {width:100%;}
 }
+
+
+/* Keep the high-use filters and result list visible, advanced controls opt-in. */
+body[data-page="lancamentos"] .history-primary-filters{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr)}
+body[data-page="lancamentos"] .history-primary-filters input,
+body[data-page="lancamentos"] .history-primary-filters select,
+#history-advanced select{background:#fff4ea;border-color:#e9bb99}
+.history-filter-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 10px;margin-top:8px}
+#history-advanced{flex:1;min-width:0}
+#history-advanced[open]{flex-basis:100%}
+#history-advanced summary,#history-totals summary,#history-data-tools summary,#history-delete-tools summary{min-height:44px;padding:10px 0;cursor:pointer;font-weight:600;color:var(--ink)}
+#history-advanced-count{font-size:.85rem;color:var(--green)}
+#history-clear-filters{min-height:44px}
+.history-results-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.history-results-head #list-count{font-weight:650;margin:0;overflow-wrap:anywhere}
+.history-results-head button{min-height:44px;flex-shrink:0}
+#history-data-tools,#history-totals{border-top:1px solid var(--line)}
+#history-data-tools .actions{margin:0 0 10px}
+#history-data-tools button{min-height:44px}
+#history-delete-tools{margin-top:10px;border-top:1px solid var(--line)}
+#history-delete-tools #btn-limpar-novos{color:var(--danger)}
+#history-totals #list-expense-totals{margin:0 0 12px}
+@media(max-width:650px){
+ body[data-page="lancamentos"] .history-primary-filters{grid-template-columns:1fr}
+ #history-data-tools .actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ #history-data-tools button{overflow-wrap:anywhere}
+ .history-filter-actions{gap:0}
+ .history-filter-actions #history-clear-filters{padding-inline:8px}
+}
+
+.history-result-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:start}
+.history-result-options>details{min-width:0}
+.history-result-options>details[open]{grid-column:1/-1}
+body[data-page="lancamentos"] .expense-day:first-child{margin-top:14px}
+@media(max-width:360px){.history-result-options{gap:0 8px}.history-result-options>details>summary{font-size:.85rem}}
