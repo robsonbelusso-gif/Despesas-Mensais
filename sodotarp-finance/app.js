@@ -497,6 +497,7 @@ async function atualizarDados({ silencioso = false } = {}) {
   } finally {
     atualizando = false;
     if (btn) btn.disabled = false;
+    safe(renderHistoryBulkDelete);
   }
 }
 
@@ -4290,6 +4291,7 @@ function initSpaceSwitch() {
         showError("Não foi possível trocar de espaço. Atualize a página e tente de novo.");
       } finally {
         switching = false; appPronto = readyBeforeSwitch;
+        safe(renderHistoryBulkDelete);
         btn.textContent = originalLabel;
         if(main){main.inert=wasInert;main.removeAttribute("aria-busy");}
         buttons.forEach(b => { b.disabled = false; });
@@ -5035,6 +5037,7 @@ function render() {
   if (typeof renderExperience === "function") safe(renderExperience);
   if (typeof renderCoupleBudget === "function") safe(renderCoupleBudget);
   safe(renderList);
+  safe(renderHistoryBulkDelete);
   safe(renderRecentNovos);
   safe(renderMetas);
   safe(renderFixas);
@@ -5547,6 +5550,99 @@ function initHistoryTrashShortcut(){
   }
 }
 
+// Candidate scope reflects the existing Store.clear predicate; never use
+// filtered results or count somebody else's records. No new delete path.
+function historyBulkContext(){
+ if(!HAS_STORE||!Store.space||!appPronto||atualizando)return {reason:"Aguarde a atualização ou reabra o Histórico."};
+ const remote=Boolean(Store._isRemote()),workspace=Store.space.workspaceId,uid=Store.uid;
+ if(!workspace||Store.space.tipo!==spaceTipo||Store._pendingWrites||Store._readFailed||
+    (Store.configured&&(!remote||!uid))||(remote&&(Store.status!=="sync"||Auth.getUserId()!==uid)))
+  return {reason:"Exclusão indisponível até confirmar a conexão e o espaço."};
+ const own=novos.filter(t=>!t.historico&&(!remote||t.user_id===uid));
+ if(!own.length)return {reason:"Nenhum registro novo seu para apagar neste espaço."};
+ if(remote&&own.some(t=>t.workspace_id!==workspace))return {reason:"Atualize o Histórico para conferir os vínculos deste espaço."};
+ const linked=new Set([...(contas||[]).map(c=>c.compra_lancamento_id),...(Store.reconciliacoes||[]).map(r=>r.lancamento_id)].filter(Boolean));
+ if(own.some(t=>linked.has(t.id)||t.despesa_fixa_id||t.origem==="Compra parcelada"))
+  return {reason:"Há registros ligados a despesas programadas ou pagamentos. Revise individualmente para não comprometer os vínculos."};
+ const ids=own.map(t=>String(t.id)).sort(),idSet=new Set(ids);
+ if(ids.some(id=>!id||id==="undefined")||idSet.size!==ids.length)return {reason:"Não consegui identificar os registros. Atualize antes de continuar."};
+ return {remote,workspace,uid,tipo:spaceTipo,ids,kept:novos.filter(t=>!idSet.has(String(t.id))).map(t=>String(t.id)).sort(),count:own.length,signature:JSON.stringify(own.map(t=>[String(t.id),t.data,t.valor,t.local,t.kind,t.historico,t.user_id,t.workspace_id]).sort((a,b)=>a[0].localeCompare(b[0])))};
+}
+function sameHistoryBulkContext(a,b){
+ return a&&!a.reason&&!b.reason&&a.workspace===b.workspace&&a.tipo===b.tipo&&a.uid===b.uid&&a.remote===b.remote&&a.signature===b.signature&&JSON.stringify(a.kept)===JSON.stringify(b.kept);
+}
+function historyBulkMarkupReady(btn){
+ if(!btn)return false;
+ const required=["history-bulk-dialog","history-bulk-form","history-bulk-confirm","history-bulk-submit","history-bulk-cancel","history-bulk-scope","history-bulk-count","history-bulk-status"];
+ if(required.every(id=>el(id))&&typeof el("history-bulk-dialog").showModal==="function"&&typeof el("history-bulk-dialog").close==="function")return true;
+ // Mixed-cache clients without the review controls must fail closed. This
+ // action must never fall back to the old confirm-and-clear handler.
+ btn.disabled=true;btn.setAttribute("aria-disabled","true");btn.title="Atualize a página para revisar a exclusão com segurança.";
+ let status=el("history-bulk-status");
+ if(!status){status=document.createElement("p");status.id="history-bulk-status";status.className="muted";status.setAttribute("role","status");btn.before(status);}
+ status.textContent="Atualize a página para usar a revisão de exclusão em massa.";
+ return false;
+}
+function renderHistoryBulkDelete(){
+ const btn=el("btn-limpar-novos");if(!historyBulkMarkupReady(btn))return;
+ const scope=HAS_STORE?String(Store.space?.workspaceId||"")+"|"+String(Store.uid||""):"";
+ if(btn.dataset.scope!==scope){btn.dataset.scope=scope;delete btn.dataset.result;}
+ const current=historyBulkContext();btn.disabled=Boolean(current.reason||btn.dataset.busy);
+ if(!btn.dataset.result)setText("history-bulk-status",current.reason||current.count+" registro(s) novo(s) seu(s) no espaço atual.");
+}
+function initHistoryBulkDelete(){
+ const btn=el("btn-limpar-novos"),dialog=el("history-bulk-dialog"),form=el("history-bulk-form"),input=el("history-bulk-confirm"),submit=el("history-bulk-submit");
+ if(!historyBulkMarkupReady(btn)||btn.dataset.wired)return;btn.dataset.wired="1";
+ let reviewed=null,busy=false;
+ const status=message=>{btn.dataset.scope=String(Store.space?.workspaceId||"")+"|"+String(Store.uid||"");btn.dataset.result="1";setText("history-bulk-status",message);};
+ const dismiss=()=>{reviewed=null;input.value="";submit.disabled=true;if(dialog.open)dialog.close();};
+ dialog.addEventListener("close",()=>{reviewed=null;if(!btn.disabled)btn.focus({preventScroll:true});});
+ dialog.addEventListener("cancel",e=>{e.preventDefault();if(!busy)dismiss();});
+ el("history-bulk-cancel").addEventListener("click",()=>{if(!busy)dismiss();});
+ input.addEventListener("input",()=>{submit.disabled=busy||input.value!=="APAGAR";});
+ btn.addEventListener("click",async()=>{
+  if(btn.disabled||busy)return;
+  let initial=historyBulkContext();if(initial.reason){status(initial.reason);return;}
+  btn.dataset.busy="1";btn.disabled=true;
+  try{
+   if(initial.remote&&!await atualizarDados({silencioso:true})){status("Não consegui confirmar os registros. Nenhuma exclusão foi solicitada.");return;}
+   const current=historyBulkContext();
+   if(current.reason||current.workspace!==initial.workspace||current.uid!==initial.uid||current.tipo!==initial.tipo){status(current.reason||"O espaço mudou. Revise novamente.");return;}
+   reviewed=current;input.value="";submit.disabled=true;delete btn.dataset.result;
+   setText("history-bulk-scope","Espaço: "+(current.tipo==="casal"?"Casal":"Pessoal")+". Apenas seus registros novos.");
+   setText("history-bulk-count",current.count+" registro(s) a apagar; "+current.kept.length+" registro(s) a preservar na lista atual.");
+   dialog.showModal();input.focus();
+  }finally{delete btn.dataset.busy;renderHistoryBulkDelete();}
+ });
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(busy||submit.disabled||input.value!=="APAGAR"||!reviewed)return;
+  const approved=reviewed;busy=true;submit.disabled=true;input.disabled=true;el("history-bulk-cancel").disabled=true;
+  const controls=[...document.querySelectorAll("[data-espaco]")],prev=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);
+  let writing=false,ready=appPronto,attempted=false;
+  try{
+   if(!sameHistoryBulkContext(approved,historyBulkContext())){status("Os registros ou o espaço mudaram. Nenhuma exclusão foi solicitada. Revise novamente.");return;}
+   if(approved.remote&&!await atualizarDados({silencioso:true})){status("Sem confirmação da conexão. Nenhuma exclusão foi solicitada.");return;}
+   if(!sameHistoryBulkContext(approved,historyBulkContext())){status("Os registros ou o espaço mudaram. Nenhuma exclusão foi solicitada. Revise novamente.");return;}
+   ready=appPronto;appPronto=false;writing=true;attempted=true;
+   novos=await storeClear();
+   if(approved.remote){
+    const data=await Store.refreshAll();
+    if(Store.space.workspaceId!==approved.workspace||Store.uid!==approved.uid||Auth.getUserId()!==approved.uid||Store._readFailed||Store.status!=="sync")throw Error("Não foi possível conferir a exclusão no servidor.");
+    syncStoreData(data);
+   }
+   const remaining=new Set(novos.map(t=>String(t.id)));
+   if(approved.ids.some(id=>remaining.has(id))||approved.kept.some(id=>!remaining.has(id)))throw Error("A lista mudou ou parte da operação não foi confirmada.");
+   status("Os registros revisados não constam mais na lista confirmada. Confira a lixeira, se disponível.");
+  }catch(error){
+   status(attempted?"Não consegui confirmar toda a exclusão. Atualize o Histórico e confira antes de repetir.":"Não consegui conferir os registros. Nenhuma exclusão foi solicitada.");
+  }finally{
+   if(writing)appPronto=ready;
+   controls.forEach((c,i)=>c.disabled=prev[i]);busy=false;input.disabled=false;el("history-bulk-cancel").disabled=false;dismiss();render();
+  }
+ });
+ renderHistoryBulkDelete();
+}
 function initFilters() {
   if (!el("f-mes")) return;
   try {
@@ -5600,14 +5696,7 @@ function initFilters() {
   el("btn-export-todos").addEventListener("click", () => {
     downloadCSV(expenseTx(allTx()), "gastos_completo.csv");
   });
-  el("btn-limpar-novos").addEventListener("click", async () => {
-    const soApp = appTx(novos);
-    if (!soApp.length) return;
-    if (confirm(`Apagar os ${soApp.length} lançamento(s) novo(s)? O histórico do casal não é afetado.`)) {
-      novos = await storeClear();
-      render();
-    }
-  });
+  initHistoryBulkDelete();
 }
 
 /* ---------- Navegação ---------- */
@@ -6121,6 +6210,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     render();
     appPronto = true;
+    safe(renderHistoryBulkDelete);
     if(location.hash==="#dashboard-invoices")requestAnimationFrame(()=>el("dashboard-invoices")?.scrollIntoView({block:"start"}));
   } catch (e) {
     console.error("Falha ao renderizar o painel:", e);
