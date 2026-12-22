@@ -196,7 +196,7 @@ function renderInvoiceMovements(params){
   }
   heading.textContent="Fatura de "+monthName(month);
   const name=scope==='casal'?'Casal':'Pessoal';
-  host.append(textElement('p','Espaço '+name+' · mês do vencimento','invoice-movements-caption'));
+  host.append(textElement('p','Espaço '+name+' · mês do vencimento · não confirma quitação','invoice-movements-caption'));
   const workspace=Store.space?.workspaceId;
   const authorized=workspace&&!String(workspace).startsWith("local-")&&Store.space.tipo===scope&&spaceTipo===scope&&
     Store.uid===Auth.getUserId()&&Boolean(Auth.getUserId())&&
@@ -264,18 +264,29 @@ function renderInvoices() {
   const detailMonth=/^\d{4}-(0[1-9]|1[0-2])$/.test(selected)?selected:null;
   const filter=document.getElementById('invoice-month-input');
   if(filter)filter.value=detailMonth||'';
+  const todayMonth=currentMonth(),nextMonth=addMonths(todayMonth,1);
+  for(const [id,month]of [['invoice-all',null],['invoice-this-month',todayMonth],['invoice-next-month',nextMonth]]){
+    const link=document.getElementById(id);if(!link)continue;
+    link.href='cartoes.html'+(month?'?fatura='+encodeURIComponent(month):'')+'#invoice-list';
+    if(month===detailMonth)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+  }
+  const monthSelector=document.getElementById('invoice-month-selector');
+  if(monthSelector&&detailMonth&&![todayMonth,nextMonth].includes(detailMonth)&&!monthSelector.dataset.detailMonth){
+    monthSelector.open=true;monthSelector.dataset.detailMonth=detailMonth;
+  }
   const data=buildCardInvoiceForecast({cards:cartoes,accounts:contas,payments:contasPag,
       ledger:realizedLedger(),decisions:Store.reconciliacoes||[],baseMonth:currentMonth(),workspaceId:Store.space?.workspaceId||null,detailMonth,includeReview:true});
   renderCardInvoiceReview(data.review);
-  host.append(textElement('p','Crédito identificado neste espaço, incluindo despesas programadas para este cartão. Programadas sem compra vinculada entram só no mês e no valor cadastrados. O total do Dashboard não é a fatura do cartão.','muted'));
+  const horizon=document.getElementById("invoice-forecast-horizon");if(horizon)horizon.textContent="Programadas sem compra vinculada: mês e valor cadastrados, previsão para este mês e os próximos "+(data.scheduledHorizon-1)+" meses. Em meses anteriores, só baixas e compras registradas.";
+  host.append(textElement('p',detailMonth?'Valores identificados neste espaço.':'Este mês e próximo em destaque; demais vencimentos recolhidos.','invoice-scope-note'));
   if(data.unassigned)host.append(textElement('p','Há compras sem cartão de crédito identificado. Esses valores não entram nas faturas abaixo.','muted'));
   if(detailMonth)host.append(textElement('h3',monthName(detailMonth)));
   const groups=data.cards.filter(({card,months,omitted,overlaps})=>
     omitted.size||overlaps.size||(detailMonth?months.has(detailMonth):months.size||(card.fechamento_dia&&card.vencimento_dia)));
+  if(!detailMonth)groups.sort((a,b)=>Number(b.months.has(todayMonth)||b.months.has(nextMonth))-Number(a.months.has(todayMonth)||a.months.has(nextMonth)));
   if(!groups.length&&detailMonth){host.append(textElement('p','Nenhuma fatura estimada neste mês para o espaço selecionado. Confira os dados do cartão e a fatura no banco.','muted'));return;}
-  if(!groups.length){host.append(textElement('p','Cadastre o fechamento e o vencimento em Cartões e identifique as compras na forma Crédito.','muted'));return;}
-  host.append(textElement('p','Despesas programadas sem compra vinculada: previsão para este mês e os próximos '+(data.scheduledHorizon-1)+' meses. Em meses anteriores, só baixas e compras registradas.','muted'));
-  const now=currentMonth(),today=todayISO();
+  if(!groups.length){host.append(textElement('p','Sem faturas identificadas. Cadastre o fechamento e o vencimento na Carteira e identifique as compras no crédito.','muted'));return;}
+  const now=currentMonth();
   const invoiceRow=([month,row])=>{
     const line=textElement('div','','invoice-month-row');line.dataset.invoiceMonth=month;
     const note=textElement('div','');
@@ -284,7 +295,8 @@ function renderInvoices() {
     if(row.programmed)items.push('inclui '+row.programmed+(row.programmed===1?' despesa programada':' despesas programadas'));
     if(row.cutoff)items.push('confira as compras no dia do fechamento');
     note.append(textElement('strong',monthName(month)),textElement('small',items.join(' · ')));
-    line.append(note,textElement('strong',brl(row.cents/100)));
+    const value=textElement('div','','invoice-estimated-value');value.append(textElement('small','Estimado'),textElement('strong',brl(row.cents/100)));
+    line.append(note,value);
     if(!detailMonth||!row.details?.length)return line;
     const detail=textElement('div','');detail.append(line);
     const list=textElement('ul','','list-clean');
@@ -297,13 +309,13 @@ function renderInvoices() {
   };
   const appendCardWarnings=(section,omitted,overlaps)=>{
     if(detailMonth&&(omitted.size||overlaps.size))section.append(textElement('p','Avisos sobre o cartão, não necessariamente sobre o mês selecionado.','muted'));
-    if(omitted.size)section.append(textElement('p','Estimativa parcial: compras sem ciclo definido, forma de pagamento ambígua ou programadas sem cartão/competência identificados não entram. Confira a fatura no banco.','muted'));
+    if(omitted.size)section.append(textElement('p','Estimativa parcial: alguns valores ficaram fora por falta de identificação, ciclo ou forma de pagamento clara. Confira a fatura no banco.','muted'));
     if(overlaps.size)section.append(textElement('p','Há valores programados que podem corresponder a compras já identificadas na fatura. Não somamos esses valores novamente até conferir.','muted'));
   };
   for(const {card,months,omitted,overlaps} of groups){
     const section=textElement('section','','invoice-card');section.append(textElement('h3',card.nome));
     section.append(textElement('p',card.fechamento_dia&&card.vencimento_dia?
-      `Fecha dia ${card.fechamento_dia} · vence dia ${card.vencimento_dia}`:'Ciclo incompleto. Informe fechamento e vencimento.','muted'));
+      `Fecha dia ${card.fechamento_dia} · vence dia ${card.vencimento_dia}`:'Sem ciclo completo · confira fechamento e vencimento na Carteira.','muted'));
     if(detailMonth){
       const row=months.get(detailMonth);
       section.append(row?invoiceRow([detailMonth,row]):textElement('p','Nenhuma cobrança a crédito identificada neste mês para este cartão.','muted'));
@@ -311,14 +323,16 @@ function renderInvoices() {
       host.append(section);continue;
     }
     const rows=[...months].sort(([a],[b])=>a.localeCompare(b));
-    const next=rows.filter(([month,row])=>row.dueDate?row.dueDate>=today:month>=now);
-    const earlier=rows.filter(([month,row])=>row.dueDate?row.dueDate<today:month<now).reverse();
-    if(next.length)for(const row of next)section.append(invoiceRow(row));
-    else section.append(textElement('p','Sem cobranças a crédito identificadas para os próximos vencimentos.','muted'));
+    const priority=rows.filter(([month])=>month===now||month===nextMonth);
+    const later=rows.filter(([month])=>month>nextMonth);
+    const earlier=rows.filter(([month])=>month<now).reverse();
+    if(priority.length)for(const row of priority)section.append(invoiceRow(row));
+    else section.append(textElement('p',omitted.size?'Não foi possível completar a estimativa deste cartão.':'Nenhuma cobrança identificada neste mês e no próximo.','muted'));
     appendCardWarnings(section,omitted,overlaps);
-    if(earlier.length){
-      const history=document.createElement('details');
-      history.append(textElement('summary','Vencimentos anteriores'),...earlier.map(invoiceRow));section.append(history);
+    for(const [label,otherRows]of [['Outros vencimentos futuros',later],['Vencimentos anteriores',earlier]]){
+      if(!otherRows.length)continue;
+      const history=document.createElement('details');history.className='invoice-other-months';
+      history.append(textElement('summary',label+' ('+otherRows.length+')'),...otherRows.map(invoiceRow));section.append(history);
     }
     host.append(section);
   }
