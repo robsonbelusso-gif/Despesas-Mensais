@@ -20,7 +20,7 @@
   const steps=[
    {title:"Escolha o espaço",detail:personal?"Você está no Pessoal. Seus detalhes ficam no seu espaço.":"Você está no Casal. Registre aqui as despesas compartilhadas.",done:true},
    {title:personal?"Cadastre suas entradas":"Cadastre entradas no Pessoal",detail:personal?"Adicione salário ou outras entradas mensais.":"Cada pessoa cadastra suas entradas no Pessoal. Só os totais autorizados aparecem no Casal.",href:"entradas.html",action:personal?"Cadastrar entradas":"Abrir Entradas",done:personal&&Number(c.income)>0,optional:!personal},
-   {title:"Cadastre cartão ou conta, se usar",detail:"Informe banco, titular e ciclo do cartão para acompanhar faturas estimadas.",href:"cartoes.html",action:"Cadastrar cartão ou conta",done:Number(c.cards)>0,optional:true},
+   {title:"Cadastre cartão ou conta, se usar",detail:"Informe banco, titular e ciclo do cartão para acompanhar faturas estimadas.",href:"cartoes.html#cartao-form",action:"Cadastrar cartão ou conta",done:Number(c.cards)>0,optional:true},
    {title:"Registre uma despesa",detail:"Use gasto avulso para o dia a dia ou despesa programada para contas recorrentes e parcelas. Não cadastre a mesma compra duas vezes.",href:"lancar.html",action:"Lançar gasto avulso",alt:"despesas-fixas.html",altAction:"Despesas programadas",done:Number(c.expenses)>0||Number(c.bills)>0||recorded>0},
    {title:"Confira o mês",detail:"Veja o Resumo do mês ou abra o Relatório. A sobra prevista não é saldo bancário.",href:"#dashboard-monthly",action:"Ver resumo",alt:"relatorio.html",altAction:"Abrir relatório",done:false,optional:true}
   ];
