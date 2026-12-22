@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=1">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20261222-form1">
 </head>
 <body data-page="lancar">
 <header>
@@ -51,9 +51,35 @@
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card finance-page-head">
     <h2>Lançar</h2><nav class="finance-launch-choices" aria-label="Tipo de lançamento"><a href="lancar.html" aria-current="page"><strong>Gasto avulso</strong><small>Mercado, combustível e outras compras do dia.</small></a><a href="despesas-fixas.html#cadastro-conta"><strong>Despesa programada</strong><small>Contas mensais, valores variáveis e parcelas.</small></a></nav>
-    <div class="tg-banner">🤖 <b>Lançar pelo Telegram</b> — mande a foto da notinha ou digite o valor no bot e ele lança aqui no seu Pessoal. <a class="btn btn-small" id="btn-tg-lancar" href="https://t.me/sodotarpfinance_bot" target="_blank" rel="noopener">Abrir o bot no Telegram</a></div>
-    <details class="favorite-panel" open><summary>Favoritos</summary><div id="favorites-list"></div></details>
+    <a class="launch-shortcuts-link" id="launch-shortcuts-link" href="#launch-shortcuts">Usar favorito, voz ou Telegram ↓</a>
     <form id="gasto-form">
+      <div class="row">
+        <div class="gasto-valor"><label for="f-valor">Valor (R$) — ex.: 45,90</label>
+          <input id="f-valor" inputmode="decimal" placeholder="45,90" required></div>
+        <div class="gasto-local"><label for="f-local">Local / descrição</label>
+          <input id="f-local" placeholder="Ex.: Mercado, Padaria, Uber" required></div>
+      </div>
+      <div class="row">
+        <div><label for="f-categoria">Categoria</label>
+          <select id="f-categoria" required></select></div>
+        <div><label for="f-pagamento">Forma de pagamento</label>
+          <select id="f-pagamento" required><option value="">Escolha a forma</option><option>Pix</option><option>Débito</option><option>Crédito</option><option>Dinheiro</option></select></div>
+      </div>
+      <div id="gasto-cartao-field" hidden><label for="f-cartao">Cartão / conta</label>
+        <select id="f-cartao" aria-describedby="gasto-ciclo-aviso"></select>
+        <a href="cartoes.html" id="gasto-cartao-cadastro" hidden>Conferir cartões do espaço</a></div>
+      <p class="muted" id="gasto-ciclo-aviso" role="status"></p>
+      <div id="gasto-fatura-confirmada" hidden>
+        <label for="f-fatura-confirmada">Mês da fatura confirmado no banco (opcional)</label>
+        <input id="f-fatura-confirmada" type="month" aria-describedby="gasto-fatura-confirmada-ajuda" disabled>
+        <p class="muted" id="gasto-fatura-confirmada-ajuda">Preencha só se conferiu a fatura. Não muda a data da compra nem marca como paga. Deixe em branco para o Finance calcular pelo ciclo.</p>
+      </div>
+      <div class="row">
+        <div><label for="f-data">Data do gasto</label>
+          <input id="f-data" type="date" required></div>
+        <div class="gasto-pessoa"><label for="f-pessoa">Quem gastou</label>
+          <select id="f-pessoa"></select></div>
+      </div>
       <div class="row" id="gasto-espaco-row" hidden>
         <div><label for="f-espaco">Espaço do gasto</label>
           <select id="f-espaco" aria-describedby="gasto-espaco-ajuda"><option value="pessoal">Pessoal</option><option value="casal">Casal</option></select></div>
@@ -62,42 +88,21 @@
           <p class="muted" id="gasto-espaco-ajuda"></p>
         </div>
       </div>
-      <div class="row">
-        <div class="gasto-valor"><label for="f-valor">Valor (R$) — ex.: 45,90</label>
-          <input id="f-valor" inputmode="decimal" placeholder="45,90" required></div>
-        <div class="gasto-local"><label for="f-local">Local / descrição</label>
-          <input id="f-local" placeholder="Ex.: Mercado, Padaria, Uber" required></div>
-      </div>
-      <div class="row">
-        <div class="gasto-pessoa"><label for="f-pessoa">Quem gastou</label>
-          <select id="f-pessoa"></select></div>
-        <div><label for="f-data">Data do gasto</label>
-          <input id="f-data" type="date" required></div>
-      </div>
-      <div class="row">
-        <div><label for="f-pagamento">Forma de pagamento</label>
-          <select id="f-pagamento" required><option value="">Escolha a forma</option><option>Pix</option><option>Débito</option><option>Crédito</option><option>Dinheiro</option></select></div>
-        <div id="gasto-cartao-field" hidden><label for="f-cartao">Cartão / conta</label>
-          <select id="f-cartao" aria-describedby="gasto-ciclo-aviso"></select>
-          <a href="cartoes.html" id="gasto-cartao-cadastro" hidden>Conferir cartões do espaço</a></div>
-      </div>
-      <p class="muted" id="gasto-ciclo-aviso" role="status"></p>
-      <div id="gasto-fatura-confirmada" hidden>
-        <label for="f-fatura-confirmada">Mês da fatura confirmado no banco (opcional)</label>
-        <input id="f-fatura-confirmada" type="month" aria-describedby="gasto-fatura-confirmada-ajuda" disabled>
-        <p class="muted" id="gasto-fatura-confirmada-ajuda">Preencha só se conferiu a fatura. Não muda a data da compra nem marca como paga. Deixe em branco para o Finance calcular pelo ciclo.</p>
-      </div>
-      <div class="row">
-        <div><label for="f-categoria">Categoria</label>
-          <select id="f-categoria" required></select></div>
-        <div></div>
-      </div>
       <label class="check"><input type="checkbox" id="f-interna">
         <span>É transferência interna entre contas nossas (não é despesa — não entra no total)</span></label>
       <button class="btn" type="submit">Lançar gasto</button>
       <button class="login-secondary-link" id="favorite-save" type="button">Salvar como favorito</button>
       <p id="form-msg" role="status"></p>
     </form>
+    <div id="launch-shortcuts" tabindex="-1">
+      <h3>Atalhos de lançamento</h3>
+      <details class="favorite-panel"><summary>Favoritos</summary><div id="favorites-list"></div></details>
+      <div id="launch-voice-slot"></div>
+      <details class="launch-telegram"><summary>Lançar pelo Telegram</summary>
+        <p class="muted">Digite ou dite o gasto em texto no bot. Confira o espaço e os dados antes de confirmar.</p>
+        <a class="btn btn-small" id="btn-tg-lancar" href="https://t.me/sodotarpfinance_bot" target="_blank" rel="noopener">Abrir o bot no Telegram</a>
+      </details>
+    </div>
     <p class="muted">Data de hoje e quem gastou já vêm preenchidos; escolha a forma de pagamento e, no crédito, o cartão a cada lançamento. Escolha também a categoria a cada lançamento. O gasto aparece na hora no Dashboard e na lista de Despesas, no espaço que tu selecionar no formulário.</p>
   </section>
 
@@ -114,13 +119,13 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-integridade1-onboard1"></script>
+<script src="app.js?v=20261222-integridade1-onboard1-form1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
 <script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
-<script src="voice.js?v=147"></script>
-<script src="experience.js?v=20261222-categoria1"></script>
+<script src="voice.js?v=20261222-form1"></script>
+<script src="experience.js?v=20261222-categoria1-form1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
