@@ -3181,6 +3181,7 @@ function atualizarFormConta() {
       info.textContent = "";
     }
   }
+  window.FinanceProgramadasUX?.sync();
 }
 
 // Só preenche novos parcelamentos do espaço ativo. A data real do banco
@@ -3443,6 +3444,11 @@ function initContas() {
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
     if(!appPronto||atualizando||el("conta-submit-btn")?.disabled)return;
+    // Nova intenção é confirmação visual, não uma regra financeira.
+    // Se o painel não carregou por completo, não assumir uma despesa recorrente.
+    if(el("conta-intencao")&&!el("f-conta-edit-id")?.value&&!window.FinanceProgramadasUX?.confirmed()){
+      setText("conta-msg","Escolha o tipo de despesa antes de salvar. Se o seletor não funcionar, atualize a página.");return;
+    }
     const schedule=syncPurchaseSchedule();
     if(schedule.atCutoff&&!el("f-conta-confirmar-corte")?.checked){
      setText("conta-msg","Confira o mês da compra na fatura do banco e confirme antes de salvar.");return;
