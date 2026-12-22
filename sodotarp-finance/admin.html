@@ -19,7 +19,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script></head>
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><style>
+#admin-directory[hidden],#admin-pages[hidden]{display:none!important}
+.admin-pause{background:var(--bg);border-left:4px solid var(--accent,#b43f00);padding:12px;border-radius:8px;overflow-wrap:anywhere}
+.admin-flow{border:1px solid var(--border);border-radius:10px;padding:12px;margin:12px 0}
+.admin-flow summary{cursor:pointer;font-weight:650}
+.admin-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;align-items:end;margin:16px 0}
+.admin-filters label:first-child{grid-column:1/-1}.admin-filters label{min-width:0;display:flex;flex-direction:column;gap:5px}.admin-filters input,.admin-filters select{width:100%;max-width:100%;min-width:0}
+#admin-pages{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}#admin-pages button{min-height:44px}
+</style></head>
 <body data-page="admin">
 <header>
   <h1>💰 Sodotarp Finance</h1>
@@ -50,10 +58,23 @@
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card">
     <h2>Admin — usuários e assinaturas <button class="info-btn" type="button" data-info="Aqui você vê quem se cadastrou, se está no teste grátis, se já pagou e até quando o acesso vale. Você NÃO vê nenhum gasto, lançamento ou dado financeiro de ninguém — só e-mail, status e datas." aria-label="O que é isto?">i</button></h2>
-    <p class="muted" id="admin-resumo"></p><p class="muted">A confirmação indica que o e-mail foi validado pelo sistema. Não representa aceite dos Termos. “Último acesso” é o último login registrado, não cada abertura do app.</p>
-    <div id="admin-list"></div>
+    <div id="admin-directory" hidden>
+      <p class="admin-pause"><strong>Novos cadastros e assinaturas em pausa.</strong> Só contas existentes; esta lista não recebe pedidos de teste.</p>
+      <details class="admin-flow"><summary>Pedido, aprovação e liberação de acesso</summary><p>Pedido é a manifestação de interesse; aprovação é a decisão administrativa; liberação é a ativação do acesso. Esta tela não recebe pedidos nem registra a aprovação isoladamente. Para um usuário já cadastrado, Gerenciar usuário → Liberar acesso ou Estender teste não confirma pagamento. O período do teste deve contar da efetiva liberação. Não há cadastro ou pagamento automático por aqui.</p><p>Planos existentes: Individual R$ 19,99/mês por usuário ou Casal R$ 29,99/mês para os dois, no Pix, com teste de 30 dias. Confirme pagamento apenas após verificar o Pix recebido. O acesso Casal segue as regras existentes do plano compartilhado.</p></details>
+      <div class="admin-filters">
+        <label>Buscar usuário<input type="search" id="admin-search" placeholder="Nome (se disponível) ou e-mail" autocomplete="off"></label>
+        <label>Status de assinatura<select id="admin-status"><option value="">Todos</option><option value="ativa">Ativa</option><option value="trial">Teste</option><option value="bloqueada">Bloqueada</option><option value="cancelada">Cancelada</option><option value="outro">Outro status</option></select></label>
+        <label>Prazo de acesso individual<select id="admin-access"><option value="">Todos</option><option value="vigente">Vigente</option><option value="vencido">Vencido</option><option value="restrito">Bloqueado / cancelado</option><option value="indefinido">Sem informação / conta protegida</option></select></label>
+        <label>Pagamento informado<select id="admin-payment"><option value="">Todos</option><option value="pendente">A conferir</option><option value="sem">Sem pendência informada</option></select></label>
+        <button type="button" id="admin-clear" class="btn-ghost">Limpar filtros</button>
+      </div>
+      <p class="muted" id="admin-results" role="status" aria-live="polite"></p>
+      <p class="muted" id="admin-resumo"></p>
+      <p class="muted">O prazo individual não confirma acesso por outro membro do Casal. A confirmação de e-mail não representa aceite dos Termos. Último acesso é o último login registrado.</p>
+    </div>
+    <div id="admin-list" aria-label="Lista de usuários"></div>
+    <nav id="admin-pages" aria-label="Páginas de usuários" hidden><button type="button" id="admin-prev" class="btn-ghost">Anterior</button><span id="admin-page-label" aria-live="polite"></span><button type="button" id="admin-next" class="btn-ghost">Próxima</button></nav>
     <p class="muted">Gerenciar usuário: bloquear ou cancelar mantém os dados; liberar acesso não confirma pagamento; estender teste permite escolher de 1 a 365 dias (sugestão: 7). Excluir é definitivo e não está disponível para usuários com espaço compartilhado. A conta do administrador é protegida.</p>
-    <p class="muted">Planos: Individual R$ 19,99/mês por usuário ou Casal R$ 29,99/mês para os dois, no Pix, com 30 dias grátis. Quando alguém cria o acesso, aparece aqui o selo “🆕 Novo” e o número no botão Admin do menu. Quando alguém paga e toca em “Já paguei”, aparece aqui o aviso “pagamento a confirmar” — confirme e o acesso libera por mais 30 dias. No plano Casal, basta um dos dois pagar: o outro ganha acesso automaticamente pelo espaço Casal compartilhado.</p>
   </section>
 </main>
 <footer>Sodotarp Finance</footer>
@@ -64,7 +85,7 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261218-sair1-menu2-ferramentas1-onboard1"></script>
+<script src="app.js?v=20261222-adminsuporte1-metas1-form1-historico2-onboard1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>

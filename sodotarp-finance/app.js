@@ -4385,6 +4385,7 @@ function mostrarAvisoTrial() {
 // Falha em silêncio se o RPC não responder: sem selo, sem banner, sem quebrar o app.
 async function mostrarAvisoPagamentos() {
   if (!isOwner()) return;
+  const owner=Auth.getUserId();
   let rows = [];
   try {
     const client = await Auth.client();
@@ -4394,6 +4395,7 @@ async function mostrarAvisoPagamentos() {
   } catch (e) {
     return;
   }
+  if(!isOwner()||Auth.getUserId()!==owner)return;
   const owners = cfgAssinatura().owners || [];
   const n = rows.filter((r) => r.pagamento_pendente).length;
   const seenKey = "sodotarp-admin-cadastros:" + Auth.getUserId();
@@ -4416,6 +4418,7 @@ async function mostrarAvisoPagamentos() {
     b.textContent = String(total);
     adminBtn.appendChild(b);
   }
+  if(abriuAdmin)return; // Admin já exibe as pendências na própria lista.
   const main = document.querySelector("main");
   if (!main || document.getElementById("pagamento-banner")) return;
   const partes = [];
@@ -4789,35 +4792,69 @@ function initConta() {
     }
   });
 }
+let adminRenderVersion=0;
+let adminListPage=1;
+function adminIndividualAccess(row,owners,now=Date.now()){
+  if(owners.includes(row.user_id))return "indefinido";
+  if(["bloqueada","cancelada"].includes(row.status))return "restrito";
+  if(!["ativa","trial"].includes(row.status))return "indefinido";
+  const raw=row.status==="trial"?row.trial_fim:row.acesso_ate;
+  const deadline=raw?new Date(raw).getTime():NaN;
+  if(!Number.isFinite(deadline))return "indefinido";
+  return deadline>now?"vigente":"vencido";
+}
 function renderAdmin() {
   const host = el("admin-list");
   if (!host) return;
+  const version=++adminRenderVersion, uid=Auth.getUserId();
+  const directory=el("admin-directory"),pages=el("admin-pages");
+  directory.hidden=true;pages.hidden=true;
+  host.replaceChildren();setText("admin-resumo","");setText("admin-results","");setText("admin-page-label","");
+  const authorized=()=>version===adminRenderVersion&&isOwner()&&Auth.getUserId()===uid;
   if (!isOwner()) {
+    ["admin-search","admin-status","admin-access","admin-payment"].forEach(id=>{const field=el(id);field.value="";field.oninput=null;field.onchange=null;});
+    el("admin-clear").onclick=null;el("admin-prev").onclick=null;el("admin-next").onclick=null;
+    setText("admin-results","");setText("admin-page-label","");
     host.innerHTML = '<p class="muted">Você não tem acesso a esta página.</p>';
     setText("admin-resumo", "");
     return;
   }
   (async () => {
     try {
-      const client = await Auth.client();
-      const { data, error } = await client.rpc("admin_listar_assinaturas");
+      const client = await Auth.client();if(!authorized())return;
+      const { data, error } = await client.rpc("admin_listar_assinaturas");if(!authorized())return;
       if (error) throw error;
       const rows = data || [];
-      const termsResult = await client.rpc("admin_aceites_termos");
+      const termsResult = await client.rpc("admin_aceites_termos");if(!authorized())return;
       const termsAccepted = new Map((termsResult.data || []).map((r) => [r.user_id, r]));
       const termsPending = termsResult.error ? null : rows.filter(r => !termsAccepted.has(r.user_id)).length;
-      const confirmationResult = await client.rpc("admin_confirmacoes_email");
+      const confirmationResult = await client.rpc("admin_confirmacoes_email");if(!authorized())return;
       const confirmations = new Map((confirmationResult.data || []).map((r) => [r.user_id, r]));
       const confirmationFailed = Boolean(confirmationResult.error);
       const pendentes = rows.filter((r) => r.pagamento_pendente).length;
-      const ativos = rows.filter((r) => r.status === "ativa" || (r.status === "trial" && new Date(r.trial_fim) > new Date())).length;
       const owners = cfgAssinatura().owners || [];
+      const ativos = rows.filter(r=>adminIndividualAccess(r,owners)==="vigente").length;
       const eNovo = (r) => !owners.includes(r.user_id) && r.created_at && Date.now() - new Date(r.created_at).getTime() < 7 * 24 * 60 * 60 * 1000;
       const novos = rows.filter(eNovo).length;
-      setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com acesso liberado.\n${termsPending === null ? "Aceites indisponíveis." : termsPending + " usuário(s) ainda não aceitaram os Termos vigentes."}\n${novos ? `${novos} cadastro(s) nos últimos 7 dias. Não precisam de aprovação para acessar.\n` : ""}${pendentes ? `${pendentes} pagamento(s) informado(s) pelos usuários aguardando conferência do Pix.` : "Nenhum pagamento informado aguardando conferência do Pix."}`);
+      setText("admin-resumo", `${rows.length} usuário(s) · ${ativos} com prazo individual vigente.\n${termsPending === null ? "Aceites indisponíveis." : termsPending + " usuário(s) ainda não aceitaram os Termos vigentes."}\n${novos ? `${novos} conta(s) cadastrada(s) nos últimos 7 dias.\n` : ""}${pendentes ? `${pendentes} pagamento(s) informado(s) pelos usuários aguardando conferência do Pix.` : "Nenhum pagamento informado aguardando conferência do Pix."}`);
       const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[c]));
-      host.innerHTML = rows.map((r) => {
-        const pendente = r.pagamento_pendente ? ` <span class="badge badge-pendente">pagamento a confirmar${r.plano_solicitado ? ` (${r.plano_solicitado})` : ""}</span>` : "";
+      const known=["ativa","trial","bloqueada","cancelada"];
+      const accessLabel={vigente:"Prazo vigente",vencido:"Prazo vencido",restrito:"Acesso individual restrito",indefinido:"Prazo não confirmado"};
+      const statusLabel={ativa:"Ativa",trial:"Teste",bloqueada:"Bloqueada",cancelada:"Cancelada"};
+      const nameOf=r=>typeof r.nome==="string"?r.nome:typeof r.name==="string"?r.name:"";
+      const normalize=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+      const controls=["admin-search","admin-status","admin-access","admin-payment"].map(el);
+      const renderPage=()=>{
+        if(!authorized()){if(version===adminRenderVersion){host.replaceChildren();directory.hidden=true;pages.hidden=true;}return;}
+        const [search,status,access,payment]=controls.map(x=>x.value);
+        const query=normalize(search), filtered=rows.filter(r=>(!query||normalize(nameOf(r)+" "+(r.email||"")).includes(query))&&(!status||(status==="outro"?!known.includes(r.status):r.status===status))&&(!access||adminIndividualAccess(r,owners)===access)&&(!payment||(payment==="pendente"?Boolean(r.pagamento_pendente):!r.pagamento_pendente)));
+        const count=filtered.length,total=Math.max(1,Math.ceil(count/10));
+        adminListPage=Math.min(Math.max(1,adminListPage),total);
+        const start=(adminListPage-1)*10;
+        setText("admin-results",count?("Mostrando "+(start+1)+"–"+Math.min(start+10,count)+" de "+count+" usuário(s) · "+rows.length+" cadastrados"):"Nenhum usuário corresponde aos filtros.");
+        pages.hidden=count<=10;el("admin-prev").disabled=adminListPage<=1;el("admin-next").disabled=adminListPage>=total;setText("admin-page-label","Página "+adminListPage+" de "+total);
+      host.innerHTML = filtered.slice(start,start+10).map((r) => {
+        const pendente = r.pagamento_pendente ? ` <span class="badge badge-pendente">pagamento a confirmar${r.plano_solicitado ? ` (${safe(r.plano_solicitado)})` : ""}</span>` : "";
         const dono = owners.includes(r.user_id) ? ' <span class="badge badge-fixo">dono</span>' : "";
         const novo = eNovo(r) ? ' <span class="badge badge-fixo">🆕 Novo</span>' : "";
         const terms = termsAccepted.get(r.user_id);
@@ -4831,23 +4868,23 @@ function renderAdmin() {
         const confirmedDate = confirmation?.email_confirmado_em ? ' · confirmado em ' + safe(new Date(confirmation.email_confirmado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })) : "";
         const lastLogin = confirmation?.ultimo_acesso_em ? safe(new Date(confirmation.ultimo_acesso_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })) : (confirmationFailed || !confirmation ? "indisponível" : "ainda não entrou");
         return `<div class="admin-row">
-          <div><b>${safe(r.email || "(sem e-mail)")}</b>${dono}${novo}${pendente}<br>${emailStatus}<span class="muted">${confirmedDate}<br>${termsLabel}<br>Último acesso: ${lastLogin}</span><br>
-          <span class="muted">Plano: ${r.plano || "individual"} · Status: ${r.status} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}<br>Identificador Pix: <b>${("SODOTARP" + String(r.user_id).replace(/-/g, "").slice(0, 8)).toUpperCase()}</b> — confira este código no extrato do banco</span></div>
+          <div>${nameOf(r)?"<strong>"+safe(nameOf(r))+"</strong><br>":""}<b>${safe(r.email || "(sem e-mail)")}</b>${dono}${novo}${pendente}<br>${emailStatus}<span class="muted">${confirmedDate}<br>${termsLabel}<br>Último acesso: ${lastLogin}</span><br>
+          <span class="muted">Plano: ${safe(r.plano || "individual")} · Status: ${safe(statusLabel[r.status]||r.status)} · ${owners.includes(r.user_id)?"Conta protegida":accessLabel[adminIndividualAccess(r,owners)]} · teste até ${formatISODate(String(r.trial_fim).slice(0, 10))} · acesso até ${formatISODate(String(r.acesso_ate).slice(0, 10))} · desde ${formatISODate(String(r.created_at).slice(0, 10))}<br>Identificador Pix: <b>${("SODOTARP" + String(r.user_id).replace(/-/g, "").slice(0, 8)).toUpperCase()}</b> — confira este código no extrato do banco</span></div>
           <div class="admin-actions">
-            ${r.pagamento_pendente ? `<button class="btn" data-confirm="${r.user_id}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
+            ${r.pagamento_pendente ? `<button class="btn" data-confirm="${safe(r.user_id)}" type="button">Confirmar pagamento (+30 dias)</button>` : ""}
             ${owners.includes(r.user_id) ? '<span class="muted">Conta protegida</span>' : `<details class="admin-user-menu"><summary class="btn btn-small">Gerenciar usuário</summary><div class="admin-menu-options">
-              ${!confirmation?.email_confirmado_em ? `<button class="btn btn-small" data-user-action="reenviar" data-user="${r.user_id}" type="button">Reenviar confirmação de e-mail</button>` : ""}
-              <button class="btn btn-small" data-user-action="liberar" data-user="${r.user_id}" type="button">Liberar acesso</button>
-              <button class="btn btn-small" data-user-action="estender" data-user="${r.user_id}" type="button">Estender teste gratuito</button>
-              <button class="btn btn-small" data-user-action="bloquear" data-user="${r.user_id}" type="button">Bloquear</button>
-              <button class="btn btn-small" data-user-action="cancelar" data-user="${r.user_id}" type="button">Cancelar assinatura</button>
-              <button class="btn btn-small btn-danger" data-user-action="excluir" data-user="${r.user_id}" type="button">Excluir usuário</button>
+              ${!confirmation?.email_confirmado_em ? `<button class="btn btn-small" data-user-action="reenviar" data-user="${safe(r.user_id)}" type="button">Reenviar confirmação de e-mail</button>` : ""}
+              <button class="btn btn-small" data-user-action="liberar" data-user="${safe(r.user_id)}" type="button">Liberar acesso</button>
+              <button class="btn btn-small" data-user-action="estender" data-user="${safe(r.user_id)}" type="button">Estender teste gratuito</button>
+              <button class="btn btn-small" data-user-action="bloquear" data-user="${safe(r.user_id)}" type="button">Bloquear</button>
+              <button class="btn btn-small" data-user-action="cancelar" data-user="${safe(r.user_id)}" type="button">Cancelar assinatura</button>
+              <button class="btn btn-small btn-danger" data-user-action="excluir" data-user="${safe(r.user_id)}" type="button">Excluir usuário</button>
             </div></details>`}
           </div>
         </div>`;
-      }).join("") || '<p class="muted">Nenhum usuário ainda.</p>';
+      }).join("") || '<p class="muted">Nenhum usuário neste filtro.</p>';
       const run = async (button, action) => {
-        if (button.disabled) return;
+        if (button.disabled || !authorized()) return;
         button.disabled = true;
         try { await action(); renderAdmin(); }
         catch (e) { alert(e.message || "Não foi possível concluir. Atualize e tente novamente."); button.disabled = false; }
@@ -4887,8 +4924,15 @@ function renderAdmin() {
         const { error } = await client.rpc("admin_gerenciar_usuario", { p_user_id: row.user_id, p_acao: action, p_dias: days });
         if (error) throw error;
       })));
-
+      };
+      const resetPage=()=>{adminListPage=1;renderPage();};
+      controls[0].oninput=resetPage;controls.slice(1).forEach(x=>x.onchange=resetPage);
+      el("admin-clear").onclick=()=>{controls.forEach(x=>x.value="");resetPage();controls[0].focus();};
+      el("admin-prev").onclick=()=>{adminListPage--;renderPage();};
+      el("admin-next").onclick=()=>{adminListPage++;renderPage();};
+      directory.hidden=false;renderPage();
     } catch (e) {
+      if(!authorized())return;
       host.innerHTML = '<p class="muted">Não foi possível carregar os usuários. Atualize a página.</p>';
     }
   })();
@@ -5931,7 +5975,7 @@ function initNav() {
   }
   const navLinks = topnav?.querySelector(".page-nav");
   if (navLinks && !navLinks.querySelector('[data-nav="suporte"]')) {
-    const link=document.createElement("a");link.className="nav-btn";link.href="suporte.html";link.dataset.nav="suporte";link.textContent="Suporte";navLinks.append(link);
+    const link=document.createElement("a");link.className="nav-btn";const screen=document.body.dataset.page;link.href="suporte.html"+(["dashboard","lancamentos","relatorio","metas","fixas","contas","cartoes","lancar","entradas","mei","ajuda"].includes(screen)?"?tela="+screen:"");link.dataset.nav="suporte";link.textContent="Suporte";navLinks.append(link);
   }
   if (navLinks && isOwner() && !navLinks.querySelector('[data-nav="admin-suporte"]')) {
     const link=document.createElement("a");link.className="nav-btn";link.href="admin-suporte.html";link.dataset.nav="admin-suporte";link.textContent="Admin · Suporte";navLinks.append(link);
