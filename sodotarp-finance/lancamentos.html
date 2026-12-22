@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/lancamentos.html">
 <link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="expenses.css?v=20261219-historico1">
+<link rel="stylesheet" href="expenses.css?v=20261222-historico2">
 <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
 <link rel="manifest" href="manifest.json?v=finance-home-1">
@@ -54,33 +54,44 @@
       <div><h2>Histórico de gastos</h2><p class="muted">Consulte e edite seus lançamentos.</p></div>
     </div>
     <div class="finance-header-filters" role="group" aria-label="Filtros do histórico">
-      <div class="finance-filter-grid">
+      <div class="finance-filter-grid history-primary-filters">
         <div><label for="f-mes">Mês</label><select id="f-mes"></select></div>
-        <div><label for="f-pessoa">Pessoa</label><select id="f-pessoa"><option value="todos">Todas as pessoas</option></select></div>
-        <div><label for="f-categoria-f">Categoria</label><select id="f-categoria-f"></select></div>
-        <div><label for="f-pagamento-f">Forma de pagamento</label><select id="f-pagamento-f"></select></div>
-        <div><label for="f-cartao-f">Cartão ou conta</label><select id="f-cartao-f"></select></div>
-        <div><label for="history-record-type">Tipo de registro</label><select id="history-record-type"><option value="todos">Todos os registros</option><option value="historico">Histórico importado</option><option value="app">Registrado no aplicativo</option></select></div>
         <div><label for="f-busca">Buscar</label><input id="f-busca" type="search" placeholder="Descrição, valor ou categoria"></div>
+        <div><label for="f-categoria-f">Categoria</label><select id="f-categoria-f"></select></div>
+      </div>
+      <div class="history-filter-actions">
+        <details id="history-advanced">
+          <summary>Mais filtros e opções <span id="history-advanced-count" hidden></span></summary>
+          <div class="finance-filter-grid">
+            <div><label for="f-pessoa">Pessoa</label><select id="f-pessoa"><option value="todos">Todas as pessoas</option></select></div>
+            <div><label for="f-pagamento-f">Forma de pagamento</label><select id="f-pagamento-f"></select></div>
+            <div><label for="f-cartao-f">Cartão ou conta</label><select id="f-cartao-f"></select></div>
+            <div><label for="history-record-type">Tipo de registro</label><select id="history-record-type"><option value="todos">Todos os registros</option><option value="historico">Histórico importado</option><option value="app">Registrado no aplicativo</option></select></div>
+          </div>
+          <div class="expense-result-controls">
+            <div><label for="history-sort">Ordem dos dias</label><select id="history-sort"><option value="recent">Mais recentes primeiro</option><option value="oldest">Mais antigos primeiro</option></select></div>
+            <div class="expense-day-jump"><div><label for="history-jump">Dia nos resultados</label><select id="history-jump" disabled><option value="">Selecione um dia</option></select></div><button class="btn-ghost" type="button" id="history-jump-go" disabled>Ir para o dia</button></div>
+          </div>
+        </details>
+        <button class="btn-link" type="button" id="history-clear-filters" hidden>Limpar filtros</button>
       </div>
     </div>
   </section>
   <section class="card">
-    <p class="muted" id="list-count" role="status" aria-live="polite"></p>
-    <section aria-labelledby="list-expense-heading"><h2 id="list-expense-heading">Totais dos resultados</h2><div class="kpis" id="list-expense-totals"></div></section>
-    <div class="expense-result-controls">
-      <div><label for="history-sort">Ordem dos dias</label><select id="history-sort"><option value="recent">Mais recentes primeiro</option><option value="oldest">Mais antigos primeiro</option></select></div>
-      <div class="expense-day-jump"><div><label for="history-jump">Dia nos resultados</label><select id="history-jump" disabled><option value="">Selecione um dia</option></select></div><button class="btn-ghost" type="button" id="history-jump-go" disabled>Ir para o dia</button></div>
-      <button class="btn-ghost" type="button" id="history-export-results" disabled>Exportar resultados (CSV)</button>
+    <div class="history-results-head">
+      <p class="muted" id="list-count" role="status" aria-live="polite"></p>
+      <button class="btn-ghost" id="btn-atualizar" type="button">Atualizar</button>
     </div>
-    <section id="expense-list" aria-label="Lançamentos por dia"><div id="tx-body"></div></section>
-    <div class="actions">
-      <button class="btn-ghost" id="btn-atualizar" type="button">🔄 Atualizar</button>
-      <span class="muted" id="atualizado-em" role="status"></span>
-      <button class="btn-ghost" id="btn-export-novos" type="button">Exportar lançamentos novos (CSV)</button>
-      <button class="btn-ghost" id="btn-export-todos" type="button">Exportar tudo (CSV)</button>
-      <button class="btn-ghost" id="btn-limpar-novos" type="button">Apagar lançamentos novos</button>
-    </div>
+    <span class="muted" id="atualizado-em" role="status"></span>
+    <div class="history-result-options">
+    <details id="history-totals"><summary id="list-expense-heading">Totais por tipo</summary><div class="kpis" id="list-expense-totals"></div></details>
+    <details id="history-data-tools"><summary>Importar, exportar e gerenciar</summary>
+      <div class="actions">
+        <button class="btn-ghost" type="button" id="history-export-results" disabled>Exportar resultados (CSV)</button>
+        <button class="btn-ghost" id="btn-export-novos" type="button">Exportar lançamentos novos (CSV)</button>
+        <button class="btn-ghost" id="btn-export-todos" type="button">Exportar tudo (CSV)</button>
+        <button class="btn-ghost" id="history-trash-open" type="button" hidden>Lixeira</button>
+      </div>
     <details id="csv-import" style="margin-top:18px"><summary>Importar despesas (CSV)</summary>
       <p>Baixe o modelo e preencha data, descricao e valor. Categoria e pagamento podem ficar em branco no histórico; nesse caso, usamos Outros e Não informado. Crédito exige cartão, e Débito pode indicar conta, cadastrados e autorizados no espaço. Use datas DD/MM/AAAA ou AAAA-MM-DD, até hoje, e valores positivos, como 95,50. Até 500 linhas e 1 MB.</p>
       <button type="button" class="btn-ghost" data-template>Baixar modelo CSV</button>
@@ -91,6 +102,13 @@
       <p data-status role="status" aria-live="polite"></p>
       <p class="muted">Acrescenta despesas sem apagar ou substituir dados. Possíveis duplicidades ficam desmarcadas. A importação não dá baixa automática nas contas a pagar.</p>
     </details>
+      <details id="history-delete-tools"><summary>Apagar lançamentos novos</summary>
+        <p class="muted">Esta ação pede confirmação e não apaga a base histórica.</p>
+        <button class="btn-ghost" id="btn-limpar-novos" type="button">Apagar lançamentos novos</button>
+      </details>
+    </details>
+    </div>
+    <section id="expense-list" aria-label="Lançamentos por dia"><div id="tx-body"></div></section>
     <p class="muted">Use os filtros para localizar gastos. Você pode editar seus lançamentos e exportar os dados em CSV.</p>
   </section>
 </main>
@@ -102,7 +120,7 @@
 <script src="trust.js?v=20261222-csv-integridade1"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-integridade1-onboard1"></script>
+<script src="app.js?v=20261222-integridade1-onboard1-historico2"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>

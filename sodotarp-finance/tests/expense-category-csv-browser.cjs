@@ -39,6 +39,7 @@ const initial=[record('old','Compra anterior','Categoria histórica','pessoal'),
   await p.evaluate(()=>{contas[0].categoria_gasto='Categoria de conta antiga';Store.contas[0].categoria_gasto='Categoria de conta antiga';renderMonthlyAccounts();});
   await p.getByRole('button',{name:'Editar',exact:true}).first().click();assert.equal(await accountCat.inputValue(),'Categoria de conta antiga');await p.locator('#f-conta-desc').fill('Conta editada');await p.locator('#conta-submit-btn').click();await p.waitForTimeout(200);assert.equal((await billStorage())[0].categoria_gasto,'Categoria de conta antiga');assert.equal(await accountCat.inputValue(),'');
   await go('lancamentos.html');
+  await p.locator('#history-data-tools > summary').click();
   for(const id of ['history-export-results','btn-export-todos','btn-export-novos']){
    const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#'+id).click()]);const content=fs.readFileSync(await d.path(),'utf8');assert.ok(content.includes('"'+"'"+'  =1+1; ""texto""\ncontinua"'),id);assert.ok(content.includes(';42,50;'));
   }
