@@ -5181,6 +5181,8 @@ function initForm() {
   // e o submit atualiza em vez de criar um novo. Só vale para lançamentos
   // feitos no app — o histórico não tem botão de editar.
   const editId = new URLSearchParams(location.search).get("edit") || "";
+  // Os atalhos preenchem gastos novos; na edição, preserve o registro escolhido.
+  if(editId){for(const id of ["launch-shortcuts","launch-shortcuts-link"]){const node=el(id);if(node)node.hidden=true;}}
   const candidate = editId ? novos.find(t => t.id === editId && !t.historico) : null;
   const editTx = candidate && (!Store.uid || candidate.user_id === Store.uid) ? candidate : null;
   const partnerMove = !editTx && !!candidate && spaceTipo === "casal" && HAS_STORE && Store.canMoveExpense(candidate);
