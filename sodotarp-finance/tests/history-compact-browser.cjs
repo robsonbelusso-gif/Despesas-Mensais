@@ -30,7 +30,7 @@ const fixture=(space,id,date,category,method,local,amount,historical=false)=>({i
   await sel('history-clear-filters').click();assert.equal(await count(),3);assert.equal(await sel('history-sort').inputValue(),'recent');
   await p.locator('#history-totals summary').click();assert.match(await sel('list-expense-totals').innerText(),/185,00/);
   await p.locator('#history-data-tools > summary').click();const [d]=await Promise.all([p.waitForEvent('download'),sel('history-export-results').click()]);assert.match(fs.readFileSync(await d.path(),'utf8'),/Mercado fixture A/);
-  await p.locator('#history-delete-tools summary').click();await sel('btn-limpar-novos').click();assert.deepEqual(await data(),before,'cancel bulk deletion');
+  await p.locator('#history-delete-tools summary').click();await sel('btn-limpar-novos').click();await sel('history-bulk-dialog').waitFor();await sel('history-bulk-cancel').click();assert.deepEqual(await data(),before,'cancel bulk deletion');
   await p.locator('#history-data-tools > summary').click();await p.locator('details[data-expense-id="one"] summary').click();assert.equal(await p.locator('[data-edit="one"]').isVisible(),true);assert.equal(await p.locator('[data-repeat="one"]').isVisible(),true);
   await p.locator('[data-del="one"]').click();assert.equal(await count(),3);assert.deepEqual(await data(),before,'cancel single deletion');
   await p.locator('[data-espaco="'+other+'"]').click();await p.waitForFunction(target=>appPronto&&spaceTipo===target,other);
