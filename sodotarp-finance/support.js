@@ -1,17 +1,35 @@
 /* Suporte privado por conta; autorização e transições validadas no servidor. */
 const SUPPORT_SCREENS={
- dashboard:["Dashboard",["Orçamento do Casal","Entradas do casal","Saídas previstas","Saldo previsto","Período e filtros","Total gasto","Gasto por pessoa","Ticket médio","Previsão do mês","Fixos x Variáveis","Evolução mensal","Evolução diária","Por categoria","Por pagamento","Por cartão"]],
- lancamentos:["Despesas",["Filtros","Lista de lançamentos","Editar ou excluir gasto"]],
- relatorio:["Relatório",["Total do mês","Comparação mensal","Por pessoa","Por categoria","Maiores gastos","Resumo do Casal"]],
- metas:["Metas",["Limite por categoria","Progresso da meta"]],
- fixas:["Despesas fixas",["Cadastro","Lista de despesas","Recorrência"]],
- contas:["Contas a pagar",["Orçamento do Casal","Período","Entradas","Despesas e saldo","Contas vencidas","Próximas contas","Contas quitadas","Cadastro de conta","Rateio","Lembretes"]],
+ dashboard:["Dashboard / Início",["Resumo do mês","Entradas","Total de gastos","Já pago","Falta pagar","Sobra prevista","Minha parte do Casal","Faturas de cartão","Orçamento do Casal","Período"]],
+ lancamentos:["Histórico de gastos",["Filtros","Lista de lançamentos","Editar / excluir / repetir gasto","Importação / exportação CSV"]],
+ relatorio:["Relatório",["Mês e categoria","Resumo do período","Por categoria","Maiores gastos","Evolução mensal","Por pagamento","Resumo do Casal"]],
+ metas:["Metas",["Limite por categoria","Adicionar limite","Progresso da meta","Filtro de metas"]],
+ fixas:["Despesas programadas",["Cadastro de despesa","Lista de despesas","Recorrência e vigência","Parcelas","Valor mensal a confirmar","Revisar cadastros"]],
+ contas:["Contas a pagar",["Período","Contas vencidas","Próximas contas","Valor a confirmar","Pagas no período","Dar baixa","Rateio","Conferir pagamentos"]],
+ entradas:["Entradas",["Cadastro de entrada","Vigência","Total mensal","Compartilhamento Pessoal/Casal"]],
+ mei:["MEI",["Receitas","Despesas","DAS","Assinaturas","Retiradas e lucro","Relatório"]],
  cartoes:["Cartões",["Cadastro de cartão","Lista de cartões","Faturas","Ciclo de fechamento"]],
- lancar:["Lançar gasto",["Formulário de gasto","Favoritos","Últimos lançamentos"]],
- bot:["Bot",["Vincular Telegram","Lançar por texto","Lançar por foto","Cadastrar conta"]],
- ajuda:["Ajuda",["Tour","Minha conta","Exportação","Termos"]],
+ lancar:["Lançar gasto avulso",["Formulário de gasto","Favoritos","Últimos lançamentos","Categoria e pagamento"]],
+ bot:["Bot",["Vincular Telegram","Lançar por texto","Confirmação de gasto","Consultar lançamentos","Ajuda do Bot"]],
+ ajuda:["Ajuda",["Primeiros passos e tour","Minha conta","Exportação","Termos"]],
  outro:["Outra tela",["Menu lateral","Barra inferior","Login e cadastro","Recuperação de senha"]]
 };
+// Entradas e MEI não existem na allowlist SQL legada. Em vez de alterar o
+// schema, salvamos sua localização explícita no visual permitido de "outro".
+const SUPPORT_LEGACY_LABELS={entradas:"Entradas",mei:"MEI"};
+function supportLocation(ticket){
+ const visual=ticket.visual||"";
+ for(const label of Object.values(SUPPORT_LEGACY_LABELS)){
+  if(ticket.screen==="outro"&&ticket.scope==="visual"&&visual.startsWith(label+" · "))return label+" · "+visual.slice(label.length+3);
+ }
+ return (SUPPORT_SCREENS[ticket.screen]?.[0]||ticket.screen)+" · "+(ticket.scope==="tela"?"Tela toda":visual);
+}
+function supportTarget(screen,scope,visual){
+ if(!Object.hasOwn(SUPPORT_SCREENS,screen))return null;
+ const label=SUPPORT_LEGACY_LABELS[screen];
+ if(label)return {screen:"outro",scope:"visual",visual:label+" · "+(scope==="tela"?"Tela toda":visual)};
+ return {screen,scope,visual:scope==="visual"?visual:null};
+}
 const SUPPORT_STATUS={aberta:"Aberta",em_analise:"Em análise",planejada:"Planejada",em_execucao:"Em desenvolvimento",aguardando_validacao:"Aguardando validação",resolvida:"Resolvida",encerrada:"Encerrada"};
 const SUPPORT_KIND={melhoria:"Sugestão de melhoria",problema:"Relatar problema",duvida:"Dúvida"};
 function supportNode(tag,text,className){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(className)n.className=className;return n;}
@@ -37,7 +55,7 @@ async function initSupport(admin=false){
    const b=action("#"+t.number+" · "+t.title,()=>openTicket(t.id),"support-ticket");
    if(selected===t.id)b.classList.add("selected");b.setAttribute("aria-pressed",String(selected===t.id));
    b.append(supportNode("span",SUPPORT_STATUS[t.status]||t.status,"support-status"));
-   b.append(supportNode("small",(SUPPORT_SCREENS[t.screen]?.[0]||t.screen)+" · "+(t.scope==="tela"?"Tela toda":t.visual)+" · "+supportDate(t.updated_at)));
+   b.append(supportNode("small",supportLocation(t)+" · "+supportDate(t.updated_at)));
    if(admin)b.append(supportNode("small",t.user_email));
    if(unread(t))b.append(supportNode("strong",admin?"Nova mensagem ou solicitação":"Nova resposta ou atualização","support-unread"));
    list.append(b);
@@ -49,7 +67,7 @@ async function initSupport(admin=false){
   await rpc("support_read",{p_ticket:id});selected=id;replyId=crypto.randomUUID();
   thread.replaceChildren();thread.hidden=false;
   const heading=supportNode("h2","#"+t.number+" · "+t.title);heading.tabIndex=-1;thread.append(heading);
-  thread.append(supportNode("p",SUPPORT_KIND[t.kind]+" · "+(SUPPORT_SCREENS[t.screen]?.[0]||t.screen)+" · "+(t.scope==="tela"?"Tela toda":t.visual),"muted"));
+  thread.append(supportNode("p",SUPPORT_KIND[t.kind]+" · "+supportLocation(t),"muted"));
   thread.append(supportNode("p","Situação: "+SUPPORT_STATUS[t.status],"support-status"));
   thread.append(supportNode("p","Aberta em "+supportDate(t.created_at)+(admin?" · "+t.user_email:""),"muted"));
   const initial=supportNode("article",null,"support-message");initial.append(supportNode("strong","Solicitação inicial"),supportNode("p",t.description));thread.append(initial);
@@ -94,14 +112,18 @@ async function initSupport(admin=false){
  if(form){
   const screen=form.querySelector("[name=screen]"),scope=form.querySelector("[name=scope]"),visual=form.querySelector("[name=visual]"),custom=form.querySelector("[name=custom_visual]"),visualGroup=form.querySelector("#support-visual-fields");
   for(const[k,v]of Object.entries(SUPPORT_SCREENS))screen.append(new Option(v[0],k));
+  const provided=new URLSearchParams(location.search).get("tela");
+  if(Object.hasOwn(SUPPORT_SCREENS,provided))screen.value=provided;
   const updateVisual=()=>{visual.replaceChildren(...SUPPORT_SCREENS[screen.value][1].map(n=>new Option(n,n)),new Option("Outro visual / cartão","outro"));updateScope();};
-  const updateScope=()=>{visualGroup.hidden=scope.value!=="visual";visual.required=scope.value==="visual";custom.hidden=scope.value!=="visual"||visual.value!=="outro";custom.required=!custom.hidden;};
+  const updateScope=()=>{visualGroup.hidden=scope.value!=="visual";visual.required=scope.value==="visual";custom.hidden=scope.value!=="visual"||visual.value!=="outro";custom.required=!custom.hidden;custom.maxLength=SUPPORT_LEGACY_LABELS[screen.value]?120-SUPPORT_LEGACY_LABELS[screen.value].length-3:120;};
   screen.onchange=updateVisual;scope.onchange=updateScope;visual.onchange=updateScope;updateVisual();
   form.addEventListener("submit",financeGuardSubmit(async(event)=>{
    event.preventDefault();if(!form.reportValidity())return;
    const title=form.querySelector("[name=title]"),description=form.querySelector("[name=description]");
    if(title.value.trim().length<3||description.value.trim().length<10){tell("Informe título com pelo menos 3 caracteres e descrição com pelo menos 10.");return;}
-   const id=await rpc("support_create",{p_request:requestId,p_kind:form.querySelector("[name=kind]").value,p_screen:screen.value,p_scope:scope.value,p_visual:scope.value==="visual"?(visual.value==="outro"?custom.value:visual.value):null,p_title:title.value,p_description:description.value});
+   const target=supportTarget(screen.value,scope.value,visual.value==="outro"?custom.value.trim():visual.value);
+   if(!target||(scope.value==="visual"&&visual.value==="outro"&&custom.value.trim().length<2)||(target.visual!==null&&(target.visual.length<2||target.visual.length>120))){tell("Confira a tela ou o nome do visual.");return;}
+   const id=await rpc("support_create",{p_request:requestId,p_kind:form.querySelector("[name=kind]").value,p_screen:target.screen,p_scope:target.scope,p_visual:target.visual,p_title:title.value,p_description:description.value});
    requestId=crypto.randomUUID();form.reset();updateVisual();form.closest("details").open=false;currentFilter="";filter.value="";await loadTickets();await openTicket(id);tell("Solicitação enviada. Acompanhe as respostas e a validação por esta aba.");
   }));
  }
