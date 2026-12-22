@@ -1316,6 +1316,7 @@ function dashboardPaidWithoutCredit(mes,today,bundle,ledger,withoutMethod=[]){
  const inPeriod=day=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&day.slice(0,7)===mes&&day<=today;
  const matches=new Map((ledger.matches||[]).filter(m=>m.payment&&!m.separate).map(m=>[m.key,m.transaction]));
  const accounts=new Map(bundle.accounts.map(c=>[c.id,c]));
+ const purchases=new Map(ledger.transactions.filter(t=>t.id&&t._purchaseAccount).map(t=>[t.id,t]));
  const paymentDayFormat=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"});
  const paidDate=stamp=>{
   if(!stamp)return "";
@@ -1330,7 +1331,15 @@ function dashboardPaidWithoutCredit(mes,today,bundle,ledger,withoutMethod=[]){
   if(!c||!inPeriod(day))continue;
   const t=matches.get(key);
   const recorded=normDesc(p.forma_registrada??paymentFields({banco:p.banco_registrado,conta_pagamento:p.pagamento_registrado}).forma_pagamento);
-  const mode=dashboardPaymentBucket(["","cartao","nao informado"].includes(recorded)?normDesc(t?.pagamento):recorded);
+  const unspecified=["","cartao","nao informado"].includes(recorded);
+  let mode=dashboardPaymentBucket(unspecified?normDesc(t?.pagamento):recorded);
+  // Compras vinculadas não geram matches de baixa no extrato. Se a própria
+  // compra comprova crédito, a baixa antiga não é uma forma desconhecida.
+  // Não atribui Pix/débito nem altera o dinheiro realmente pago.
+  const purchase=c.compra_lancamento_id&&purchases.get(c.compra_lancamento_id);
+  if(unspecified&&mode==="undefinedMethod"&&purchase?._purchaseAccount===c.id&&
+    (!c.workspace_id||!purchase.workspace_id||c.workspace_id===purchase.workspace_id)&&
+    dashboardPaymentBucket(normDesc(purchase.pagamento))==="credit")mode="credit";
   const cents=ledger.paymentAdjustments?.get(key)?.actual??projectionCents(p.valor_pago??t?.valor??valorContaNoMes(c,p.mes,bundle.payments));
   if(mode==="other")sum+=cents;
   else if(mode==="undefinedMethod"&&cents>0)withoutMethod.push({label:p.descricao_paga||c.descricao||"Conta programada",cents,day,reference:p.mes});
