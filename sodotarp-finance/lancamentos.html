@@ -103,8 +103,19 @@
       <p class="muted">Acrescenta despesas sem apagar ou substituir dados. Possíveis duplicidades ficam desmarcadas. A importação não dá baixa automática nas contas a pagar.</p>
     </details>
       <details id="history-delete-tools"><summary>Apagar lançamentos novos</summary>
-        <p class="muted">Esta ação pede confirmação e não apaga a base histórica.</p>
-        <button class="btn-ghost" id="btn-limpar-novos" type="button">Apagar lançamentos novos</button>
+        <p class="muted">Operação em massa do espaço atual, em todos os meses, independente dos filtros. Só seus registros novos; a base histórica e os registros de outras pessoas são preservados.</p>
+        <p class="muted" id="history-bulk-status" role="status" aria-live="polite"></p>
+        <button class="btn-ghost" id="btn-limpar-novos" type="button" disabled>Revisar exclusão em massa</button>
+        <dialog id="history-bulk-dialog" aria-labelledby="history-bulk-title" style="width:min(440px,calc(100vw - 32px));max-height:85dvh;overflow:auto;box-sizing:border-box;border:1px solid var(--border);border-radius:14px;padding:20px">
+          <form id="history-bulk-form">
+            <h2 id="history-bulk-title">Revisar exclusão em massa</h2>
+            <p id="history-bulk-scope"></p><p id="history-bulk-count"></p>
+            <p class="muted">Todos os meses, não apenas os resultados filtrados. A contagem é da última consulta confirmada; registros históricos e de outras pessoas ficam preservados.</p>
+            <p class="muted">Não conte com a lixeira para reverter esta operação. Exporte seus registros antes se precisar de uma cópia. Não é possível garantir a contagem se houver lançamentos simultâneos em outra aba.</p>
+            <label>Digite APAGAR para confirmar<input id="history-bulk-confirm" type="text" autocomplete="off" required maxlength="6"></label>
+            <div class="actions"><button type="button" class="btn-ghost" id="history-bulk-cancel">Cancelar</button><button type="submit" class="btn btn-danger" id="history-bulk-submit" disabled>Apagar meus registros novos</button></div>
+          </form>
+        </dialog>
       </details>
     </details>
     </div>
@@ -120,7 +131,7 @@
 <script src="trust.js?v=20261222-csv-integridade1"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-adminsuporte1-metas1-form1-historico2-onboard1"></script>
+<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-onboard1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
