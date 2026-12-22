@@ -4514,7 +4514,7 @@ const TOUR_STEPS = [
   {
     "pagina": "index.html",
     "titulo": "Realizado, pendências e saldo",
-    "texto": "O Dashboard mostra Entradas, Gastos do mês, Saldo previsto e próximas contas. Abaixo, escolha uma categoria e use Gráfico ou Tabela no canto de cada visual. O filtro de categoria não muda os cartões do topo. Ver relatório abre os detalhes mantendo o mês.",
+    "texto": "O Dashboard mostra Entradas, Total de gastos, Já pago, Falta pagar e Sobra prevista. Escolha uma categoria no topo para filtrar os gastos, pagamentos sem crédito, pendências e gráficos. Entradas, sobra prevista, rateio e faturas inteiras aparecem em Todas as categorias. Ver relatório abre os detalhes mantendo o mês.",
     "seletor": "#dashboard-planned-totals"
   },
   {
@@ -4624,7 +4624,7 @@ const TOUR_STEPS = [
   {
     "pagina": "ajuda.html",
     "titulo": "Bot do Telegram",
-    "texto": "Gere um código para vincular o Bot. Envie valor e descrição ou uma foto. Para agilizar gastos, envie: 45,90 mercado no Pix, Casal. Para parcelas: 180 C&A Jeans, 3x, começa em janeiro. O Bot aproveita os dados, pergunta o que falta e mostra a revisão antes de salvar. Para consultar, envie /resumo casal, /gastos mercado pessoal ou /pendentes casal 01/2027. Consultas preservam o rascunho e não alteram os registros.",
+    "texto": "Gere um código para vincular o Bot. Registre apenas gastos avulsos do dia a dia: 45,90 mercado no Pix, Casal. Confira o resumo antes de salvar. Contas fixas, variáveis e parceladas devem ser cadastradas no app em Despesas programadas. Para consultar, envie /resumo casal, /gastos mercado pessoal ou /pendentes casal 01/2027. Consultas preservam o rascunho e não alteram os registros.",
     "seletor": "#btn-gerar-codigo-tg"
   },
   {
@@ -4641,8 +4641,16 @@ const TOUR_STEPS = [
   }
 ];
 let tourIdx = 0;
+let tourReturnFocus = null;
+let tourKeyHandler = null;
 function tourFechar(marcarVisto) {
-  document.getElementById("tour-overlay")?.remove();
+  const overlay=document.getElementById("tour-overlay");
+  overlay?.remove();
+  if(tourKeyHandler){document.removeEventListener("keydown",tourKeyHandler);tourKeyHandler=null;}
+  if(marcarVisto&&overlay){
+    const target=tourReturnFocus?.isConnected?tourReturnFocus:document.getElementById("btn-ver-tour")||document.querySelector("[data-espaco].active")||document.querySelector(".nav-btn");
+    target?.focus({preventScroll:true});tourReturnFocus=null;
+  }
   document.querySelectorAll(".tour-highlight").forEach((e) => e.classList.remove("tour-highlight"));
   if (marcarVisto) { try { localStorage.setItem(tourStorageKey(), "visto"); } catch { /* segue */ } }
 }
@@ -4669,10 +4677,11 @@ function tourMostrar(i) {
   tourFechar(false);
   const overlay = document.createElement("div");
   overlay.id = "tour-overlay";
+  overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");overlay.setAttribute("aria-labelledby","tour-title");
   overlay.innerHTML = `
     <div class="tour-card">
       <p class="muted">Passo ${tourIdx + 1} de ${TOUR_STEPS.length}</p>
-      <h2>${step.titulo}</h2>
+      <h2 id="tour-title">${step.titulo}</h2>
       <p>${step.texto}</p>
       <div class="actions">
         ${tourIdx > 0 ? `<button class="btn" id="tour-voltar" type="button">Voltar</button>` : ""}
@@ -4683,6 +4692,18 @@ function tourMostrar(i) {
       </div>
     </div>`;
   document.body.appendChild(overlay);
+  tourKeyHandler=e=>{
+    if(e.key==="Escape"){e.preventDefault();tourFechar(true);return;}
+    if(e.key!=="Tab")return;
+    const buttons=[...overlay.querySelectorAll("button:not(:disabled)")];
+    if(!buttons.length){e.preventDefault();return;}
+    const first=buttons[0],last=buttons[buttons.length-1];
+    if(!overlay.contains(document.activeElement)||(!e.shiftKey&&document.activeElement===last)||(e.shiftKey&&document.activeElement===first)){
+      e.preventDefault();(e.shiftKey?last:first).focus();
+    }
+  };
+  document.addEventListener("keydown",tourKeyHandler);
+  overlay.querySelector("button")?.focus({preventScroll:true});
   let alvo = step.seletor ? document.querySelector(step.seletor) : null;
   const mobileMenu = alvo?.closest("#mobile-menu-tools") && document.getElementById("finance-mobile-menu-open");
   if (mobileMenu?.getClientRects().length) alvo = mobileMenu;
@@ -4697,7 +4718,7 @@ function tourMostrar(i) {
   document.getElementById("tour-fim")?.addEventListener("click", () => tourFechar(true));
   document.getElementById("tour-pular")?.addEventListener("click", () => tourFechar(true));
 }
-function tourIniciar() { tourMostrar(0); }
+function tourIniciar() { tourReturnFocus=document.activeElement; tourMostrar(0); }
 function initTour() {
   document.getElementById("btn-ver-tour")?.addEventListener("click", tourIniciar);
   // Vincular Telegram: gera o código de 6 dígitos (vale 60 minutos) e mostra o
@@ -4724,12 +4745,7 @@ function initTour() {
     if (Number.isInteger(passo) && TOUR_STEPS[passo]) requestAnimationFrame(() => tourMostrar(passo));
     return;
   }
-  // Primeira vez no Dashboard: mostra o tour sozinho.
-  const page = document.body.dataset.page || "dashboard";
-  if (page !== "dashboard") return;
-  let visto = null;
-  try { visto = localStorage.getItem(tourStorageKey()); } catch { /* segue */ }
-  if (!visto) requestAnimationFrame(tourIniciar);
+  // O tour detalhado só inicia pela Ajuda ou continua após navegação do próprio tour.
 }
 
 /* ---------- Admin (só o dono; sem nenhum dado financeiro) ---------- */
@@ -4963,6 +4979,12 @@ function render() {
   safe(renderSyncBadge);
   if(typeof FinanceMoney!=="undefined")FinanceMoney.refresh();
   safe(renderPaymentSuggestions);
+  if(window.FinanceOnboarding)safe(()=>FinanceOnboarding.render({
+    space:spaceTipo,workspace:HAS_STORE?Store.space?.workspaceId:spaceTipo,user:HAS_AUTH?Auth.getUserId():null,
+    ready:HAS_STORE&&Store.status!=="offline"&&Store.status!=="error"&&Store.status!=="partial",
+    linked:spaceTipo!=="casal"||!HAS_AUTH||!Auth.isEnabled()||casalSetupStatus==="linked"||casalSetupStatus==="pending",
+    counts:{income:entradas.length,cards:cartoes.length,bills:contas.length,expenses:expenseTx(allTx()).length,recorded:all.length}
+  }));
 }
 
 /* ---------- Formulário rápido ---------- */
