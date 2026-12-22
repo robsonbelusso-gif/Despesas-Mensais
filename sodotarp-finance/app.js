@@ -3048,7 +3048,7 @@ function preencherFormConta(id) {
   if (!c) return;
   el("f-conta-edit-id").value = c.id;
   el("f-conta-desc").value = c.descricao;
-  if(el("f-conta-gasto-categoria"))el("f-conta-gasto-categoria").value=c.categoria_gasto||"Outros";
+  fillExpenseCategory("f-conta-gasto-categoria",c.categoria_gasto||"Outros");
   el("f-conta-classe").value = c.classe;
   el("f-conta-categoria").value = c.categoria;
   if(el("f-conta-recorrente"))el("f-conta-recorrente").checked=Boolean(c.recorrencia_variavel_desde);
@@ -3081,6 +3081,7 @@ function limparFormConta() {
   resetPurchaseSchedule();
   const form = el("conta-form");
   if (form) form.reset();
+  fillExpenseCategory("f-conta-gasto-categoria");
   el("f-conta-edit-id").value = "";
   delete el("f-conta-total").dataset.editingAmount;
   if(el("conta-payment-note"))el("conta-payment-note").textContent="";
@@ -3382,6 +3383,7 @@ function initContas() {
   safe(() => carregarMembrosCasal().then(() => { fillEntradaPessoaOptions(); render(); }));
   safe(fillEntradaPessoaOptions);
   if(form){
+  fillExpenseCategory("f-conta-gasto-categoria");
   el("f-conta-inicio").value = contasMes;
   if(el("f-conta-data-gasto"))el("f-conta-data-gasto").value=todayISO();
   el("f-conta-split").value = "50";
@@ -3439,6 +3441,10 @@ function initContas() {
     const parcelas = categoria === "Parcelado" ? Number(el("f-conta-parcelas").value) : 1;
     const editId = el("f-conta-edit-id").value;
     const atual = editId ? contas.find((x) => x.id === editId) : null;
+    const expenseCategory=el("f-conta-gasto-categoria")?.value||"";
+    if(!validExpenseCategory(expenseCategory,atual?.categoria_gasto)){
+      setText("conta-msg","Escolha a categoria do gasto (ou Outros, se for o caso).");return;
+    }
     const inicio = el("f-conta-inicio").value;
     const forma=el("f-conta-forma")?.value||"",cardLabel=el("f-conta-pagamento").value.trim();
     const existingDetails=atual?paymentFields(atual):null;
@@ -3487,7 +3493,7 @@ function initContas() {
     const vigencia=recorrente?(atual?.recorrencia_variavel_desde||(atual&&nextInicio<nextAtual?nextAtual:nextInicio)):null;
     const dados = {
       descricao,
-      categoria_gasto: el("f-conta-gasto-categoria")?.value || atual?.categoria_gasto || "Outros",
+      categoria_gasto: expenseCategory,
       classe,
       categoria,
       conta_pagamento: (forma==="Crédito"||forma==="Débito")&&pickedCard?pickedCard.nome:cardLabel,
@@ -4869,7 +4875,7 @@ function renderMonthlyAccounts(){
  host.replaceChildren();
  const split=el("f-conta-split-row");if(split)split.hidden=spaceTipo!=="casal";
  const cat=el("f-conta-gasto-categoria");
- if(cat&&!cat.options.length){cat.replaceChildren(...CATEGORIAS.map(c=>new Option(c,c)));cat.value="Outros";}
+ if(cat&&!cat.options.length)fillExpenseCategory("f-conta-gasto-categoria");
  const groupLabels={Fixa:"Fixas",Variável:"Variáveis",Extra:"Extras"};
  const summary=el("mensais-summary");
  if(summary){summary.replaceChildren();for(const kind of Object.keys(groupLabels)){const count=contas.filter(c=>c.classe===kind).length;const chip=document.createElement("span");chip.className="monthly-summary-chip";chip.textContent=groupLabels[kind]+" · "+count;summary.append(chip);}}
@@ -4966,6 +4972,23 @@ function fillSelect(id, options) {
   const anterior = n.value;
   n.replaceChildren(...options.map((o) => new Option(o, o)));
   if (options.includes(anterior)) n.value = anterior;
+}
+
+// Novos registros exigem decisão explícita. Editar conserva categorias antigas
+// (inclusive rótulos que já não constam da lista), sem propagá-las a novos gastos.
+function fillExpenseCategory(id, savedCategory=""){
+  const select=el(id);if(!select)return;
+  const placeholder=new Option("Escolha a categoria","",true,true);
+  placeholder.disabled=true;
+  select.replaceChildren(placeholder,...CATEGORIAS.map(c=>new Option(c,c)));
+  select.value="";select.required=true;
+  if(savedCategory){
+   if(!CATEGORIAS.includes(savedCategory))select.add(new Option("Categoria anterior: "+savedCategory,savedCategory));
+   select.value=savedCategory;
+  }
+}
+function validExpenseCategory(value,savedCategory){
+  return Boolean(value&&(CATEGORIAS.includes(value)||value===savedCategory));
 }
 
 function loadUltimoUso() {
@@ -5116,7 +5139,7 @@ function setManualExpenseLegacyOptions(form,tx){
 function initForm() {
   const form = el("gasto-form");
   if (!form) return;
-  fillSelect("f-categoria", CATEGORIAS);
+  fillExpenseCategory("f-categoria");
   syncManualExpenseChoices();
   el("f-data").value = todayISO();
   el("f-data").max = todayISO();
@@ -5126,10 +5149,10 @@ function initForm() {
   if (btnTg && bot) btnTg.href = `https://t.me/${bot}`;
   // "Quem gastou": no Pessoal, só a pessoa logada; no Casal, os membros do espaço.
   fillPessoaOptions();
-  // Pessoa/categoria podem reaparecer; pagamento e cartão são escolhidos a cada novo gasto.
+  // Pessoa pode reaparecer; categoria, pagamento e cartão são escolhidos a cada novo gasto.
   const ultimo = loadUltimoUso();
   if (ultimo.pessoa) { const sel = el("f-pessoa"); if (sel && [...sel.options].some((o) => o.value === ultimo.pessoa)) sel.value = ultimo.pessoa; }
-  if (ultimo.categoria && CATEGORIAS.includes(ultimo.categoria)) el("f-categoria").value = ultimo.categoria;
+
 
   // Modo edição (?edit=<id>): pré-preenche o formulário com o lançamento
   // e o submit atualiza em vez de criar um novo. Só vale para lançamentos
@@ -5215,7 +5238,7 @@ function initForm() {
     if ([...el("f-pessoa").options].some((o) => o.value === editTx.pessoa)) el("f-pessoa").value = editTx.pessoa;
     setManualExpenseLegacyOptions(form,editTx);
     el("f-interna").checked=editTx.kind==="internal_transfer";
-    if (CATEGORIAS.includes(editTx.categoria)) el("f-categoria").value = editTx.categoria;
+    fillExpenseCategory("f-categoria",editTx.categoria||"Outros");
     const btnSubmit = form.querySelector('button[type="submit"]');
     if (btnSubmit) btnSubmit.textContent = "Salvar edição";
     setText("form-msg", partnerMove
@@ -5267,7 +5290,7 @@ function initForm() {
     if (!manualEntryDate(data)) { setText("form-msg", "Informe uma data válida, até hoje."); return; }
     const pagamento = el("f-pagamento").value, chosenCard=el("f-cartao").value;
     const pessoa=el("f-pessoa").value,categoria=el("f-categoria").value;
-    if(!nomesDoEspaco.includes(pessoa)||!CATEGORIAS.includes(categoria)){
+    if(!nomesDoEspaco.includes(pessoa)||!validExpenseCategory(categoria,editTx?.categoria)){
       setText("form-msg","Confira quem gastou e escolha uma categoria deste espaço.");return;
     }
     const interna = el("f-interna").checked;
@@ -5337,7 +5360,7 @@ function initForm() {
     };
 
     // Lembra as escolhas para o próximo lançamento rápido.
-    saveUltimoUso({ pessoa: tx.pessoa, pagamento: tx.pagamento, cartao: tx.cartao, categoria: tx.categoria });
+    saveUltimoUso({ pessoa: tx.pessoa, pagamento: tx.pagamento, cartao: tx.cartao });
 
     if (kind === "internal_transfer") {
       setText("form-msg", "Transferência interna registrada, mas não entra no total de despesas. Ela fica guardada para conferência futura.");
@@ -5345,6 +5368,7 @@ function initForm() {
       if (editTx) { location.href = "lancamentos.html"; return; }
       render();
       form.reset();
+      fillExpenseCategory("f-categoria");
       if (expenseSpace) expenseSpace.value = spaceTipo;
       el("f-data").value = todayISO();
       syncManualExpenseChoices();
@@ -5370,7 +5394,7 @@ function initForm() {
     el("f-data").value = todayISO();
     const u = loadUltimoUso();
     if (nomesDoEspaco.includes(u.pessoa)) el("f-pessoa").value = u.pessoa;
-    if (u.categoria) el("f-categoria").value = u.categoria;
+    fillExpenseCategory("f-categoria");
     syncManualExpenseChoices();
   }));
 }
@@ -5404,21 +5428,12 @@ function atualizarSelectsCartao() {
 
 /* ---------- Exportação CSV ---------- */
 function toCSVRow(t) {
-  // Mesmo formato dos arquivos limpos: data;hora;pessoa;origem;pagamento;local;valor;cartao;categoria
-  const q = (s) => String(s).includes(";") ? `"${String(s).replace(/"/g, '""')}"` : String(s);
-  return [t.data, t.hora || "", t.pessoa, t.origem, t.pagamento, q(t.local), brNum(t.valor), q(t.cartao), q(t.categoria)].join(";");
+  // Formato preservado: cada campo usa o mesmo serializador seguro do exportar dados.
+  return financeCSVRow([t.data,t.hora,t.pessoa,t.origem,t.pagamento,t.local,brNum(t.valor),t.cartao,t.categoria],[6]);
 }
-function toHistoryExportRow(t){
-  const safeText=(value)=>{
-    let text=String(value??"");
-    if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text))text="'"+text;
-    return /[;"\r\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;
-  };
-  return [t.data,t.hora,t.pessoa,t.origem,t.pagamento,t.local,brNum(t.valor),t.cartao,t.categoria].map(safeText).join(";");
-}
-function downloadCSV(rows, filename, safeHistory = false) {
+function downloadCSV(rows, filename) {
   const header = "data;hora;pessoa;origem;pagamento;local;valor;cartao;categoria";
-  const blob = new Blob(["\ufeff" + header + "\n" + rows.map(safeHistory?toHistoryExportRow:toCSVRow).join("\n")], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["\ufeff" + header + "\n" + rows.map(toCSVRow).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;
@@ -5461,7 +5476,7 @@ function initFilters() {
   });
   el("history-export-results")?.addEventListener("click",()=>{
     const rows=visibleHistoryRows();
-    if(rows.length)downloadCSV(rows,"gastos_resultados.csv",true);
+    if(rows.length)downloadCSV(rows,"gastos_resultados.csv");
   });
   el("btn-export-novos").addEventListener("click", () => {
     const soApp = appTx(novos).filter((t) => t.kind === "expense");
