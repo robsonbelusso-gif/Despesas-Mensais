@@ -62,7 +62,7 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
  body[data-page="dashboard"]>main{width:100%;max-width:none;min-width:0;margin:0;padding-inline:clamp(16px,1.6vw,30px)}
 }
 
-</style><script src="./origem-site.js?v=1" defer></script></head>
+</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="onboarding.css?v=1"><script src="onboarding.js?v=1" defer></script></head>
 <body data-page="dashboard">
 <header>
   <h1>💰 Sodotarp Finance</h1>
@@ -114,6 +114,13 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
     <p id="casal-setup-msg" role="status"></p>
   </section>
 
+  <section id="primeiros-passos" class="card onboarding-card" aria-labelledby="onboarding-heading" hidden>
+    <div class="onboarding-header"><div><p class="onboarding-eyebrow">Comece por aqui</p><h2 id="onboarding-heading" tabindex="-1">Seus primeiros passos</h2></div><button id="onboarding-dismiss" class="btn-link" type="button">Dispensar guia</button></div>
+    <p id="onboarding-intro" class="muted"></p>
+    <ol id="onboarding-list"></ol>
+    <div class="onboarding-footer"><a href="ajuda.html" class="btn-link">Ver Ajuda e tour detalhado</a><button id="onboarding-done" class="btn-ghost" type="button">Concluir guia</button></div>
+  </section>
+
   <section class="card dashboard-monthly finance-page-head" id="dashboard-monthly" aria-labelledby="dashboard-title">
     <div class="dashboard-brief-heading">
       <div class="dashboard-brief-title"><h2 id="dashboard-title">Resumo do mês</h2><p class="muted" id="base-note"></p></div>
@@ -148,6 +155,10 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
         <p id="dashboard-projection-note" class="dashboard-projection-note" role="status" hidden></p>
       </div>
     </div>
+  </section>
+  <section id="onboarding-empty" class="card onboarding-empty" aria-labelledby="onboarding-empty-heading" hidden>
+    <h2 id="onboarding-empty-heading">Seus gráficos começam aqui</h2><p id="onboarding-empty-copy">Registre um gasto para acompanhar categorias, maiores despesas e evolução.</p>
+    <div class="onboarding-footer"><a class="btn" id="onboarding-empty-link" href="lancar.html">Lançar primeiro gasto</a><a class="btn-ghost" href="despesas-fixas.html" id="onboarding-empty-bills">Cadastrar despesa programada</a><button class="btn-link" type="button" id="onboarding-reopen">Retomar primeiros passos</button></div>
   </section>
   <section class="dashboard-analysis" id="dashboard-visuals" aria-labelledby="dashboard-visuals-title">
     <h2 id="dashboard-visuals-title" class="dashboard-accessible-text">Gastos em gráficos</h2>
@@ -215,7 +226,7 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
 <script src="couple-budget.js?v=20261218-entradas-vigencia1"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-categoria-painel1"></script>
+<script src="app.js?v=20261222-categoria-painel1-onboard1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>

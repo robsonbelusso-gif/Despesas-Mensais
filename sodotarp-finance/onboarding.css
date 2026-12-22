@@ -1,0 +1,17 @@
+/* Isolated first-use UI; never changes existing dashboard card geometry. */
+#primeiros-passos[hidden],#onboarding-empty[hidden],#dashboard-visuals[hidden]{display:none!important}
+.onboarding-card{border:1px solid #e7ba9b;background:#fffaf6;scroll-margin-top:100px}
+.onboarding-header{display:flex;align-items:start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.onboarding-header h2,.onboarding-empty h2{margin:0}
+.onboarding-eyebrow{margin:0 0 4px;font-size:.78rem;letter-spacing:.04em;color:#93400e;font-weight:700;text-transform:uppercase}
+.onboarding-header button{min-height:44px;white-space:normal}
+#onboarding-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;list-style-position:inside;padding:0;margin:16px 0}
+.onboarding-step{min-width:0;padding:12px;border:1px solid #e4dcd5;background:var(--card,#fff);border-radius:10px;list-style:none}
+.onboarding-step h3{font-size:.95rem;line-height:1.4;margin:0;overflow-wrap:anywhere}
+.onboarding-step-state{display:inline-block;margin-left:4px;border-radius:10px;color:#704114;background:#fff0e2;padding:2px 7px;font-size:.73rem;font-weight:600}
+.onboarding-step[data-done="true"] .onboarding-step-state{background:#edf5ef;color:#175339}
+.onboarding-step p{margin:6px 0 10px;font-size:.88rem;line-height:1.45}
+.onboarding-step-actions,.onboarding-footer{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.onboarding-step-actions a,.onboarding-footer a,.onboarding-footer button{min-height:44px;max-width:100%;white-space:normal;text-align:center;display:inline-flex;align-items:center;justify-content:center;overflow-wrap:anywhere}
+.onboarding-empty p{margin:8px 0 12px}
+@media(max-width:600px){#onboarding-list{grid-template-columns:minmax(0,1fr)}.onboarding-card,.onboarding-step{padding:12px}.onboarding-step-actions a,.onboarding-footer a{width:100%;box-sizing:border-box}}
