@@ -4,3 +4,31 @@
 .finance-launch-choices a:focus-visible{outline:2px solid #98420c;outline-offset:2px}
 .finance-launch-choices a:hover{text-decoration:underline}
 .finance-launch-choices small{color:var(--muted);line-height:1.35}
+
+
+/* Primary form uses the same real reading/tab order on all screen sizes. */
+body[data-page="lancar"] #gasto-form{display:grid;gap:10px}
+body[data-page="lancar"] #gasto-form>.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+body[data-page="lancar"] #gasto-form .gasto-valor,
+body[data-page="lancar"] #gasto-form .gasto-local,
+body[data-page="lancar"] #gasto-form .gasto-pessoa{order:0}
+body[data-page="lancar"] #gasto-form>.row>div{min-width:0}
+body[data-page="lancar"] #gasto-form input:not([type=checkbox]),body[data-page="lancar"] #gasto-form select{min-width:0;min-height:44px}
+body[data-page="lancar"] #gasto-ciclo-aviso:empty,body[data-page="lancar"] #form-msg:empty,body[data-page="lancar"] #experience-status:empty{display:none}
+body[data-page="lancar"] #gasto-form .check{margin:4px 0}
+body[data-page="lancar"] #gasto-form #favorite-save{min-height:44px}
+body[data-page="lancar"] .launch-shortcuts-link{display:inline-flex;align-items:center;min-height:44px;margin-bottom:8px;color:var(--green)}
+#launch-shortcuts{margin:18px 0;padding:12px;border:1px solid var(--line);border-radius:12px;scroll-margin-top:100px}
+#launch-shortcuts h3{font-size:1rem;margin:0 0 6px}
+#launch-shortcuts details{margin:0;padding:0;border:none;border-bottom:1px solid var(--line);border-radius:0}
+#launch-shortcuts details:last-child{border-bottom:0}
+#launch-shortcuts summary{min-height:44px;display:list-item;align-content:center;padding:10px 0;cursor:pointer;font-weight:600}
+#launch-shortcuts details[open]{padding-bottom:10px}
+#launch-shortcuts .favorite-row button{min-width:0;overflow-wrap:anywhere}
+#launch-shortcuts .favorite-row .btn-ghost{min-height:44px}
+#launch-shortcuts .launch-telegram .btn{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:650px){
+ body[data-page="lancar"] #gasto-form>.row{grid-template-columns:1fr}
+ body[data-page="lancar"] .finance-launch-choices a small{display:none}
+ body[data-page="lancar"] .finance-launch-choices a{min-height:44px;align-content:center}
+}

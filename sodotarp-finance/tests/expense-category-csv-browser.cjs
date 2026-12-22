@@ -26,8 +26,8 @@ const initial=[record('old','Compra anterior','Categoria histórica','pessoal'),
   await go('lancar.html');await p.locator('#f-valor').fill('2');await p.locator('#f-local').fill('Transferência teste');await p.locator('#f-pagamento').selectOption('Pix');await select.selectOption('Outros');await p.locator('#f-interna').check();await p.locator('#gasto-form button[type=submit]').click();await p.waitForTimeout(200);assert.equal((await storage()).find(t=>t.local==='Transferência teste').kind,'internal_transfer');assert.equal(await select.inputValue(),'');
   // Favorito preenchido sem cartão/pagamento nem salvar automaticamente, inclusive antigos inválidos.
   await p.evaluate(()=>{financePreferences={favoritos:[{id:'fav-valid',local:'Favorito mercado',valor:20,categoria:'Mercado'},{id:'fav-legacy',local:'Favorito sem categoria',valor:20,categoria:'Categoria antiga'}]};renderFavorites();});
-  await p.getByRole('button',{name:/Favorito mercado ·/}).click();assert.equal(await select.inputValue(),'Mercado');assert.equal(await p.locator('#f-pagamento').inputValue(),'');
-  await p.getByRole('button',{name:/Favorito sem categoria ·/}).click();assert.equal(await select.inputValue(),'');
+  await p.locator('.favorite-panel summary').click();await p.getByRole('button',{name:/Favorito mercado ·/}).click();assert.equal(await select.inputValue(),'Mercado');assert.equal(await p.locator('#f-pagamento').inputValue(),'');
+  await p.locator('.favorite-panel summary').click();await p.getByRole('button',{name:/Favorito sem categoria ·/}).click();assert.equal(await select.inputValue(),'');
   assert.equal(await count(),6);
   await p.locator('#finance-voice summary').click();await p.locator('#finance-voice-text').fill('45,90 mercado');await p.locator('#finance-voice [data-apply]').click();assert.equal(await p.locator('#f-local').inputValue(),'mercado');assert.equal(await select.inputValue(),'');assert.equal(await count(),6);
   await go('despesas-fixas.html');const accountCat=p.locator('#f-conta-gasto-categoria');assert.equal(await accountCat.inputValue(),'');

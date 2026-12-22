@@ -28,7 +28,7 @@
  function init(){
   const form=document.getElementById('gasto-form');if(!form||document.getElementById('finance-voice'))return;
   const panel=document.createElement('details');panel.id='finance-voice';panel.className='voice-panel';panel.innerHTML='<summary>Lançar por voz</summary><p class="muted">Diga, por exemplo: “gastei 45 reais no mercado”. O reconhecimento é fornecido pelo navegador, pode exigir internet e depender do provedor do aparelho. O Finance não salva o áudio. Confira o texto antes de preencher.</p><div class="actions"><button type="button" class="btn-ghost" data-dictate>Ditar gasto</button><button type="button" class="btn-ghost" data-stop hidden>Parar</button></div><label for="finance-voice-text">Texto entendido — você pode corrigir</label><textarea id="finance-voice-text" maxlength="600" rows="3" placeholder="45,90 mercado"></textarea><button type="button" class="btn-ghost" data-apply>Preencher lançamento</button><p role="status" class="muted"></p>';
-  form.before(panel);const text=panel.querySelector('textarea'),status=panel.querySelector('[role=status]'),start=panel.querySelector('[data-dictate]'),stop=panel.querySelector('[data-stop]');
+  const slot=document.getElementById('launch-voice-slot');if(slot)slot.replaceWith(panel);else form.before(panel);const text=panel.querySelector('textarea'),status=panel.querySelector('[role=status]'),start=panel.querySelector('[data-dictate]'),stop=panel.querySelector('[data-stop]');
   const Speech=root.SpeechRecognition||root.webkitSpeechRecognition;let recognition,active=false;
   const finish=()=>{active=false;start.disabled=!Speech;stop.hidden=true;};
   if(!Speech){start.disabled=true;status.textContent='Este navegador não oferece ditado. Use o microfone do teclado do celular neste campo ou no Telegram.';}
@@ -44,12 +44,12 @@
   stop.onclick=()=>recognition?.stop();panel.addEventListener('toggle',()=>{if(!panel.open&&active)recognition?.stop();});root.addEventListener('pagehide',()=>recognition?.abort());document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)recognition?.abort();});
   panel.querySelector('[data-apply]').onclick=()=>{
    if(typeof appPronto!=='undefined'&&!appPronto){status.textContent='Aguarde o carregamento do app.';return;}
-   if(document.querySelector('#gasto-form button[type=submit]')?.textContent.includes('edição')){status.textContent='O ditado é para novos lançamentos. Para esta edição, ajuste os campos diretamente.';return;}
+   if(form._readOnlyManualExpense||document.querySelector('#gasto-form button[type=submit]')?.textContent.includes('edição')){status.textContent='O ditado é para novos lançamentos. Para esta edição, ajuste os campos diretamente.';return;}
    const result=draft(text.value);if(!result){status.textContent='Não consegui separar valor e descrição. Corrija como “45,90 mercado” ou preencha o formulário manualmente.';return;}
    document.getElementById('f-valor').value=result.amount.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});document.getElementById('f-local').value=result.description;
-   if(result.payment)document.getElementById('f-pagamento').value=result.payment;
+   if(result.payment){const payment=document.getElementById('f-pagamento');payment.value=result.payment;payment.dispatchEvent(new Event('change',{bubbles:true}));}
    status.textContent='Formulário preenchido. Confira valor, descrição, data, categoria, pagamento e espaço antes de salvar.';
-   document.getElementById('f-valor').dispatchEvent(new Event('input',{bubbles:true}));form.scrollIntoView({behavior:'smooth',block:'start'});
+   document.getElementById('f-valor').dispatchEvent(new Event('input',{bubbles:true}));panel.open=false;document.getElementById('f-valor').focus();
   };
  }
  root.FinanceVoice={init,draft,wordsNumber};
