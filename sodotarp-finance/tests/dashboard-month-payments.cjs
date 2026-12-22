@@ -63,3 +63,18 @@ assert.deepEqual(JSON.parse(JSON.stringify(december.withoutMethod)),[{label:'Exe
 const outside=calc({...unknownAdvance,period:'2026-12',workspaceId:'other'});
 assert.equal(outside.withoutMethod.length,0);
 console.log('Baixas antecipadas sem forma na data local, sem mudar dinheiro ou pendências.');
+
+// Compras parceladas vinculadas comprovam crédito mesmo se a baixa antiga
+// não salvou sua forma. Outros espaços ou vínculos não comprovados não servem.
+const legacyCard=acc('Parcela antiga',32,19,'',{compra_lancamento_id:'legacy',conta_pagamento:card.nome});
+const creditLink=tx('legacy',64,'Crédito','02',{_purchaseAccount:legacyCard.id,cartao:card.nome});
+const unknownLink=acc('Não confirmado',10,19,'',{compra_lancamento_id:'ambiguous'});
+const wrongSpace=acc('Espaço diferente',11,19,'',{compra_lancamento_id:'foreign'});
+const legacyInput={...input,bundle:{accounts:[legacyCard,unknownLink,wrongSpace],payments:[paid(legacyCard,32),paid(unknownLink,10),paid(wrongSpace,11)]},
+ ledger:{matches:[],transactions:[creditLink,tx('ambiguous',10,'Débito','02',{_purchaseAccount:unknownLink.id}),tx('foreign',11,'Crédito','02',{_purchaseAccount:wrongSpace.id,workspace_id:'b'})]},covered:[]};
+const legacyResult=calc(legacyInput);
+assert.equal(legacyResult.paid,0);assert.equal(legacyResult.open,0);
+assert.deepEqual(Array.from(legacyResult.withoutMethod,r=>r.label),['Não confirmado','Espaço diferente']);
+const conflicted=calc({...legacyInput,bundle:{accounts:[legacyCard],payments:[{...paid(legacyCard,32),forma_registrada:'Pix'}]},ledger:{matches:[],transactions:[creditLink]}});
+assert.equal(conflicted.paid,3200);assert.equal(conflicted.withoutMethod.length,0);
+console.log('Baixa antiga vinculada ao crédito não é advertência indevida; pagamento explícito e espaço preservados.');
