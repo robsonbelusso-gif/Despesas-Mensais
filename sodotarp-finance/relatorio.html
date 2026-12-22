@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/relatorio.html">
 <link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="report.css?v=20261222-relatorio-detalhado1">
+<link rel="stylesheet" href="report.css?v=20261222-relatorio-detalhado1-context1">
 <link rel="stylesheet" href="dashboard.css?v=20261222-barras-valores1">
 <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
@@ -79,7 +79,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card finance-page-head report-clean-head">
     <div class="finance-head-row">
-      <div><h2 id="rel-mes-titulo">Relatório</h2><p class="muted">Veja quanto, onde e como você gastou neste espaço.</p></div>
+      <div><h2 id="rel-mes-titulo">Relatório</h2><p class="muted">Compras e despesas registradas · por data do gasto e competência das contas com baixa.</p></div>
       <div class="finance-primary-filter">
         <label for="f-mes-rel">Mês do relatório</label><div class="report-month-controls"><select id="f-mes-rel"></select>
         <div class="report-month-links" role="group" aria-label="Navegar entre meses do relatório">
@@ -122,7 +122,10 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
     </div>
       </details>
     </section>
-    <details class="report-route-help"><summary>Para que serve esta tela?</summary><p class="muted">Relatório analisa gastos registrados, não saldo bancário nem previsão. Para consultar e editar, use <a href="lancamentos.html">Histórico de gastos</a>; para baixas e pendências, <a href="contas.html">Contas a pagar</a>; para entradas e previsão, <a href="index.html">Início</a>.</p></details>
+    <div class="report-view-context">
+      <a href="index.html#dashboard-monthly" id="report-open-commitments">Ver compromissos e pagamentos do mês</a>
+      <details class="report-route-help"><summary>Por que os valores podem ser diferentes?</summary><p class="muted"><strong>Relatório:</strong> compras pela data do lançamento e contas com baixa pela competência, sem repetir correspondências. <strong>Início:</strong> compromissos por referência, crédito no mês da fatura, pagamentos sem crédito pela data do lançamento ou baixa e contas em aberto. Não some nem compare diretamente esses indicadores. Consulte <a href="contas.html" id="report-open-accounts">Contas a pagar</a> para baixas e pendências ou <a href="lancamentos.html">Histórico de gastos</a> para editar lançamentos.</p></details>
+    </div>
   </section>
   <div class="report-empty-region" role="status"><p class="card muted" id="report-empty-notice" hidden></p></div>
   <section class="card report-compare-card" aria-label="Comparação com o mês anterior">
@@ -228,7 +231,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-onboard1"></script>
+<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-context1-onboard1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
