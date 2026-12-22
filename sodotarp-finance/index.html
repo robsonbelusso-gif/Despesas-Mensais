@@ -38,6 +38,25 @@ body[data-page="dashboard"] .dashboard-category-toolbar label{margin:0;font-size
 body[data-page="dashboard"] .dashboard-category-toolbar select{flex:1 1 auto;min-width:0;width:100%;min-height:44px;background:#fff1e6;border:1px solid #e8b18b;color:var(--ink)}
 body[data-page="dashboard"] .dashboard-category-toolbar select:focus-visible{outline:2px solid #a84608;outline-offset:2px}
 @media(max-width:520px){body[data-page="dashboard"] .dashboard-category-toolbar .dashboard-chart-filter{display:grid;gap:4px;width:100%}body[data-page="dashboard"] .dashboard-category-toolbar label{white-space:normal}}
+/* Desktop: aproveita a coluna inteira depois do menu lateral, sem estreitar os cartões. */
+@media(min-width:900px){
+ body[data-page="dashboard"]>main{width:100%;max-width:none;min-width:0;margin:0;padding-inline:clamp(16px,1.6vw,30px)}
+}
+/* Os gráficos conservam a escala, valores e percentuais. A largura da barra nunca depende de colunas fixas. */
+body[data-page="dashboard"] #dashboard-visuals .hbar-fill{background:#b94708}
+@media(min-width:721px){
+ body[data-page="dashboard"] #dashboard-visuals .dashboard-bars{container-type:inline-size;min-width:0}
+ body[data-page="dashboard"] #dashboard-visuals .hbar-row{grid-template-columns:minmax(0,1fr) minmax(0,max-content);gap:5px 10px;margin:8px 0}
+ body[data-page="dashboard"] #dashboard-visuals .hbar-label{grid-column:1;grid-row:1;white-space:normal;overflow-wrap:anywhere}
+ body[data-page="dashboard"] #dashboard-visuals .hbar-value{grid-column:2;grid-row:1;text-align:right;white-space:normal;overflow-wrap:anywhere}
+ body[data-page="dashboard"] #dashboard-visuals .hbar-track{grid-column:1/-1;grid-row:2;min-width:0;width:100%;height:12px}
+ @container (min-width:420px){
+  body[data-page="dashboard"] #dashboard-visuals .hbar-row{grid-template-columns:minmax(0,1.2fr) minmax(72px,1fr) minmax(140px,30%);gap:10px}
+  body[data-page="dashboard"] #dashboard-visuals .hbar-track{grid-column:2;grid-row:1;height:14px}
+  body[data-page="dashboard"] #dashboard-visuals .hbar-value{grid-column:3;grid-row:1}
+ }
+}
+
 </style><script src="./origem-site.js?v=1" defer></script></head>
 <body data-page="dashboard">
 <header>
