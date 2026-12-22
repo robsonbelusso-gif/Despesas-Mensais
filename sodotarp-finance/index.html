@@ -38,12 +38,25 @@
   position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
  }
 }
-body[data-page="dashboard"] .dashboard-category-toolbar{display:flex;align-items:center;justify-content:flex-end;margin:10px 0 8px;padding:0}
-body[data-page="dashboard"] .dashboard-category-toolbar .dashboard-chart-filter{display:flex;align-items:center;gap:10px;width:min(100%,480px)}
-body[data-page="dashboard"] .dashboard-category-toolbar label{margin:0;font-size:.875rem;color:var(--muted);font-weight:650;white-space:nowrap}
-body[data-page="dashboard"] .dashboard-category-toolbar select{flex:1 1 auto;min-width:0;width:100%;min-height:44px;background:#fff1e6;border:1px solid #e8b18b;color:var(--ink)}
-body[data-page="dashboard"] .dashboard-category-toolbar select:focus-visible{outline:2px solid #a84608;outline-offset:2px}
-@media(max-width:520px){body[data-page="dashboard"] .dashboard-category-toolbar .dashboard-chart-filter{display:grid;gap:4px;width:100%}body[data-page="dashboard"] .dashboard-category-toolbar label{white-space:normal}}
+body[data-page="dashboard"] .dashboard-summary-filters{display:flex;align-items:end;justify-content:flex-end;gap:12px;flex-wrap:wrap;min-width:0;width:min(100%,542px)}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter{display:grid;gap:4px;width:min(100%,265px);min-width:0;flex:1 1 230px}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-month-control{flex:1 1 230px;min-width:0}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter label{margin:0;font-size:.76rem;color:var(--muted)}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter select{width:100%;min-width:0;min-height:44px;margin:0;background:#fff1e6;border:1px solid #e8b18b;color:var(--ink);font-size:1rem}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter select:focus-visible{outline:2px solid #a84608;outline-offset:2px}
+#dashboard-category-scope{margin:0 0 12px;padding:8px 10px;border-radius:8px;background:#fff1e6;color:#71370e;font-size:.84rem;line-height:1.45;overflow-wrap:anywhere}
+#dashboard-category-scope[hidden]{display:none}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-category-view]>.kpi{min-width:0;border-top:2px solid #c75b1c;background:var(--card)}
+body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-overview="category-paid"]{border-top-color:#747c87}
+body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-overview="category-due"]{border-top-color:#b87914}
+body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-overview="category-due"][data-overdue="true"]{border-top-color:var(--danger)}
+
+@media(max-width:899px){
+ body[data-page="dashboard"] .dashboard-summary-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%}
+ body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter{width:100%}
+}
+@media(min-width:900px) and (max-width:1170px){body[data-page="dashboard"] .dashboard-brief-heading{flex-wrap:wrap}body[data-page="dashboard"] .dashboard-summary-filters{width:100%;justify-content:flex-start}}
+
 /* Desktop: aproveita a coluna inteira depois do menu lateral, sem estreitar os cartões. */
 @media(min-width:900px){
  body[data-page="dashboard"]>main{width:100%;max-width:none;min-width:0;margin:0;padding-inline:clamp(16px,1.6vw,30px)}
@@ -118,6 +131,7 @@ body[data-page="dashboard"] #dashboard-visuals .hbar-fill{background:#b94708}
   <section class="card dashboard-monthly finance-page-head" id="dashboard-monthly" aria-labelledby="dashboard-title">
     <div class="dashboard-brief-heading">
       <div class="dashboard-brief-title"><h2 id="dashboard-title">Resumo do mês</h2><p class="muted" id="base-note"></p></div>
+      <div class="dashboard-summary-filters">
       <div class="dashboard-month-control">
         <div class="dashboard-month-caption">
           <label for="dashboard-planned-month">Mês do resumo</label>
@@ -135,7 +149,13 @@ body[data-page="dashboard"] #dashboard-visuals .hbar-fill{background:#b94708}
           </button>
         </div>
       </div>
+      <div class="dashboard-chart-filter">
+        <label for="dashboard-category">Categoria</label><select id="dashboard-category" aria-describedby="dashboard-category-note"><option value="">Todas as categorias</option></select>
+        <p class="dashboard-accessible-text" id="dashboard-category-note">Filtra os gastos, pagamentos sem crédito, pendências e gráficos. Entradas, sobra prevista, rateio e faturas inteiras aparecem em Todas as categorias.</p>
+      </div>
+      </div>
     </div>
+    <p id="dashboard-category-scope" role="status" hidden></p>
     <div class="dashboard-brief-layout">
       <div class="dashboard-brief-primary">
         <div class="kpis" id="dashboard-planned-totals" aria-live="polite"></div>
@@ -144,11 +164,7 @@ body[data-page="dashboard"] #dashboard-visuals .hbar-fill{background:#b94708}
     </div>
   </section>
   <section class="dashboard-analysis" id="dashboard-visuals" aria-labelledby="dashboard-visuals-title">
-    <div class="dashboard-category-toolbar">
-      <h2 id="dashboard-visuals-title" class="dashboard-accessible-text">Gastos em gráficos</h2>
-      <p class="dashboard-accessible-text" id="dashboard-category-note">Compras pela data do lançamento e contas já pagas. O filtro de categoria não altera os cartões do topo.</p>
-      <div class="dashboard-chart-filter"><label for="dashboard-category">Categoria dos gráficos</label><select id="dashboard-category" aria-describedby="dashboard-category-note" title="Filtra somente os gráficos"><option value="">Todas as categorias</option></select></div>
-    </div>
+    <h2 id="dashboard-visuals-title" class="dashboard-accessible-text">Gastos em gráficos</h2>
     <div class="dashboard-visual-grid">
       <div class="dashboard-visual-column">
         <section class="card dashboard-visual" data-dashboard-chart="categories" aria-labelledby="dashboard-title-categories">
@@ -213,7 +229,7 @@ body[data-page="dashboard"] #dashboard-visuals .hbar-fill{background:#b94708}
 <script src="couple-budget.js?v=20261218-entradas-vigencia1"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-baixas-vinculadas1"></script>
+<script src="app.js?v=20261222-categoria-painel1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
