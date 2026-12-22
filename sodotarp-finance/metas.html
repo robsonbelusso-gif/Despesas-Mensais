@@ -18,7 +18,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
-<link rel="stylesheet" href="insights.css?v=151">
+<link rel="stylesheet" href="insights.css?v=20261222-metas1">
 <style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script></head>
 <body data-page="metas">
 <header>
@@ -51,7 +51,18 @@
   <section class="card finance-page-head">
     <h2 id="metas-title">Metas do mês <button class="info-btn" type="button" data-info="Defina um teto por categoria. A barra mostra quanto já gastou da meta: alerta a partir de 80% e estourada acima de 100%." aria-label="O que é isto?">i</button></h2>
     <p class="muted" id="metas-resumo"></p>
-    <div class="finance-primary-filter"><label for="budget-filter">Mostrar categorias</label><select id="budget-filter"><option value="all">Todas</option><option value="defined">Com limite definido</option><option value="alerts">Em alerta ou acima do limite</option></select></div><div id="budget-summary"></div><div id="metas-list"></div>
+    <div class="budget-toolbar">
+      <div class="finance-primary-filter"><label for="budget-filter">Mostrar categorias</label><select id="budget-filter"><option value="defined" selected>Com limite definido</option><option value="alerts">Em alerta ou acima do limite</option><option value="all">Todas as categorias</option></select></div>
+      <button class="btn" id="budget-open-add" type="button" aria-controls="budget-add-panel" aria-expanded="false">+ Adicionar limite</button>
+    </div>
+    <div id="budget-add-panel" hidden>
+      <div><label for="budget-search">Pesquisar categoria</label><input type="search" id="budget-search" placeholder="Ex.: Mercado"></div>
+      <div><label for="budget-category">Categoria sem limite</label><select id="budget-category"></select></div>
+      <button class="btn" id="budget-add" type="button">Configurar</button>
+    </div>
+    <p id="budget-empty" class="budget-empty muted" role="status"></p>
+    <div id="budget-summary"></div>
+    <div id="metas-list"></div>
     <div class="actions"><button class="btn" id="btn-salvar-metas" type="button">Salvar limites</button></div>
     <p id="metas-msg" role="status"></p>
     <p class="muted">Defina um limite mensal por categoria. O gasto inclui lançamentos e contas pagas, sem repetir correspondências. Os limites são recorrentes e separados por espaço Pessoal ou Casal. Zero vale como meta de não gastar nada na categoria. Deixe o campo vazio para remover a meta da categoria.</p>
@@ -65,8 +76,8 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261218-sair1-menu2-ferramentas1-onboard1"></script>
-<script src="insights.js?v=151"></script>
+<script src="app.js?v=20261218-sair1-menu2-ferramentas1-onboard1-metas1"></script>
+<script src="insights.js?v=20261222-metas1"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
 <script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
