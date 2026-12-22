@@ -3820,16 +3820,20 @@ function renderReportComparison(current,previous,total,totalAnt){
  host.innerHTML=changes.slice(0,6).map(r=>'<li class="report-change-row"><div><h3>'+fixaEscape(r.category)+'</h3><p>'+brl(r.previous)+' → '+brl(r.current)+'</p></div><div class="report-change-amount" data-direction="'+(r.change>0?"up":"down")+'"><strong>'+(r.change>0?"+ ":"− ")+brl(Math.abs(r.change))+'</strong><span>'+(r.previous>0?Math.abs(r.change/r.previous*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% de '+(r.change>0?'aumento':'redução'):'Sem base anterior')+'</span></div></li>').join("")||'<li class="report-change-empty">Nenhuma variação de valor entre as categorias destes dois meses.</li>';
 }
 
-const REPORT_EXPENSE_FILTERS = [["dash-categoria","categoria"],["dash-pagamento","pagamento"],["dash-pessoa","pessoa"]];
+const REPORT_EXPENSE_FILTERS = [["dash-categoria","categoria"],["dash-pagamento","pagamento"],["dash-cartao","cartao"],["dash-pessoa","pessoa"]];
+function reportFilterValue(t,key){
+  return String(t[key]||({categoria:"Outros",pagamento:"Não informado",cartao:"Sem cartão ou conta informada"}[key]||""));
+}
 function reportActiveFilters() {
   if(!el("dashboard-filters"))return [];
   return REPORT_EXPENSE_FILTERS.flatMap(([id,key])=>{
     const select=el(id);
+    if(key==="pessoa" && document.body.dataset.page==="relatorio" && spaceTipo!=="casal")return [];
     return select?.value ? [{key,value:select.value,label:select.selectedOptions[0]?.textContent||select.value}] : [];
   });
 }
 function reportFilteredTransactions(all,filters=reportActiveFilters()) {
-  return all.filter(t=>filters.every(({key,value})=>t[key]===value));
+  return all.filter(t=>filters.every(({key,value})=>reportFilterValue(t,key)===value));
 }
 function renderReportFilterState(filters,unfilteredMonthCount,filteredMonthCount){
   const detail=filters.map(({label})=>label).join(" · ");
@@ -3859,12 +3863,14 @@ function syncReportFilterOptions(all) {
   const base=[
     ["dash-categoria","categoria","Todas as categorias",CATEGORIAS],
     ["dash-pagamento","pagamento","Todos os pagamentos",PAGAMENTOS],
+    ["dash-cartao","cartao","Todos os cartões e contas",[]],
     ["dash-pessoa","pessoa","Todas as pessoas",nomesDoEspaco]
   ];
   for(const [id,key,label,known] of base){
     const select=el(id);if(!select)continue;
-    const values=[...new Set([...known,...all.map(t=>t[key]).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+    const values=[...new Set([...known,...all.map(t=>reportFilterValue(t,key)).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
     const sig=JSON.stringify(values);
+    if(key==="pessoa" && document.body.dataset.page==="relatorio" && spaceTipo!=="casal")select.value="";
     if(select.dataset.options===sig)continue;
     const previous=select.value;
     select.replaceChildren(new Option(label,""),...values.map(v=>new Option(v,v)));
@@ -3873,6 +3879,57 @@ function syncReportFilterOptions(all) {
   }
 }
 
+// Apenas leitura: cada movimento do ledger já deduplicado aparece uma vez.
+function reportDetailRows(items,order="recent"){
+ const grouped=new Map();
+ items.forEach((t,i)=>{
+   const key=t._movement_id||t.id||"row:"+i;
+   const prior=grouped.get(key),amount=Number(t.valor||0);
+   if(prior){prior.valor+=amount;return;}
+   grouped.set(key,{...t,valor:amount});
+ });
+ const rows=[...grouped.values()];
+ return rows.sort((a,b)=>order==="amount"?b.valor-a.valor||String(b.data).localeCompare(String(a.data)):String(b.data).localeCompare(String(a.data))||b.valor-a.valor);
+}
+function renderReportDetail(items,total,filters){
+ const categories=el("report-category-breakdown"),list=el("report-detail-list");
+ if(!categories||!list)return;
+ const categoryRows=sumBy(items,t=>reportFilterValue(t,"categoria"));
+ const activeCategory=filters.some(f=>f.key==="categoria");
+ categories.replaceChildren(...categoryRows.map(([category,value])=>{
+   const item=document.createElement("li"),button=document.createElement("button");
+   button.type="button";button.className="report-category-row";
+   const top=document.createElement("span"),name=document.createElement("strong"),amount=document.createElement("strong");
+   top.className="report-category-line";name.textContent=category;amount.textContent=brl(value);
+   top.append(name,amount);
+   const meter=document.createElement("span"),fill=document.createElement("span"),percent=document.createElement("small");
+   meter.className="report-category-meter";meter.setAttribute("aria-hidden","true");
+   const pct=total?value/total*100:0;fill.style.width=Math.max(0,Math.min(100,pct))+"%";meter.append(fill);
+   percent.textContent=pct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"% dos gastos filtrados";
+   button.append(top,meter,percent);button.setAttribute("aria-label","Ver gastos de "+category+" — "+brl(value));
+   button.addEventListener("click",()=>{
+     const select=el("dash-categoria");if(!select)return;
+     select.value=category;render();el("report-details-title")?.focus({preventScroll:true});el("report-details-title")?.scrollIntoView({block:"start"});
+   });
+   item.append(button);return item;
+ }));
+ if(!categoryRows.length){const li=document.createElement("li");li.className="muted";li.textContent="Nenhuma categoria com gastos neste recorte.";categories.append(li);}
+ setText("report-category-scope",activeCategory?"Categoria selecionada. Limpe o filtro para voltar a comparar todas.":"Toque em uma categoria para ver os respectivos gastos.");
+ const rows=reportDetailRows(items,el("report-detail-order")?.value);
+ setText("report-detail-count",rows.length+" gasto(s) · "+brl(total));
+ list.replaceChildren(...rows.map(t=>{
+   const li=document.createElement("li"),description=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("p"),source=document.createElement("small"),amount=document.createElement("strong");
+   li.className="report-detail-row";description.className="report-detail-description";name.textContent=t.local||"Sem descrição";
+   const when=t._paymentVirtual?monthName(monthOfDate(t.data))+" (competência)":formatISODate(t.data);
+   const method=reportFilterValue(t,"pagamento"),card=t.cartao||"";
+   meta.textContent=[when,reportFilterValue(t,"categoria"),method,card].filter(Boolean).join(" · ");
+   source.textContent=t._paymentVirtual?(filters.some(f=>f.key==="pessoa")?"Conta com baixa · parte do rateio filtrado":"Conta com baixa · não identifica quem pagou"):
+      [method==="Crédito"?"Compra no crédito · não comprova quitação da fatura":"Gasto registrado",spaceTipo==="casal"&&t.pessoa?t.pessoa:""].filter(Boolean).join(" · ");
+   amount.textContent=brl(t.valor);amount.className="report-detail-amount";
+   description.append(name,meta,source);li.append(description,amount);return li;
+ }));
+ if(!rows.length){const li=document.createElement("li");li.className="muted";li.textContent="Nenhum gasto para detalhar.";list.append(li);}
+}
 function renderReport() {
   if (!el("rel-total")) return;
   if (!reportMes) reportMes = currentMonth();
@@ -3905,6 +3962,7 @@ function renderReport() {
       : `sem dados em ${monthName(prevMonth(reportMes))}`,
   );
   renderReportComparison(mesTx,antTx,total,totalAnt);
+  renderReportDetail(mesTx,total,activeFilters);
   if(el("report-people-period")){
     const peopleRange=periodRange(), reportRange=monthPeriodRange(reportMes);
     const peopleTx=txNoPeriodo(reportNamedPurchases(all,nomesDoEspaco),peopleRange), peopleTotal=peopleTx.reduce((sum,t)=>sum+Number(t.valor||0),0);
@@ -5870,7 +5928,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   safe(initInfo);
   safe(initFinanceDataExport);
   safe(initPeriodo);
-  ["dash-categoria","dash-pagamento","dash-pessoa"].forEach(id=>el(id)?.addEventListener("change",render));
+  ["dash-categoria","dash-pagamento","dash-cartao","dash-pessoa","report-detail-order"].forEach(id=>el(id)?.addEventListener("change",render));
   safe(initSpaceSwitch);
   safe(initFilters);
   safe(initForm);

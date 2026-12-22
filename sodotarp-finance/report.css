@@ -42,3 +42,26 @@
   .report-month-filter { grid-template-columns:minmax(0,1fr); gap:4px; }
   .report-month-filter #f-mes-rel { width:100%; }
 }
+
+/* Relatório em leitura contínua, filtros em cima e detalhe de cada movimento. */
+.report-route-help{border-top:1px solid var(--line);margin-top:12px;padding-top:8px}
+.report-route-help summary{font-size:.85rem;cursor:pointer;min-height:32px;line-height:32px}
+.report-route-help p{margin:6px 0;font-size:.85rem;line-height:1.5;overflow-wrap:anywhere}
+.report-route-help a{text-decoration:underline;text-underline-offset:2px}
+.report-category-breakdown,.report-detail-list{list-style:none;padding:0;margin:12px 0 0}
+.report-category-breakdown li+li,.report-detail-list li+li{border-top:1px solid var(--line)}
+.report-category-row{display:grid;gap:5px;width:100%;min-height:52px;padding:11px 0;text-align:left;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer;white-space:normal}
+.report-category-row:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.report-category-line{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;min-width:0}
+.report-category-line strong{min-width:0;overflow-wrap:anywhere;font-size:.92rem}
+.report-category-line strong:last-child{text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}
+.report-category-meter{display:block;height:7px;border-radius:8px;background:var(--surface-muted);overflow:hidden}
+.report-category-meter>span{display:block;height:100%;border-radius:inherit;background:var(--green)}
+.report-category-row small{color:var(--muted)}
+.report-detail-count{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.report-detail-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:10px;padding:12px 0}
+.report-detail-description{min-width:0;overflow-wrap:anywhere}
+.report-detail-description p,.report-detail-description small{display:block;color:var(--muted);margin:4px 0 0;line-height:1.4;font-size:.8rem}
+.report-detail-amount{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#report-details-title{scroll-margin-top:160px}
+@media(max-width:420px){.report-detail-row{grid-template-columns:minmax(0,1fr)}.report-detail-amount{justify-self:start}.report-category-line strong:last-child{max-width:55%;overflow-wrap:anywhere}}
