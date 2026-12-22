@@ -1312,7 +1312,7 @@ function renderDashboardShareTrace(card,period,scheduled,credit){
 
 // Movimentação já paga sem crédito: lançamentos pela data real e baixas
 // pela data de pagamento. Nunca converte a previsão de uma conta em saída.
-function dashboardPaidWithoutCredit(mes,today,bundle,ledger,withoutMethod=[]){
+function dashboardPaidWithoutCredit(mes,today,bundle,ledger,withoutMethod=[],category=""){
  const inPeriod=day=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&day.slice(0,7)===mes&&day<=today;
  const matches=new Map((ledger.matches||[]).filter(m=>m.payment&&!m.separate).map(m=>[m.key,m.transaction]));
  const accounts=new Map(bundle.accounts.map(c=>[c.id,c]));
@@ -1337,6 +1337,13 @@ function dashboardPaidWithoutCredit(mes,today,bundle,ledger,withoutMethod=[]){
   // compra comprova crédito, a baixa antiga não é uma forma desconhecida.
   // Não atribui Pix/débito nem altera o dinheiro realmente pago.
   const purchase=c.compra_lancamento_id&&purchases.get(c.compra_lancamento_id);
+  // Categoria do lançamento conciliado, senão a categoria histórica da baixa.
+  if(category){
+   const historic=p.categoria_gasto_paga;
+   const accountCategory=historic==="Manutenção Veicular"&&["Financiamento Veicular","Seguro Veicular"].includes(c.categoria_gasto)
+    ?c.categoria_gasto:historic||c.categoria_gasto||"Outros";
+   if(String(t?.categoria||purchase?.categoria||accountCategory)!==category)continue;
+  }
   if(unspecified&&mode==="undefinedMethod"&&purchase?._purchaseAccount===c.id&&
     (!c.workspace_id||!purchase.workspace_id||c.workspace_id===purchase.workspace_id)&&
     dashboardPaymentBucket(normDesc(purchase.pagamento))==="credit")mode="credit";
@@ -1346,13 +1353,13 @@ function dashboardPaidWithoutCredit(mes,today,bundle,ledger,withoutMethod=[]){
  }
  for(const t of ledger.transactions){
   if(t._paymentVirtual||t._purchaseAccount||t._reconciledPayment||!inPeriod(t.data))continue;
-  if(dashboardPaymentBucket(normDesc(t.pagamento))==="other")sum+=projectionCents(t.valor);
+  if((!category||String(t.categoria||"Outros")===category)&&dashboardPaymentBucket(normDesc(t.pagamento))==="other")sum+=projectionCents(t.valor);
  }
  return sum;
 }
 
 // Pendências das contas programadas, não o saldo da fatura.
-function dashboardMonthPayments({period,baseMonth,bundle,cards,ledger,covered,decisions,workspaceId,today}){
+function dashboardMonthPayments({period,baseMonth,bundle,cards,ledger,covered,decisions,workspaceId,today,category=""}){
  const coveredKeys=new Set(covered.filter(m=>m.key&&m.transaction&&!m.separate).map(m=>m.key));
  const own=row=>!workspaceId||!row.workspace_id||row.workspace_id===workspaceId;
  const accounts=bundle.accounts.filter(own),ids=new Set(accounts.map(c=>c.id));
@@ -1360,7 +1367,7 @@ function dashboardMonthPayments({period,baseMonth,bundle,cards,ledger,covered,de
  const rows=[];
  for(const c of accounts){
   const state=contaNoMes(c,period,payments,baseMonth);
-  if(!state.visivel||state.paga)continue; // A baixa registrada vale para a competência, inclusive no crédito.
+  if(!state.visivel||state.paga||(category&&String(c.categoria_gasto||"Outros")!==category))continue; // A baixa registrada vale para a competência, inclusive no crédito.
   const key=c.id+":"+period,label=c.descricao||"Conta programada",date=billDueDate(c,period);
   const value=valorContaNoMes(c,period,payments);
   const cents=value==null?null:projectionCents(value);
@@ -1369,8 +1376,8 @@ function dashboardMonthPayments({period,baseMonth,bundle,cards,ledger,covered,de
  }
  const open=rows.filter(r=>r.kind==="late"||r.kind==="pending").reduce((n,r)=>n+r.cents,0);
  const withoutMethod=[];
- const paid=dashboardPaidWithoutCredit(period,today,{accounts,payments},{...ledger,transactions:ledger.transactions.filter(own)},withoutMethod);
- const forecast=buildCardInvoiceForecast({cards,accounts,payments,ledger,decisions,workspaceId,baseMonth:period<baseMonth?period:baseMonth});
+ const paid=dashboardPaidWithoutCredit(period,today,{accounts,payments},{...ledger,transactions:ledger.transactions.filter(own)},withoutMethod,category);
+ const forecast=category?null:buildCardInvoiceForecast({cards,accounts,payments,ledger,decisions,workspaceId,baseMonth:period<baseMonth?period:baseMonth});
  return {paid,open,rows,forecast,withoutMethod};
 }
 
@@ -1390,12 +1397,12 @@ function renderDashboardPaidReview(card,rows){
  details.append(summary,note,list);card.append(details);
 }
 
-function renderDashboardDueList(button,summary,period,space){
+function renderDashboardDueList(button,summary,period,space,category=""){
  const details=document.createElement("details");details.className="dashboard-due-list";
  details.id="dashboard-due-list";details.hidden=true;
  const title=document.createElement("summary");title.textContent="Pendências do mês";details.append(title);
  const caption=document.createElement("p");caption.className="muted";
- caption.textContent="Somente deste espaço. Contas com baixa não entram; valores a conferir ficam fora da soma. A fatura inteira aparece separadamente.";
+ caption.textContent=(category?"Categoria: "+category+". ":"Somente deste espaço. ")+"Contas com baixa não entram; valores a conferir ficam fora da soma. A fatura inteira aparece separadamente.";
  details.append(caption);
  const groups=[
   ["Vencidas","late"],["Próximas","pending"],["Conferir baixa","review"],
@@ -1420,7 +1427,7 @@ function renderDashboardDueList(button,summary,period,space){
  if(!visible){
   const empty=document.createElement("p");empty.className="muted";empty.textContent="Nenhuma pendência identificada neste mês.";details.append(empty);
  }
- const link=document.createElement("a");link.href="contas.html?"+new URLSearchParams({mes:period,espaco:space})+"#contas-mes-titulo";link.textContent="Abrir Contas a pagar";
+ const link=document.createElement("a");link.href="contas.html?"+new URLSearchParams({mes:period,espaco:space})+"#contas-mes-titulo";link.textContent=category?"Abrir Contas a pagar (todas)":"Abrir Contas a pagar";
  details.append(link);
  button.setAttribute("aria-controls",details.id);button.setAttribute("aria-expanded","false");
  button.addEventListener("click",()=>{
@@ -1508,9 +1515,9 @@ function dashboardJointCredit(next,projected,input,workspaceId,decisions){
 
 let overviewBudgetSequence=0;
 const overviewBudgetPending=new Map();
-function overviewProjectionInput(mes){
+function overviewProjectionInput(mes,ledger=realizedLedger()){
  const personal=spaceTipo==="pessoal",memberIds=(membrosCasal||[]).map(m=>m.user_id),uid=Store.uid;
- const ledger=realizedLedger(),covered=[];
+ const covered=[];
  // Reutiliza o vínculo já adotado em Contas, inclusive pendências com gasto
  // correspondente, sem reconciliar nem alterar a baixa nesta tela.
  for(let offset=-2;offset<=1;offset++){
@@ -1962,7 +1969,7 @@ function clearDashboardMonthlySelection(){
 function renderDashboardVisuals(mes, all = realizedLedger().transactions){
  const selector=el("dashboard-category");
  if(!el("dashboard-visuals"))return;
- const labels=[...new Set([...CATEGORIAS,...all.map(t=>String(t.categoria||"Outros"))])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+ const labels=[...new Set([...CATEGORIAS,...all.map(t=>String(t.categoria||"Outros")),...(selector?contas.map(c=>String(c.categoria_gasto||"Outros")):[])])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
  const before=selector?.value,sig=JSON.stringify(labels);
  if(selector&&selector.dataset.options!==sig){
   selector.replaceChildren(new Option("Todas as categorias",""),...labels.map(label=>new Option(label,label)));
@@ -2036,7 +2043,7 @@ function initDashboardMonth(){
 function initDashboardVisuals(){
  const root=el("dashboard-visuals"),month=el("dashboard-planned-month"),category=el("dashboard-category");
  if(!root)return;
- if(month&&category)category.addEventListener("change",()=>renderDashboardVisuals(month.value||currentMonth()));
+ if(month&&category)category.addEventListener("change",renderPlannedTotals);
  root.addEventListener("click",event=>{
   const control=event.target.closest("button[data-dashboard-mode]");
   if(!control||!root.contains(control))return;
@@ -2048,6 +2055,34 @@ function initDashboardVisuals(){
  });
 }
 
+// A categoria é um recorte do extrato, não um orçamento separado.
+function renderDashboardCategoryOverview(host,mes,category,ledger){
+ host.dataset.budgetRequest=String(++overviewBudgetSequence);
+ delete host.dataset.creditPair;
+ host.dataset.categoryView="true";
+ const scoped=ledger.transactions.filter(t=>monthOfDate(t.data)===mes&&String(t.categoria||"Outros")===category);
+ const sum=rows=>rows.reduce((n,t)=>n+projectionCents(t.valor),0);
+ const input=overviewProjectionInput(mes,ledger);
+ const summary=dashboardMonthPayments({...input,today:todayISO(),decisions:Store.reconciliacoes||[],workspaceId:Store.space?.workspaceId,category});
+ const card=(key,label,cents,note)=>{
+  const section=document.createElement("div");section.className="kpi";section.dataset.overview=key;
+  const title=document.createElement("div");title.className="label";title.textContent=label;
+  const value=document.createElement("div");value.className="value";value.textContent=brl(cents/100);
+  const sub=document.createElement("div");sub.className="sub";sub.textContent=note;
+  section.append(title,value,sub);host.append(section);return section;
+ };
+ card("category-recorded","Gastos registrados",sum(scoped),"Mesmo recorte dos gráficos · competência");
+ const paid=card("category-paid","Já pago",summary.paid,"Sem crédito · pela data da baixa");
+ renderDashboardPaidReview(paid,summary.withoutMethod);
+ const due=card("category-due","Falta pagar",summary.open,"Contas programadas sem baixa");
+ due.dataset.overdue=String(summary.rows.some(r=>r.kind==="late"));
+ const action=document.createElement("button");action.type="button";action.className="dashboard-due-action";action.textContent="Ver pendências";due.append(action);
+ card("category-credit","Gastos no crédito",sum(scoped.filter(t=>normDesc(t.pagamento)==="credito")),"Dentro dos gastos registrados · não é fatura");
+ renderDashboardDueList(action,summary,mes,spaceTipo,category);
+ const notice=el("dashboard-projection-note");
+ if(notice){const warning=summary.rows.some(r=>r.cents==null)?"Há despesas recorrentes com valor a confirmar.":"";notice.textContent=warning+(Store.status==="offline"?" Dados offline.":"");notice.hidden=!notice.textContent;}
+ el("dashboard-invoice-review")?.remove();
+}
 function renderPlannedTotals(){
  const host=el("dashboard-planned-totals"),monthControl=el("dashboard-planned-month");
  if(!host||!monthControl)return;
@@ -2055,10 +2090,19 @@ function renderPlannedTotals(){
  syncDashboardMonthOptions(monthControl,mes);
  const monthReset=el("dashboard-month-current");
  if(monthReset) monthReset.dataset.current=String(monthControl.value===currentMonth());
- renderDashboardVisuals(mes);
+ const ledger=realizedLedger();
+ renderDashboardVisuals(mes,ledger.transactions);
+ const category=el("dashboard-category")?.value||"";
  setText("base-note",spaceTipo==="casal"?"Espaço Casal":"Espaço Pessoal");
+ setText("dashboard-title",category?"Resumo da categoria":"Resumo do mês");
+ const scope=el("dashboard-category-scope");
+ if(scope){
+  scope.hidden=!category;
+  scope.textContent=category?"Categoria: "+category+". Entradas, sobra prevista, rateio e faturas inteiras estão em Todas as categorias.":"";
+ }
  host.replaceChildren();
- renderOverviewBudget(host,mes,{compact:true});
+ if(category)renderDashboardCategoryOverview(host,mes,category,ledger);
+ else {delete host.dataset.categoryView;renderOverviewBudget(host,mes,{compact:true});}
  const report=el("dashboard-open-report");
  if(report)report.href="relatorio.html?mes="+encodeURIComponent(mes);
 }
