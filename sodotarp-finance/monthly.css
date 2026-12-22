@@ -105,3 +105,24 @@
  .programadas-main .monthly-form-section .row {grid-template-columns:repeat(2,minmax(0,1fr));}
  .programadas-main .monthly-form-section .row > div:only-child {grid-column:1 / -1;}
 }
+
+/* A escolha principal explicita o compromisso antes do preenchimento. */
+.programadas-cadastro .monthly-intent{padding:12px;border:1px solid #edc4a6;background:#fff4ea;border-radius:10px;margin:6px 0 14px}
+.programadas-cadastro .monthly-intent select{min-height:44px;width:100%;font-size:1rem}
+.programadas-cadastro .monthly-intent label{font-weight:650;color:var(--ink)}
+.programadas-cadastro #conta-classificacao{margin:4px 0 10px}
+.programadas-cadastro #conta-classificacao-resumo{width:100%;overflow-wrap:anywhere}
+.programadas-cadastro #conta-form .monthly-form-section input:not([type=checkbox]),.programadas-cadastro #conta-form .monthly-form-section select{min-width:0}
+.programadas-main .monthly-registry{scroll-margin-top:20px}
+.programadas-main #cadastro-conta,.programadas-main #despesas-cadastradas,.programadas-main #conta-form{scroll-margin-top:90px}
+.programadas-main #cadastro-conta:focus-visible,.programadas-main #despesas-cadastradas:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+@media(max-width:899px){.programadas-main #cadastro-conta,.programadas-main #despesas-cadastradas,.programadas-main #conta-form{scroll-margin-top:140px}}
+@media(max-width:650px){
+ .programadas-cadastro .finance-launch-choices small{display:none}
+ .programadas-cadastro .finance-launch-choices a{min-height:44px;align-content:center}
+}
+/* As três etapas podem ficar lado a lado no computador, sem comprimir cada
+   campo em duas subcolunas estreitas (sobretudo mês e forma de pagamento). */
+@media(min-width:1100px){
+ .programadas-main #conta-form > .monthly-form-section .row{grid-template-columns:minmax(0,1fr)}
+}
