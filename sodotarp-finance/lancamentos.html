@@ -82,7 +82,7 @@
       <button class="btn-ghost" id="btn-limpar-novos" type="button">Apagar lançamentos novos</button>
     </div>
     <details id="csv-import" style="margin-top:18px"><summary>Importar despesas (CSV)</summary>
-      <p>Baixe o modelo e preencha data, descricao e valor. Categoria, pagamento e cartao são opcionais. Use datas DD/MM/AAAA ou AAAA-MM-DD e valores positivos, como 95,50. Até 500 linhas e 1 MB.</p>
+      <p>Baixe o modelo e preencha data, descricao e valor. Categoria e pagamento podem ficar em branco no histórico; nesse caso, usamos Outros e Não informado. Crédito exige cartão, e Débito pode indicar conta, cadastrados e autorizados no espaço. Use datas DD/MM/AAAA ou AAAA-MM-DD, até hoje, e valores positivos, como 95,50. Até 500 linhas e 1 MB.</p>
       <button type="button" class="btn-ghost" data-template>Baixar modelo CSV</button>
       <p><label>Selecionar CSV <input type="file" accept=".csv,text/csv"></label></p>
       <div data-preview style="max-height:340px;overflow:auto" aria-label="Prévia da importação"></div>
@@ -99,16 +99,16 @@
 <script src="data.js?v=69"></script>
 <script src="store.js?v=20261218-vigencia-fixa1"></script>
 <script src="auth.js?v=20261218-origem1"></script>
-<script src="trust.js?v=150"></script>
+<script src="trust.js?v=20261222-csv-integridade1"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261219-historico1-menu2-ferramentas1"></script>
+<script src="app.js?v=20261222-integridade1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
 <script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
 <script src="experience.js?v=153"></script>
-<script src="csv-import.js?v=20261218-revisao-faturas1"></script>
+<script src="csv-import.js?v=20261222-integridade1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>

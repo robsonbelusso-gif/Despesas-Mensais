@@ -42,8 +42,10 @@ async function initExperience() {
     const local = document.getElementById('f-local').value.trim();
     const valor = parseValor(document.getElementById('f-valor').value);
     if (!local || !Number.isFinite(valor) || valor <= 0) { featureMessage('Preencha descrição e valor para salvar um favorito.'); return; }
+    const categoria = document.getElementById('f-categoria').value;
+    if (!CATEGORIAS.includes(categoria)) { featureMessage('Escolha a categoria antes de salvar um favorito.'); return; }
     const item = { id: crypto.randomUUID(), local, valor, pagamento: document.getElementById('f-pagamento').value,
-      cartao: document.getElementById('f-cartao').value, categoria: document.getElementById('f-categoria').value };
+      cartao: document.getElementById('f-cartao').value, categoria };
     favoriteButton.disabled = true;
     try {
       const list = financePreferences.favoritos || [];
@@ -82,7 +84,7 @@ function renderFavorites() {
       document.getElementById('f-valor').value = formatMoneyValue(item.valor);
       document.getElementById('f-data').value = todayISO();
       const category = document.getElementById('f-categoria');
-      if ([...category.options].some((option) => option.value === item.categoria)) category.value=item.categoria;
+      category.value=CATEGORIAS.includes(item.categoria)?item.categoria:"";
       for(const id of ['f-pagamento','f-cartao']){
         const field=document.getElementById(id);field.value='';field.dispatchEvent(new Event('change',{bubbles:true}));
       }
