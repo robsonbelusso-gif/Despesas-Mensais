@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/cartoes.html">
 <link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="cards.css?v=20261220-faturas2">
+<link rel="stylesheet" href="cards.css?v=20261222-faturas3">
 <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
 <link rel="manifest" href="manifest.json?v=finance-home-1">
@@ -54,11 +54,30 @@
     <h2 id="invoice-movements-title">Compras no crédito</h2>
     <div id="invoice-movements-body"></div>
   </section>
-  <section class="card finance-page-head">
-    <h2 id="cartoes-title">Cartões e contas <button class="info-btn" type="button" data-info="Cadastre os cartões e contas que você usa, com o nome que você quiser. Eles aparecem na hora de lançar um gasto — no app e no bot do Telegram." aria-label="O que é isto?">i</button></h2>
+<section class="card finance-page-head" id="invoice-overview">
+  <div class="invoice-overview-heading"><div><h2>Faturas estimadas</h2><p class="muted">Crédito no mês do vencimento. A quitação da fatura não é confirmada pelo Finance.</p></div><a id="invoice-wallet-link" class="btn-ghost" href="#carteira">Carteira / cadastrar cartão</a></div>
+  <nav class="invoice-period-links" aria-label="Período das faturas">
+    <a class="btn-ghost" id="invoice-all" href="cartoes.html#invoice-list">Todos os meses</a>
+    <a class="btn-ghost" id="invoice-this-month" href="cartoes.html#invoice-list">Este mês</a>
+    <a class="btn-ghost" id="invoice-next-month" href="cartoes.html#invoice-list">Próximo mês</a>
+  </nav>
+  <details class="invoice-date-selector" id="invoice-month-selector"><summary>Escolher outro mês</summary>
+    <form method="get" action="cartoes.html#invoice-list"><div><label for="invoice-month-input">Mês da fatura</label><input type="month" name="fatura" id="invoice-month-input" required></div><button class="btn-ghost" type="submit">Mostrar faturas</button></form>
+  </details>
+  <div id="invoice-list"></div>
+  <details class="invoice-about"><summary>Como são estimadas as faturas?</summary>
+    <p class="muted">Compras registradas no crédito e valores programados identificados neste espaço entram pelo mês da fatura. Compras após o fechamento entram no ciclo seguinte. Se houver compras sem ciclo ou identificação, a estimativa fica parcial. Confira a fatura oficial do banco. O total de gastos do painel não é a fatura do cartão.</p><p class="muted" id="invoice-forecast-horizon"></p>
+  </details>
+</section>
+<section class="card"><details id="invoice-review-list"><summary>Compras para conferir</summary><div id="invoice-review-body"></div></details></section>
+  <section class="card finance-page-head" id="carteira">
+    <details id="wallet-details"><summary>Carteira · <span id="cartoes-title">Cartões e contas</span></summary>
+    <p class="muted">Os nomes cadastrados ficam disponíveis ao lançar gastos no app ou no bot.</p>
     <p class="muted" id="cartoes-resumo"></p>
     <div id="cartoes-list"></div>
-    <form id="cartao-form">
+    <details><summary>Configurar um cartão existente</summary><form id="invoice-settings"><label for="invoice-card-select">Cartão</label><select id="invoice-card-select"></select><div class="row"><div><label for="invoice-closing">Fecha dia</label><input id="invoice-closing" type="number" min="1" max="31" required></div><div><label for="invoice-due">Vence dia</label><input id="invoice-due" type="number" min="1" max="31" required></div></div><button class="btn-ghost" type="submit">Salvar ciclo</button></form></details>
+    <h3>Cadastrar cartão / conta</h3>
+    <form id="cartao-form" tabindex="-1">
       <fieldset class="payment-form-group"><legend>Identificação</legend>
       <div class="row">
         <div><label for="f-cartao-nome">Nome do cartão / conta</label><input id="f-cartao-nome" placeholder="Ex.: Sicoob Crédito" required></div>
@@ -94,13 +113,8 @@
     </form>
     <p id="cartoes-msg" role="status"></p>
     <p class="muted">Só o nome, o banco e de quem é o cartão — sem número, sem senha, sem dados sensíveis.</p>
+    </details>
   </section>
-<section class="card"><h2>Faturas estimadas</h2>
-<p class="muted">Estimativa com as compras registradas como Crédito ou Cartão. Compras após o fechamento entram no ciclo seguinte. Confira a fatura oficial do banco. Ajustar o ciclo recalcula os agrupamentos exibidos.</p>
-<details><summary>Configurar um cartão existente</summary><form id="invoice-settings"><label for="invoice-card-select">Cartão</label><select id="invoice-card-select"></select><div class="row"><div><label for="invoice-closing">Fecha dia</label><input id="invoice-closing" type="number" min="1" max="31" required></div><div><label for="invoice-due">Vence dia</label><input id="invoice-due" type="number" min="1" max="31" required></div></div><button class="btn-ghost" type="submit">Salvar ciclo</button></form></details>
-<form method="get" action="cartoes.html#invoice-list"><label for="invoice-month-input">Mês da fatura</label><input type="month" name="fatura" id="invoice-month-input" required><button class="btn-ghost" type="submit">Mostrar faturas</button> <a href="cartoes.html#invoice-list">Ver todos os meses</a></form>
-<div id="invoice-list"></div></section>
-<section class="card"><details id="invoice-review-list"><summary>Compras para conferir</summary><div id="invoice-review-body"></div></details></section>
 </main>
 <footer>Sodotarp Finance</footer>
 <script src="config.js?v=77"></script>
@@ -110,12 +124,12 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-onboard1"></script>
+<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-context1-onboard1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
 <script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
-<script src="experience.js?v=20261218-fila-faturas1-movimentos3"></script>
+<script src="experience.js?v=20261222-faturas3"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>

@@ -54,3 +54,34 @@ body[data-page="cartoes"] .invoice-card {border:1px solid var(--line);border-rad
 .invoice-other-card>h3 {display:flex;gap:8px;font-size:.9rem;margin:0;overflow-wrap:anywhere}
 .invoice-other-card>ul {margin:0}
 .invoice-other-card>ul>li:last-child {border-bottom:0}
+
+/* Faturas são a primeira consulta; cadastro permanece acessível na Carteira. */
+#invoice-overview,#invoice-list,#carteira,#cartao-form,#invoice-settings,#invoice-review-list{scroll-margin-top:90px}
+.invoice-overview-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 18px;flex-wrap:wrap}
+.invoice-overview-heading h2{margin:0}
+.invoice-overview-heading p{margin:6px 0 0}
+#invoice-wallet-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+.invoice-period-links{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 8px}
+.invoice-period-links a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;flex:1;text-decoration:none;text-align:center}
+.invoice-period-links a[aria-current=page]{background:#fff1e6;color:#8a390d;border-color:#c96a28;font-weight:650}
+.invoice-date-selector summary,.invoice-about summary,.invoice-other-months summary,#wallet-details>summary,#invoice-review-list>summary{min-height:44px;padding:10px 0;cursor:pointer;font-weight:600}
+.invoice-date-selector form{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;padding:4px 0 10px}
+.invoice-date-selector form div{min-width:0;flex:1}
+.invoice-date-selector form button,.invoice-date-selector input{min-height:44px}
+.invoice-scope-note{font-size:.85rem;color:var(--muted);margin:8px 0}
+#invoice-list .invoice-card h3{margin:0;overflow-wrap:anywhere}
+#invoice-list .invoice-month-row .invoice-estimated-value{text-align:right;justify-items:end;flex-shrink:0}
+#invoice-list .invoice-estimated-value strong{font-size:1rem;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+#invoice-list .invoice-other-months{border-top:1px solid var(--line)}
+#invoice-list .invoice-other-months summary{font-size:.85rem;color:var(--green)}
+#invoice-list .invoice-other-months .invoice-month-row{padding:10px 0}
+#invoice-overview .invoice-about,#wallet-details>summary{border-top:1px solid var(--line)}
+#carteira h3{overflow-wrap:anywhere}
+@media(max-width:899px){#invoice-overview,#invoice-list,#carteira,#cartao-form,#invoice-settings,#invoice-review-list{scroll-margin-top:140px}}
+@media(max-width:520px){.invoice-period-links a{flex:1 1 30%;font-size:.8rem;padding-inline:5px}.invoice-overview-heading #invoice-wallet-link{width:100%}.invoice-date-selector form{display:grid;grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){
+ #invoice-list .invoice-month-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+ #invoice-list .invoice-month-row .invoice-estimated-value{max-width:100%;min-width:0}
+ #invoice-list .invoice-estimated-value strong{white-space:normal;overflow-wrap:anywhere}
+ #invoice-list .invoice-month-row>div:first-child{overflow-wrap:anywhere}
+}

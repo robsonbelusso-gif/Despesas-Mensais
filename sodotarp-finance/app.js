@@ -2106,6 +2106,7 @@ function renderPlannedTotals(){
  else {delete host.dataset.categoryView;renderOverviewBudget(host,mes,{compact:true});}
  const report=el("dashboard-open-report");
  if(report)report.href="relatorio.html?mes="+encodeURIComponent(mes);
+ setText("dashboard-scope-label",category?"Gastos e pagamentos da categoria":"Compromissos e pagamentos do mês");
 }
 const historyView = { recordType: "todos", dayOrder: "recent" };
 function visibleHistoryRows(){
@@ -2514,6 +2515,7 @@ function resetCardForm(){
 }
 function editCard(id){
  const card=cartoes.find(c=>c.id===id);if(!card)return;const form=el("cartao-form");
+ const wallet=el("wallet-details");if(wallet)wallet.open=true;
  form.dataset.editId=id;form.dataset.original=card.nome;form.dataset.workspace=Store.space.workspaceId;
  fillCartaoPessoaOptions();el("f-cartao-nome").value=card.nome;el("f-cartao-banco").value=card.banco;
  if(![...el("f-cartao-pessoa").options].some(o=>o.value===card.pessoa))el("f-cartao-pessoa").add(new Option(card.pessoa,card.pessoa));
@@ -2524,6 +2526,10 @@ function initCartoes() {
   const form = el("cartao-form");
   if (!form) return;
   safe(fillCartaoPessoaOptions);
+  const revealWallet=()=>{const wallet=el("wallet-details");if(wallet)wallet.open=true;if(location.hash==="#invoice-settings"){const settings=el("invoice-settings")?.closest("details");if(settings)settings.open=true;}};
+  el("invoice-wallet-link")?.addEventListener("click",revealWallet);
+  if(["#carteira","#cartao-form","#cartoes-list","#invoice-settings"].includes(location.hash))revealWallet();
+  window.addEventListener("hashchange",()=>{if(["#carteira","#cartao-form","#cartoes-list","#invoice-settings"].includes(location.hash))revealWallet();});
   el("cartao-cancel")?.addEventListener("click",resetCardForm);
   form.addEventListener("submit", financeGuardSubmit(async (e) => {
     e.preventDefault();
@@ -3997,11 +4003,11 @@ function renderReportDetail(items,total,filters){
  list.replaceChildren(...rows.map(t=>{
    const li=document.createElement("li"),description=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("p"),source=document.createElement("small"),amount=document.createElement("strong");
    li.className="report-detail-row";description.className="report-detail-description";name.textContent=t.local||"Sem descrição";
-   const when=t._paymentVirtual?monthName(monthOfDate(t.data))+" (competência)":formatISODate(t.data);
+   const when=t._paymentVirtual?monthName(monthOfDate(t.data))+" (competência)":"Lançado em "+formatISODate(t.data);
    const method=reportFilterValue(t,"pagamento"),card=t.cartao||"";
    meta.textContent=[when,reportFilterValue(t,"categoria"),method,card].filter(Boolean).join(" · ");
    source.textContent=t._paymentVirtual?(filters.some(f=>f.key==="pessoa")?"Conta com baixa · parte do rateio filtrado":"Conta com baixa · não identifica quem pagou"):
-      [method==="Crédito"?"Compra no crédito · não comprova quitação da fatura":"Gasto registrado",spaceTipo==="casal"&&t.pessoa?t.pessoa:""].filter(Boolean).join(" · ");
+      [t._purchaseAccount?"Compra vinculada às parcelas · valor na data do lançamento":t._reconciledPayment?"Lançamento correspondente à baixa · contado uma vez":"Gasto registrado",method==="Crédito"?"Crédito · não comprova quitação da fatura":"",spaceTipo==="casal"&&t.pessoa?t.pessoa:""].filter(Boolean).join(" · ");
    amount.textContent=brl(t.valor);amount.className="report-detail-amount";
    description.append(name,meta,source);li.append(description,amount);return li;
  }));
@@ -4024,6 +4030,8 @@ function renderReport() {
   setText("rel-mes-titulo", `Relatório — ${monthName(reportMes)}`);
   renderExpenseTotals(mesTx,"report-expense-totals");
   renderDashboardVisuals(reportMes,all);
+  const dashboardLink=el("report-open-commitments");
+  if(dashboardLink)dashboardLink.href="index.html?resumo="+encodeURIComponent(reportMes)+"#dashboard-monthly";
   const accountsLink=el("report-open-accounts");
   if(accountsLink)accountsLink.href="contas.html?mes="+encodeURIComponent(reportMes);
   renderMonthlyAccountOverview(reportMes,"report-account-totals");

@@ -517,3 +517,7 @@ body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[d
   :is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-track{grid-column:2;grid-row:1;height:14px}
   :is(.dashboard-bars,#rel-pessoa,#rel-cat) .hbar-value{grid-column:3;grid-row:1}
 }
+
+/* Os valores do painel não representam o mesmo recorte do relatório de compras. */
+.dashboard-scope-caption{display:flex;align-items:center;gap:0 12px;flex-wrap:wrap;margin:4px 0;color:var(--muted);font-size:.85rem}
+.dashboard-scope-caption #dashboard-open-report{font-size:.85rem;font-weight:600;text-underline-offset:2px;min-height:44px}

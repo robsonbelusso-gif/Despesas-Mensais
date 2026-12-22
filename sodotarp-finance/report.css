@@ -65,3 +65,7 @@
 .report-detail-amount{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 #report-details-title{scroll-margin-top:160px}
 @media(max-width:420px){.report-detail-row{grid-template-columns:minmax(0,1fr)}.report-detail-amount{justify-self:start}.report-category-line strong:last-child{max-width:55%;overflow-wrap:anywhere}}
+
+.report-view-context{margin-top:8px;padding-top:4px}
+.report-view-context>a{display:inline-flex;align-items:center;min-height:44px;color:#953706;text-underline-offset:2px;font-size:.88rem;font-weight:600}
+.report-view-context .report-route-help{margin-top:0;padding-top:0}
