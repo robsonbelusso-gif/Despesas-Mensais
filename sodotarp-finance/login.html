@@ -48,7 +48,11 @@ body[data-page="login"] > header { background:#18191b; border-bottom:1px solid #
 .login-main .auth-card button[type="button"] { min-height:44px; }
 body[data-page="login"] > footer { color:#b7b9bf; }
 .login-main .auth-card .password-toggle { color:#515966; }
-.login-main .auth-card #login-msg:empty { display:none; }
+.login-main .auth-card #login-msg:empty { margin:0; padding:0; min-height:0; }
+.login-main .auth-card #login-msg:not(:empty) { color:#29353e; background:#f3f5f6; border-radius:8px; padding:10px 12px; margin:0 0 .9rem; font-size:.9rem; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
+.login-main .auth-card #login-msg.err { color:#8b2925; background:#fff0ed; border:1px solid #eab6ae; }
+.login-main .auth-card button[type="submit"]:disabled { opacity:.75; cursor:wait; }
+.login-main .auth-card .login-recovery-back { display:inline-flex; align-items:center; min-height:44px; color:#96400d; }
 .login-main .auth-card .login-intro-note { margin:.45rem 0 1rem; }
 .login-main .auth-card form:not([hidden]) { display:grid; gap:.9rem; margin-block:0; }
 .login-main .auth-card input { width:100%; margin:0; }
@@ -84,10 +88,11 @@ body[data-page="login"] > footer { color:#b7b9bf; }
 <main class="login-main">
   <div class="login-intro"><strong>Suas finanças</strong><p class="login-pitch">Tenha o mês sob controle.</p><p>Reúna entradas, despesas e contas a pagar, no pessoal ou em casal.</p></div>
   <section class="card auth-card">
-    <h2>Entrar no app</h2>
-    <p class="muted" id="login-off" hidden>O login ainda não está ativado neste app — ele só passa a valer depois que o Supabase for configurado e o Auth ligado (ver SUPABASE_SETUP.md). Por enquanto o app funciona sem login: <a href="index.html">voltar ao Dashboard</a>.</p>
+    <h2 id="login-heading">Entrar no app</h2>
+    <p class="muted" id="login-off" hidden>O login não está disponível nesta configuração. O modo local guarda os lançamentos neste aparelho, sem sincronização: <a href="index.html">voltar ao Dashboard</a>.</p>
     <div id="login-forms">
-      <p class="muted login-intro-note">Novos cadastros estão pausados. Se você já tem conta, entre normalmente.</p>
+      <p class="muted login-intro-note" id="login-paused-note">Novos cadastros estão pausados. Se você já tem conta, entre normalmente.</p>
+      <p id="login-msg" role="status" aria-live="polite" aria-atomic="true"></p>
       <form id="form-entrar">
         <div class="login-field">
           <label for="login-email">E-mail</label>
@@ -123,7 +128,6 @@ body[data-page="login"] > footer { color:#b7b9bf; }
         </div>
         <button class="btn btn-block" type="submit">Salvar nova senha</button>
       </form>
-      <p id="login-msg" role="status"></p>
       <div class="login-footer-links"><p class="muted">Ao entrar, leia e aceite os <a href="termos.html">Termos de Uso e Privacidade</a>.</p></div>
     </div>
     <div data-install-app="instalar-instrucoes-login" hidden></div>
@@ -131,6 +135,6 @@ body[data-page="login"] > footer { color:#b7b9bf; }
 </main>
 <footer>Sodotarp Finance</footer>
 <script src="config.js?v=77"></script>
-<script src="auth.js?v=20261218-origem1"></script>
+<script src="auth.js?v=20261222-loginfeedback1"></script>
 </body>
 </html>
