@@ -78,3 +78,28 @@ assert.deepEqual(Array.from(legacyResult.withoutMethod,r=>r.label),['Não confir
 const conflicted=calc({...legacyInput,bundle:{accounts:[legacyCard],payments:[{...paid(legacyCard,32),forma_registrada:'Pix'}]},ledger:{matches:[],transactions:[creditLink]}});
 assert.equal(conflicted.paid,3200);assert.equal(conflicted.withoutMethod.length,0);
 console.log('Baixa antiga vinculada ao crédito não é advertência indevida; pagamento explícito e espaço preservados.');
+
+// Recorte da categoria no painel: usa datas, baixas e conciliação originais.
+const catA=acc('Casa a pagar',80,18,'Pix',{categoria_gasto:'Casa'});
+const catB=acc('Mercado a pagar',30,18,'Pix',{categoria_gasto:'Mercado'});
+const catEarly=acc('Antecipada',35,20,'Pix',{categoria_gasto:'Casa',inicio_mes:'2027-02'});
+const catHistory=acc('Mudou categoria',45,12,'Pix',{categoria_gasto:'Outros'});
+const catLinked=acc('Conciliada',20,5,'Pix',{categoria_gasto:'Casa'});
+const catTx=tx('Conciliada',20,'Pix','05',{categoria:'Mercado',_reconciledPayment:'Conciliada:'+period});
+const catPaidLinked=paid(catLinked,20,'2027-01-05T18:00:00Z');
+const catInput={...input,bundle:{accounts:[catA,catB,catEarly,catHistory,catLinked],payments:[
+ {...paid(catEarly,35,'2027-01-04T18:00:00Z'),mes:'2027-02'},
+ {...paid(catHistory,45,'2027-01-08T18:00:00Z'),categoria_gasto_paga:'Casa'},catPaidLinked
+]},ledger:{transactions:[{
+ ...tx('Mercado avulso',50,'Débito','01'),categoria:'Mercado'
+},{...tx('Casa crédito',200,'Crédito','03'),categoria:'Casa',cartao:card.nome},catTx,
+ {...tx('Outro espaço',999,'Pix','01'),categoria:'Casa',workspace_id:'b'}],
+ matches:[{key:'Conciliada:'+period,transaction:catTx,account:catLinked,payment:catPaidLinked}],paymentAdjustments:new Map()},covered:[]};
+const house=calc({...catInput,category:'Casa'}), market=calc({...catInput,category:'Mercado'});
+assert.equal(house.paid,8000); // Baixa antecipada (35) e categoria histórica (45); crédito excluído.
+assert.equal(house.open,8000);assert.deepEqual(Array.from(house.rows,x=>x.label),['Casa a pagar']);
+assert.equal(market.paid,7000); // Compra conciliada 20 + avulso 50, sem duplicar.
+assert.equal(market.open,3000);assert.equal(house.forecast,null);
+assert.equal(calc({...catInput,category:'Farmácia'}).paid,0);
+assert.equal(calc({...catInput,category:''}).paid,house.paid+market.paid);
+console.log('PASS categoria: baixa antecipada, categoria histórica e conciliação, aberto e outro espaço preservados; totais gerais mantidos.');
