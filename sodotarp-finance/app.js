@@ -2126,9 +2126,28 @@ function renderHistoryDayOptions(days){
   go.disabled=!select.value;
   el("history-export-results").disabled=!values.length;
 }
+function syncHistoryFilterControls(){
+  // Rebuild only history month options when the workspace or records change.
+  const month=el("f-mes");if(!month)return;
+  const months=[...new Set([...allTx().map(t=>monthOfDate(t.data)),...(state.mes!=="todos"?[state.mes]:[])])].sort();
+  const signature=months.join(",");
+  if(month.dataset.historyMonths!==signature){
+    month.replaceChildren(new Option("Todos os meses","todos"),...months.map(m=>new Option(monthName(m),m)));
+    month.dataset.historyMonths=signature;
+  }
+  month.value=state.mes;
+  const card=el("f-cartao-f");
+  if(card){if(![...card.options].some(o=>o.value===state.cartao))state.cartao="todos";card.value=state.cartao;}
+  const advanced=[state.pessoa,state.pagamento,state.cartao,historyView.recordType].filter(v=>v!=="todos").length+(historyView.dayOrder!=="recent"?1:0);
+  const counter=el("history-advanced-count");
+  if(counter){counter.hidden=advanced===0;counter.textContent=advanced?"("+advanced+" "+(advanced===1?"ativo":"ativos")+")":"";}
+  const clear=el("history-clear-filters");
+  if(clear)clear.hidden=!(advanced||state.mes!=="todos"||state.categoria!=="todos"||state.busca.trim());
+}
 function renderList() {
   const body = el("tx-body");
   if (!body) return;
+  syncHistoryFilterControls();
   const list = visibleHistoryRows();
   const openDetails=new Set([...body.querySelectorAll("details[data-expense-id][open]")].map(d=>d.dataset.expenseId));
   const focusBefore=document.activeElement;
@@ -5467,6 +5486,17 @@ function downloadCSV(rows, filename) {
 }
 
 /* ---------- Filtros (página Despesas) ---------- */
+function initHistoryTrashShortcut(){
+  // Open the same existing authorized recycle tool; no second data path.
+  const existingTrash=el("finance-trash-open"),historyTrash=el("history-trash-open");
+  if(existingTrash&&historyTrash&&!historyTrash.dataset.wired){
+    historyTrash.dataset.wired="1";
+    historyTrash.hidden=false;
+    historyTrash.addEventListener("click",()=>existingTrash.click());
+    el("finance-trash")?.addEventListener("close",()=>{if(!historyTrash.hidden)historyTrash.focus({preventScroll:true});});
+  }
+}
+
 function initFilters() {
   if (!el("f-mes")) return;
   try {
@@ -5479,8 +5509,7 @@ function initFilters() {
       el("tx-body")?.before(message);
     }
   } catch {}
-  const months = [...new Set(allTx().map((t) => monthOfDate(t.data)))].sort();
-  el("f-mes").innerHTML = `<option value="todos">Todos os meses</option>` + months.map((m) => `<option value="${m}">${monthName(m)}</option>`).join("");
+
   fillSelect("f-categoria-f", ["todos", ...CATEGORIAS]);
   el("f-categoria-f").querySelector("option").textContent = "Todas as categorias";
   fillSelect("f-pagamento-f", ["todos", ...PAGAMENTOS]);
@@ -5499,6 +5528,16 @@ function initFilters() {
     const heading=[...el("tx-body").querySelectorAll("[data-expense-day]")].find(node=>node.dataset.expenseDay===selected);
     heading?.focus({preventScroll:true});heading?.scrollIntoView({block:"start"});
   });
+  el("history-clear-filters")?.addEventListener("click",()=>{
+    Object.assign(state,{mes:"todos",pessoa:"todos",categoria:"todos",pagamento:"todos",cartao:"todos",busca:""});
+    Object.assign(historyView,{recordType:"todos",dayOrder:"recent"});
+    for(const id of ["f-mes","f-pessoa","f-categoria-f","f-pagamento-f","f-cartao-f","history-record-type"])if(el(id))el(id).value="todos";
+    if(el("history-sort"))el("history-sort").value="recent";
+    if(el("history-jump"))el("history-jump").value="";
+    el("f-busca").value="";
+    render();el("f-busca").focus();
+  });
+  initHistoryTrashShortcut();
   el("history-export-results")?.addEventListener("click",()=>{
     const rows=visibleHistoryRows();
     if(rows.length)downloadCSV(rows,"gastos_resultados.csv");
