@@ -28,7 +28,7 @@ async function initExperience() {
   const main = document.querySelector('main');
   if (!main || typeof Store === 'undefined') return;
   const output = textElement('p', '', 'muted');
-  output.id = 'experience-status'; output.setAttribute('role', 'status'); main.append(output);
+  output.id = 'experience-status'; output.setAttribute('role', 'status'); (document.getElementById('gasto-form')||main).append(output);
   const initialLoads = [];
   if (document.getElementById('forecast-content') || document.body.dataset.page === 'contas' || document.getElementById('report-account-totals') || document.getElementById('dashboard-planned-totals')) {
     initialLoads.push(Store.loadContasAll({ reuseCurrent: true }).then(() => syncContasFromStore())
@@ -80,6 +80,8 @@ function renderFavorites() {
     const row = textElement('div', '', 'favorite-row');
     const use = textElement('button', item.local + ' · ' + brl(item.valor), 'btn-ghost'); use.type = 'button';
     use.addEventListener('click', () => {
+      const form=document.getElementById('gasto-form');
+      if(!form||form._readOnlyManualExpense||new URLSearchParams(location.search).has('edit'))return;
       document.getElementById('f-local').value = item.local;
       document.getElementById('f-valor').value = formatMoneyValue(item.valor);
       document.getElementById('f-data').value = todayISO();
@@ -89,6 +91,7 @@ function renderFavorites() {
         const field=document.getElementById(id);field.value='';field.dispatchEvent(new Event('change',{bubbles:true}));
       }
       document.getElementById('f-data').dispatchEvent(new Event('change',{bubbles:true}));
+      const panel=host.closest('details');if(panel)panel.open=false;
       document.getElementById('f-valor').focus();
       featureMessage('Favorito preenchido. Confira e toque em Lançar gasto para registrar.');
     });
