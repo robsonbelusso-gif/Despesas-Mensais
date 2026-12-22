@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/despesas-fixas.html">
 <link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="monthly.css?v=20261218-programadas2">
+<link rel="stylesheet" href="monthly.css?v=20261222-intent1-20261218-programadas2">
 <link rel="stylesheet" href="review.css?v=148">
 <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
@@ -51,18 +51,34 @@
 </nav>
 <main class="programadas-main">
 <p class="error-banner" id="error-banner" role="alert" hidden></p>
-<section class="card finance-page-head programadas-top"><div class="monthly-page-heading"><div><h2>Despesas programadas</h2><p>Organize contas recorrentes, despesas extras e compras parceladas.</p></div><div class="programadas-links"><a class="btn-ghost" href="#cadastro-conta">Ir para cadastro</a><a href="#despesas-cadastradas">Ver despesas</a></div></div></section>
+<section class="card finance-page-head programadas-top"><div class="monthly-page-heading"><div><h2>Despesas programadas</h2><p>Organize contas recorrentes, despesas extras e compras parceladas.</p></div><div class="programadas-links"><a class="btn-ghost" href="#cadastro-conta">Nova despesa</a><a href="#despesas-cadastradas">Ver despesas</a></div></div></section>
+<section class="card monthly-registry" id="despesas-cadastradas" tabindex="-1"><h2>Despesas cadastradas</h2><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted" role="status"></p><div id="mensais-summary" class="monthly-summary" aria-label="Cadastros por classe"></div><div id="mensais-list"></div><p class="monthly-registry-note">Esta lista organiza os cadastros. Para conferir o mês e confirmar pagamentos, abra <a href="contas.html">Contas a pagar</a>.</p></section>
+  <details class="card registration-review" id="registration-review"><summary>Revisar cadastros</summary><div id="registration-review-body"></div></details>
+
+
   <section class="card programadas-cadastro" id="cadastro-conta" tabindex="-1">
     <div class="monthly-form-intro"><h2>Cadastro de despesa</h2><p>Confirme o pagamento depois, em Contas a pagar.</p></div><nav class="finance-launch-choices" aria-label="Tipo de lançamento"><a href="lancar.html"><strong>Gasto avulso</strong><small>Mercado, combustível e outras compras do dia.</small></a><a href="despesas-fixas.html#cadastro-conta" aria-current="page"><strong>Despesa programada</strong><small>Contas mensais, valores variáveis e parcelas.</small></a></nav>
     <form id="conta-form">
       <input type="hidden" id="f-conta-edit-id" value="">
       <fieldset class="monthly-form-section"><legend>Despesa</legend>
-      <div class="row">
-        <div><label for="f-conta-desc">Descrição</label><input id="f-conta-desc" placeholder="Ex.: Aluguel ou geladeira" required></div>
-        <div><label for="f-conta-total">Valor total (R$)</label><input id="f-conta-total" inputmode="decimal" placeholder="0,00" required></div>
+      <div class="monthly-intent">
+        <label for="conta-intencao">O que você quer cadastrar?</label>
+        <select id="conta-intencao" required aria-describedby="conta-cobranca-ajuda">
+          <option value="" selected disabled>Escolha o tipo de despesa</option>
+          <option value="fixed">Conta fixa mensal</option>
+          <option value="variable">Conta mensal com valor a confirmar</option>
+          <option value="single">Gasto único</option>
+          <option value="installment">Compra parcelada</option>
+        </select>
+        <p id="conta-cobranca-ajuda" class="monthly-form-hint">Escolha o tipo antes de cadastrar a despesa.</p>
       </div>
       <div class="row">
-        <div><label for="f-conta-classe">Tipo de despesa</label><select id="f-conta-classe">
+        <div><label for="f-conta-desc">Descrição</label><input id="f-conta-desc" placeholder="Ex.: Aluguel ou geladeira" required></div>
+        <div><label for="f-conta-total" id="conta-valor-label">Valor (R$)</label><input id="f-conta-total" inputmode="decimal" placeholder="0,00" required></div>
+      </div>
+      <details class="monthly-form-details" id="conta-classificacao"><summary id="conta-classificacao-resumo">Classificação detalhada</summary>
+      <div class="row">
+        <div><label for="f-conta-classe">Classificação da despesa</label><select id="f-conta-classe">
           <option value="Fixa">Fixa</option>
           <option value="Variável">Variável</option>
           <option value="Extra">Extra</option>
@@ -72,7 +88,7 @@
           <option value="Parcelado">Parcelada</option>
         </select></div>
       </div>
-      <p id="conta-cobranca-ajuda" class="monthly-form-hint">Aluguel: escolha Fixa se o valor se repete. Luz: escolha Variável e marque a opção abaixo pra confirmar o valor a cada mês.</p>
+      </details>
       <div class="monthly-form-hint" id="conta-fixa-vigencia-row" hidden><label for="f-conta-fixa-vigencia">Novo valor a partir de</label><input id="f-conta-fixa-vigencia" type="month" aria-describedby="conta-fixa-vigencia-nota"><p id="conta-fixa-vigencia-nota" class="muted">Os meses anteriores e as baixas não mudam.</p></div>
       <div class="monthly-form-hint" id="conta-recorrente-row" hidden><label class="purchase-choice"><input id="f-conta-recorrente" type="checkbox" aria-describedby="conta-recorrente-nota"> Repetir todo mês com valor a confirmar</label><p id="conta-recorrente-nota" class="muted"></p></div>
       <div><label for="f-conta-gasto-categoria">Categoria do gasto</label><select id="f-conta-gasto-categoria" required></select></div>
@@ -84,7 +100,7 @@
       <fieldset class="monthly-form-section"><legend>Pagamento</legend>
       <div class="row" id="conta-payment-fields">
         <div><label for="f-conta-forma">Meio de pagamento</label><select id="f-conta-forma"><option value="">Escolha a forma</option><option>Pix</option><option>Boleto</option><option>Crédito</option><option>Débito</option><option>Débito automático</option><option>Dinheiro</option><option>Outro</option></select></div>
-        <div><label for="f-conta-pagamento">Conta ou cartão</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Escolha ou digite" aria-describedby="conta-cartao-ajuda"><datalist id="conta-pagamento-list"></datalist></div>
+        <div><label for="f-conta-pagamento" id="conta-pagamento-label">Conta ou cartão</label><input id="f-conta-pagamento" list="conta-pagamento-list" placeholder="Escolha ou digite" aria-describedby="conta-cartao-ajuda"><datalist id="conta-pagamento-list"></datalist></div>
       </div>
       <p class="monthly-form-hint" id="conta-cartao-ajuda">No crédito, selecione um <a href="cartoes.html">cartão deste espaço</a>.</p>
       <details class="monthly-form-details">
@@ -115,7 +131,7 @@
       </div>
       </fieldset>
       <div class="actions monthly-form-actions">
-        <button class="btn" id="conta-submit-btn" type="submit">Adicionar despesa mensal</button>
+        <button class="btn" id="conta-submit-btn" type="submit">Cadastrar despesa</button>
         <button class="btn-ghost" id="conta-cancel-edit" type="button">Cancelar</button>
       </div>
     </form>
@@ -123,8 +139,6 @@
     <p class="muted">Editar ou excluir o cadastro não apaga os gastos já registrados no Histórico.</p>
   </section>
 
-<section class="card monthly-registry" id="despesas-cadastradas" tabindex="-1"><h2>Despesas cadastradas</h2><p id="mensais-review" class="error-banner" role="status" hidden></p><p id="mensais-count" class="muted" role="status"></p><div id="mensais-summary" class="monthly-summary" aria-label="Cadastros por classe"></div><div id="mensais-list"></div><p class="monthly-registry-note">Esta lista organiza os cadastros. Para conferir o mês e confirmar pagamentos, abra <a href="contas.html">Contas a pagar</a>.</p></section>
-  <details class="card registration-review" id="registration-review"><summary>Revisar cadastros</summary><div id="registration-review-body"></div></details>
 
 </main>
 <footer>Sodotarp Finance</footer>
@@ -135,7 +149,8 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-adminsuporte1-metas1-form1-historico2-onboard1"></script>
+<script src="app.js?v=20261222-adminsuporte1-metas1-form1-historico2-onboard1-intent1"></script>
+<script src="programadas-ux.js?v=20261222-intent1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
