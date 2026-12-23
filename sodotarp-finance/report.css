@@ -69,3 +69,33 @@
 .report-view-context{margin-top:8px;padding-top:4px}
 .report-view-context>a{display:inline-flex;align-items:center;min-height:44px;color:#953706;text-underline-offset:2px;font-size:.88rem;font-weight:600}
 .report-view-context .report-route-help{margin-top:0;padding-top:0}
+
+/* Exportação local: imprime apenas o documento preparado no clique/beforeprint. */
+.report-print-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
+.report-print-actions button{min-height:44px;white-space:normal;text-align:center}
+.report-print-actions span{flex:1 1 18rem;min-width:0;font-size:.82rem;line-height:1.45}
+#report-print-status{flex:1 1 100%;margin:0}
+#report-print-document{display:none}
+@page{size:A4 portrait;margin:13mm}
+@media print{
+  html,body[data-page="relatorio"]{display:block!important;width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:0!important;padding:0!important;background:#fff!important;color:#111!important}
+  body[data-page="relatorio"]::before,body[data-page="relatorio"]::after,body[data-page="relatorio"]>:not(#report-print-document){display:none!important}
+  body[data-page="relatorio"] #report-print-document{display:block!important;position:static!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;font:10.5pt/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#111;background:#fff;overflow:visible!important}
+  #report-print-document *{box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
+  #report-print-document h1{font-size:20pt;line-height:1.2;margin:0 0 2mm;color:#242424}
+  #report-print-document h2{font-size:13pt;line-height:1.3;margin:5mm 0 2mm;break-after:avoid;page-break-after:avoid;color:#242424}
+  #report-print-document p{margin:1.5mm 0;color:#333;font-size:9.5pt;line-height:1.4}
+  #report-print-document .print-context{border-top:2px solid #a84608;border-bottom:1px solid #bdbdbd;padding:2mm 0;margin-bottom:3mm}
+  #report-print-document table{display:table!important;width:100%;border-collapse:collapse;table-layout:fixed;margin:1mm 0 3mm;overflow:visible}
+  #report-print-document thead{display:table-header-group!important}
+  #report-print-document tbody{display:table-row-group!important}
+  #report-print-document tr{display:table-row!important;break-inside:avoid;page-break-inside:avoid}
+  #report-print-document th,#report-print-document td{display:table-cell!important;border:1px solid #bbb;padding:1.8mm 2mm;text-align:left;vertical-align:top;font:9pt/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#111}
+  #report-print-document th{font-weight:700;background:#f1f1f1}
+  #report-print-document table:not(.print-summary) th:last-child,#report-print-document table:not(.print-summary) td:last-child{text-align:right;width:27%;font-variant-numeric:tabular-nums}
+  #report-print-document .print-summary th:first-child{width:33%}
+  #report-print-document .print-details th:first-child{width:25%}
+  #report-print-document .print-details th:last-child,#report-print-document .print-details td:last-child{width:20%!important}
+  #report-print-document .print-meta{display:block;color:#3a3a3a;font-size:8pt;margin-top:1mm}
+  #report-print-document .print-note{font-size:8.5pt}
+}
