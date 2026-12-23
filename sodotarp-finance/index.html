@@ -62,7 +62,8 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
  body[data-page="dashboard"]>main{width:100%;max-width:none;min-width:0;margin:0;padding-inline:clamp(16px,1.6vw,30px)}
 }
 
-</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="onboarding.css?v=1"><script src="onboarding.js?v=1-context1" defer></script></head>
+</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="onboarding.css?v=1"><script src="onboarding.js?v=1-context1" defer></script><link rel="stylesheet" href="design-dashboard-v4.css?v=1" media="screen">
+</head>
 <body data-page="dashboard">
 <header>
   <h1>💰 Sodotarp Finance</h1>
@@ -164,6 +165,25 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
   <section class="dashboard-analysis" id="dashboard-visuals" aria-labelledby="dashboard-visuals-title">
     <h2 id="dashboard-visuals-title" class="dashboard-accessible-text">Gastos em gráficos</h2>
     <div class="dashboard-visual-grid">
+      <div class="dashboard-visual-column" style="grid-column:1/-1">
+        <section class="card dashboard-visual" data-dashboard-chart="monthly" aria-labelledby="dashboard-title-monthly">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-monthly">Evolução mensal</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Evolução mensal">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-monthly">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-monthly">Tabela</button>
+            </div>
+          </header>
+          <p class="muted dashboard-visual-note">Até seis meses, terminando no mês escolhido.</p>
+          <div id="dashboard-graph-monthly">
+            <p class="dashboard-month-readout" id="dashboard-month-readout" role="status"></p>
+            <div class="vbars dashboard-chart-scroll" id="dashboard-month-bars"></div>
+          </div>
+          <div class="dashboard-visual-table" id="dashboard-table-monthly" hidden>
+            <table aria-label="Evolução mensal"><thead><tr><th scope="col">Mês</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+      </div>
       <div class="dashboard-visual-column">
         <section class="card dashboard-visual" data-dashboard-chart="categories" aria-labelledby="dashboard-title-categories">
           <header class="dashboard-visual-header">
@@ -195,25 +215,7 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
           </div>
         </section>
       </div>
-      <div class="dashboard-visual-column" style="grid-column:1/-1">
-        <section class="card dashboard-visual" data-dashboard-chart="monthly" aria-labelledby="dashboard-title-monthly">
-          <header class="dashboard-visual-header">
-            <h3 id="dashboard-title-monthly">Evolução mensal</h3>
-            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Evolução mensal">
-              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-monthly">Gráfico</button>
-              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-monthly">Tabela</button>
-            </div>
-          </header>
-          <p class="muted dashboard-visual-note">Até seis meses, terminando no mês escolhido.</p>
-          <div id="dashboard-graph-monthly">
-            <p class="dashboard-month-readout" id="dashboard-month-readout" role="status"></p>
-            <div class="vbars dashboard-chart-scroll" id="dashboard-month-bars"></div>
-          </div>
-          <div class="dashboard-visual-table" id="dashboard-table-monthly" hidden>
-            <table aria-label="Evolução mensal"><thead><tr><th scope="col">Mês</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
-          </div>
-        </section>
-      </div>
+
     </div>
   </section>
 
