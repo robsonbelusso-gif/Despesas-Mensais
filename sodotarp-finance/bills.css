@@ -80,3 +80,37 @@ body[data-page="contas"] > main{box-sizing:border-box;width:100%;min-width:0;max
  .bills-line[data-bill-state="unconfirmed"]>.bill-month-value{grid-column:1/4;grid-row:2;width:100%;max-width:390px}
  .bills-line[data-bill-state="unconfirmed"]>.bills-line-detail{grid-row:3}
 }
+
+/* Agenda: compact summary first; expand only to explore calendar dates. */
+.bills-agenda > summary{display:flex;justify-content:space-between;align-items:center;gap:6px 12px;flex-wrap:wrap;list-style:none}
+.bills-agenda > summary::-webkit-details-marker{display:none}
+.bills-agenda > summary>span:first-child::before{content:"▸";display:inline-block;margin-right:.5rem;color:var(--green)}
+.bills-agenda[open] > summary>span:first-child::before{content:"▾"}
+#bills-agenda-summary{font-size:.85rem;font-weight:500}
+.bills-agenda-note{margin:0 0 12px;font-size:.82rem}
+.bills-agenda-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.bills-agenda-legend{display:flex;align-items:center;gap:12px;font-size:.8rem;margin:0 0 7px;flex-wrap:wrap}
+.agenda-dot{display:inline-block;width:.65em;height:.65em;border-radius:50%;background:var(--green);margin-right:.15em}
+.agenda-dot.is-overdue{background:var(--danger)}
+.bills-agenda-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;align-items:stretch}
+.bills-agenda-weekday{text-align:center;font-size:.8rem;color:var(--muted)}
+.bills-agenda-date{border:1px solid var(--line);border-radius:7px;background:var(--surface-muted);color:inherit;min-width:0;min-height:44px;padding:3px 0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;font:inherit;font-size:.85rem;line-height:1.15;cursor:pointer}
+.bills-agenda-date[aria-current=date]>span{font-weight:800;text-decoration:underline;text-underline-offset:2px}
+.bills-agenda-date[aria-pressed=true]{outline:2px solid var(--green);outline-offset:-2px;font-weight:750}
+.bills-agenda-date:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.bills-agenda-count{font-size:.72rem;font-weight:750;color:#fff;background:var(--green);border-radius:12px;padding:1px 4px}
+.bills-agenda-date.has-overdue .bills-agenda-count{background:var(--danger)}
+.bills-agenda-day{min-width:0;min-height:80px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-muted)}
+.bills-agenda-day>h3{margin:0;font-size:1rem}
+.bills-agenda-day>p{font-size:.85rem;margin:5px 0 8px}
+.bills-agenda-list{list-style:none;margin:0;padding:0}
+.bills-agenda-list>li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.bills-agenda-list>li>div{min-width:0;overflow-wrap:anywhere}
+.bills-agenda-list strong,.bills-agenda-list small{display:block}
+.bills-agenda-list small{font-size:.8rem;margin-top:3px}
+.agenda-status-overdue{color:var(--danger)}
+.bills-agenda-list button{min-height:44px;flex:0 0 auto;padding:6px 9px;font-size:.82rem;white-space:normal}
+.bills-agenda-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.bills-agenda-links>*{display:inline-flex;min-height:44px;align-items:center;font-size:.85rem;text-decoration:none}
+#bills-reminders{scroll-margin-top:18px}
+@media(min-width:900px){.bills-agenda-layout{grid-template-columns:minmax(280px,1fr) minmax(0,1fr)}}
