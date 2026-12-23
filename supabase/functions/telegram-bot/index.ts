@@ -1475,6 +1475,24 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
     query.startDay?!t._paymentVirtual&&t.data>=query.startDay&&t.data<=query.endDay:t.data?.slice(0,7)===query.month
    )&&(!query.category||(t.categoria||'Outros')===query.category));
    const currentToToday=query.mode==='compare'?tx.filter(t=>t.data<=botToday()):tx;
+   // A baixa conserva competência e estado; sem snapshot o valor cadastral
+   // de hoje é apenas estimativa, inclusive em competências históricas.
+   const legacyAccounts=new Map(normalized.map(c=>[c.id,c]));
+   const legacyKeys=new Set(payments.filter(p=>p.valor_pago==null).map(p=>p.conta_id+":"+p.mes));
+   const isEstimated=t=>t._paymentVirtual&&legacyKeys.has(t._paymentConta+":"+t.data.slice(0,7));
+   const legacyReport=(month,rows)=>{
+    const unknown=payments.filter(p=>{
+     const c=legacyAccounts.get(p.conta_id);
+     return c&&p.mes===month&&p.valor_pago==null&&(!query.category||
+      (p.categoria_gasto_paga==="Manutenção Veicular"&&CATEGORIAS_VEICULARES.includes(c.categoria_gasto)?c.categoria_gasto:p.categoria_gasto_paga||c.categoria_gasto||"Outros")===query.category);
+    }).length;
+    const estimates=rows.filter(isEstimated),estimated=estimates.reduce((sum,t)=>sum+Math.round(Number(t.valor)*100),0)/100;
+    if(!unknown&&!estimates.length)return "";
+    let note="\n\nAtenção: "+unknown+" baixa(s) antiga(s) sem valor registrado nesta competência.";
+    if(estimates.length)note+=" O total inclui "+botMoney(estimated)+" de estimativa pelo valor cadastral atual, não de pagamento comprovado.";
+    else note+=" Nenhuma estimativa de baixa sem valor foi somada neste recorte.";
+    return note+" Alterações no cadastro podem mudar o resumo histórico. Consulte /baixas para valores de baixa conhecidos.";
+   };
    const total=currentToToday.reduce((s,t)=>s+Math.round(Number(t.valor)*100),0)/100,byCategory=new Map<string,number>();
    for(const t of tx)byCategory.set(t.categoria||'Outros',(byCategory.get(t.categoria||'Outros')||0)+Math.round(Number(t.valor)*100));
    if(query.startDay&&query.endDay){
@@ -1489,12 +1507,14 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
       .filter(t=>t.data?.slice(0,7)===prev&&(!query.category||(t.categoria||'Outros')===query.category))
       .reduce((n,t)=>n+Math.round(Number(t.valor)*100),0)/100;
     const delta=Math.round((total-prevTotal)*100)/100;
+    const prevRows=ledger.transactions.filter(t=>t.data?.slice(0,7)===prev&&(!query.category||(t.categoria||'Outros')===query.category));
+    const currentLegacy=legacyReport(query.month,currentToToday),prevLegacy=legacyReport(prev,prevRows);
     resultText='<b>Comparação de gastos · '+(query.space==='casal'?'Casal':'Pessoal')+'</b>'
       +(query.category?' · '+escHtml(query.category):'')
       +'\n\n'+query.month.slice(5)+'/'+query.month.slice(0,4)+' (até '+botBRDate(botToday())+'): <b>'+botMoney(total)+'</b>'
       +'\n'+prev.slice(5)+'/'+prev.slice(0,4)+' (mês completo): <b>'+botMoney(prevTotal)+'</b>'
-      +'\nDiferença: <b>'+botMoney(Math.abs(delta))+'</b> '+(delta>0?'a mais até agora':delta<0?'a menos até agora':'(totais iguais)')
-      +'\n\nO mês atual ainda pode mudar. Não é saldo nem previsão.';
+      +'\nDiferença'+(currentLegacy||prevLegacy?' estimada':'')+': <b>'+botMoney(Math.abs(delta))+'</b> '+(delta>0?'a mais até agora':delta<0?'a menos até agora':'(totais iguais)')
+      +'\n\nO mês atual ainda pode mudar. Não é saldo nem previsão.'+(currentLegacy?'\n'+query.month+currentLegacy:'')+(prevLegacy?'\n'+prev+prevLegacy:'');
    }else if(query.mode==='latest'){
     const latest=tx.filter(t=>!t._paymentVirtual&&t.data<=botToday()).sort((a,b)=>String(b.data).localeCompare(String(a.data))||String(b.hora||"").localeCompare(String(a.hora||""))||String(a.id).localeCompare(String(b.id))).slice(0,5);
     resultText=heading.replace("Gasto realizado","Últimos gastos lançados")+"\n\n"+(latest.length?latest.map(t=>"• "+botBRDate(t.data)+" · <b>"+botMoney(t.valor)+"</b> · "+escHtml(String(t.local||"Sem descrição").slice(0,100))).join("\n"):"Nenhum gasto lançado nesse recorte.")
@@ -1503,10 +1523,10 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
     const top=tx.slice().sort((a,b)=>Number(b.valor)-Number(a.valor)||String(b.data).localeCompare(String(a.data))||String(a.id).localeCompare(String(b.id))).slice(0,5);
     resultText=heading.replace('Gasto realizado','Maiores gastos realizados')+'\n\n'
        +(top.length?top.map(t=>'• <b>'+botMoney(t.valor)+'</b> · '+escHtml(String(t.local||'Sem descrição').slice(0,100))
-          +' · '+(t._paymentVirtual?'baixa de '+t.data.slice(5,7)+'/'+t.data.slice(0,4):botBRDate(t.data))).join('\n')
+          +' · '+(t._paymentVirtual?'baixa de '+t.data.slice(5,7)+'/'+t.data.slice(0,4):botBRDate(t.data))+(isEstimated(t)?' · estimativa (baixa sem valor registrado)':'')).join('\n')
           +'\n\nTotal do período: <b>'+botMoney(total)+'</b>':'Nenhum gasto registrado nesse recorte.')
-       +'\n\nContas pagas sem lançamento correspondente entram uma vez; parcelas de compras já lançadas não são repetidas.';
-   }else resultText=heading+'\n\nTotal: <b>'+botMoney(total)+'</b>'+(query.category?'':'\n'+[...byCategory].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([category,value])=>'• '+escHtml(category)+': '+botMoney(value/100)).join('\n'))+'\n\nInclui gastos e contas pagas sem correspondência, sem repetir parcelas de compras já lançadas. Não é saldo bancário.';
+       +'\n\nContas pagas sem lançamento correspondente entram uma vez; parcelas de compras já lançadas não são repetidas.'+legacyReport(query.month,tx);
+   }else resultText=heading+'\n\nTotal: <b>'+botMoney(total)+'</b>'+(query.category?'':'\n'+[...byCategory].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([category,value])=>'• '+escHtml(category)+': '+botMoney(value/100)).join('\n'))+'\n\nInclui gastos e contas pagas sem correspondência, sem repetir parcelas de compras já lançadas. Não é saldo bancário.'+legacyReport(query.month,tx);
   }
   } // demais consultas
   // Credenciais de serviço: revalida vínculo, acesso e chat antes de divulgar valores.
