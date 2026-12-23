@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/contas.html">
 <link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="bills.css?v=20261218-contas-ampla1">
+<link rel="stylesheet" href="bills.css?v=20261222-agenda1">
 <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
 <link rel="manifest" href="manifest.json?v=finance-home-1">
@@ -77,6 +77,19 @@
     <p class="muted" id="atualizado-em" role="status"></p>
   </section>
 
+  <details class="card bills-section bills-agenda" id="bills-agenda" hidden>
+    <summary><span>Agenda de vencimentos</span><span id="bills-agenda-summary" class="muted"></span></summary>
+    <p class="bills-agenda-note muted">Contas programadas sem baixa no mês e espaço escolhidos, respeitando o filtro acima. Compras avulsas e o total das faturas de cartão ficam de fora.</p>
+    <div class="bills-agenda-layout">
+      <div>
+        <p class="bills-agenda-legend muted"><span><b class="agenda-dot is-overdue"></b> Vencidas</span><span><b class="agenda-dot is-upcoming"></b> A vencer</span></p>
+        <div id="bills-agenda-grid" class="bills-agenda-grid" role="group" aria-label="Datas de vencimento"></div>
+      </div>
+      <div id="bills-agenda-day" class="bills-agenda-day" aria-live="polite"></div>
+    </div>
+    <div class="bills-agenda-links"><button type="button" class="btn-ghost" id="bills-agenda-reminders">Ajustar avisos no app</button><a class="btn-ghost" href="cartoes.html">Conferir faturas de cartão</a></div>
+  </details>
+
   <div id="contas-msg" class="muted" role="status" aria-atomic="true" tabindex="-1"></div>
   <section class="card bills-section" id="bills-reconciliation" aria-label="Conferir pagamentos" hidden></section>
   <div id="bills-empty-month" class="card" role="status" hidden></div>
@@ -96,7 +109,7 @@
     <section class="bills-extra-section"><h3>Por tipo de despesa</h3><div class="kpis" id="account-class-totals"></div><p class="muted">Totais de fixas, variáveis e extras no espaço aberto, sem aplicar o filtro acima. Não incluem gastos avulsos nem contas sem valor.</p></section>
   </details>
 
-  <details class="card"><summary>Lembretes de vencimento</summary>
+  <details class="card" id="bills-reminders"><summary>Lembretes de vencimento</summary>
     <form id="reminder-form">
       <label class="check"><input type="checkbox" id="reminders-enabled"> Mostrar avisos de vencimento neste espaço</label>
       <label for="reminders-days">Avisar com quantos dias de antecedência?</label><input id="reminders-days" type="number" min="0" max="14" value="3">
@@ -114,12 +127,13 @@
 <script src="couple-budget.js?v=20261218-entradas-vigencia1"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-onboard1"></script>
+<script src="bills-agenda.js?v=20261222-agenda1"></script>
+<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-onboard1-agenda1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
 <script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
-<script src="experience.js?v=153"></script>
+<script src="experience.js?v=153-agenda1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
