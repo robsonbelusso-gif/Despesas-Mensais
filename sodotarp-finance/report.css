@@ -99,3 +99,46 @@
   #report-print-document .print-meta{display:block;color:#3a3a3a;font-size:8pt;margin-top:1mm}
   #report-print-document .print-note{font-size:8.5pt}
 }
+
+/* Onde gastei: a mesma leitura das outras barras do relatório.
+   O laranja, o percentual real e os controles continuam intactos. */
+@media screen{
+  body[data-page="relatorio"] .report-category-breakdown{container-type:inline-size;min-width:0}
+  body[data-page="relatorio"] .report-category-row{
+    grid-template-columns:minmax(0,1fr) minmax(0,min(54%,13.5rem));
+    column-gap:10px;row-gap:3px;align-items:center;min-width:0;
+  }
+  body[data-page="relatorio"] .report-category-line{display:contents}
+  body[data-page="relatorio"] .report-category-line strong:first-child{
+    grid-column:1/-1;grid-row:1;text-align:left;min-width:0
+  }
+  body[data-page="relatorio"] .report-category-line strong:last-child{
+    grid-column:2;grid-row:2;justify-self:stretch;text-align:right;
+    min-width:0;max-width:none;overflow-wrap:anywhere
+  }
+  body[data-page="relatorio"] .report-category-meter{
+    grid-column:1;grid-row:2/span 2;align-self:center;
+    min-width:0;width:100%;height:12px
+  }
+  body[data-page="relatorio"] .report-category-row small{
+    grid-column:2;grid-row:3;min-width:0;text-align:right;
+    overflow-wrap:anywhere;line-height:1.25
+  }
+  @container (min-width:420px){
+    body[data-page="relatorio"] .report-category-row{
+      grid-template-columns:minmax(0,1fr) minmax(72px,1.25fr) minmax(0,clamp(140px,36%,216px))
+    }
+    body[data-page="relatorio"] .report-category-line strong:first-child{
+      grid-column:1;grid-row:1/span 2
+    }
+    body[data-page="relatorio"] .report-category-meter{
+      grid-column:2;grid-row:1/span 2;height:14px
+    }
+    body[data-page="relatorio"] .report-category-line strong:last-child{
+      grid-column:3;grid-row:1
+    }
+    body[data-page="relatorio"] .report-category-row small{
+      grid-column:3;grid-row:2
+    }
+  }
+}
