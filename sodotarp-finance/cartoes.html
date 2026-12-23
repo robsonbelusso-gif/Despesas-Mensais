@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
 <link rel="stylesheet" href="tools.css?v=147">
 <link rel="stylesheet" href="cards.css?v=20261222-faturas3">
+<link rel="stylesheet" href="bank-reconciliation.css?v=1">
 <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
 <link rel="manifest" href="manifest.json?v=finance-home-1">
@@ -115,6 +116,33 @@
     <p class="muted">Só o nome, o banco e de quem é o cartão — sem número, sem senha, sem dados sensíveis.</p>
     </details>
   </section>
+  <section class="card" id="bank-reconciliation" hidden aria-labelledby="bank-reconciliation-title">
+    <details id="bank-reconciliation-details">
+      <summary id="bank-reconciliation-title">Conferência de saldos bancários</summary>
+      <p class="muted">Sem conexão com bancos. Informe o saldo do extrato no fim de uma data e registre movimentos posteriores. Este controle não altera receitas, gastos, faturas nem a sobra prevista.</p>
+      <p id="bank-scope" class="muted"></p>
+      <button type="button" class="btn-ghost" id="bank-load">Atualizar conferência</button>
+      <p id="bank-status" role="status" aria-live="polite"></p>
+      <div id="bank-data" hidden>
+        <h3>Estimativa dos movimentos registrados</h3><strong id="bank-total"></strong>
+        <p class="muted">Não é o saldo atual do banco. Cada conta mostra o último saldo que você informou, a data e a estimativa. A soma pode incluir datas diferentes.</p>
+        <div id="bank-accounts"></div>
+        <h3>Conferir e registrar</h3>
+        <form id="bank-form">
+          <label for="bank-action">O que deseja fazer?</label>
+          <select id="bank-action"><option value="observe">Informar saldo do extrato</option><option value="in">Registrar entrada no extrato</option><option value="out">Registrar saída no extrato</option><option value="transfer">Transferência entre contas do espaço</option><option value="account">Cadastrar conta de saldo (separada dos cartões)</option></select>
+          <div id="bank-fields"></div><p id="bank-help" class="muted"></p>
+          <button type="submit" class="btn">Revisar</button>
+        </form>
+        <section id="bank-review" hidden>
+          <h3>Confirme a operação</h3><p id="bank-confirm-text"></p>
+          <button type="button" class="btn" id="bank-confirm">Confirmar registro</button>
+          <button type="button" class="btn-ghost" id="bank-cancel">Cancelar</button>
+        </section>
+        <details id="bank-history-details"><summary>Histórico de conferência</summary><div id="bank-history"></div></details>
+      </div>
+    </details>
+  </section>
 </main>
 <footer>Sodotarp Finance</footer>
 <script src="config.js?v=77"></script>
@@ -124,12 +152,13 @@
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-context1-onboard1"></script>
+<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-context1-onboard1-bank1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
 <script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
 <script src="experience.js?v=20261222-faturas3"></script>
+<script src="bank-reconciliation.js?v=1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>

@@ -1,0 +1,14 @@
+#bank-reconciliation[hidden],#bank-reconciliation [hidden]{display:none!important}
+#bank-reconciliation #bank-accounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:14px 0}
+#bank-reconciliation .bank-account{min-width:0;border:1px solid var(--line,#ddd);border-radius:10px;padding:12px}
+#bank-reconciliation .bank-account h4{margin:0 0 8px;overflow-wrap:anywhere}
+#bank-reconciliation dt{font-size:.9rem;color:var(--muted,#575757)}
+#bank-reconciliation dd{font-weight:600;margin:2px 0 10px;overflow-wrap:anywhere}
+#bank-reconciliation #bank-total{display:block;font-size:1.65rem;overflow-wrap:anywhere}
+#bank-reconciliation #bank-fields label{display:block;margin:12px 0 4px}
+#bank-reconciliation input,#bank-reconciliation select{max-width:100%;min-height:44px;width:100%}
+#bank-reconciliation button{min-height:44px;white-space:normal}
+#bank-reconciliation #bank-review{margin:12px 0;border:1px solid #dbb491;border-radius:10px;padding:12px;background:#fff4e9;color:#262626}
+#bank-reconciliation #bank-history ul{padding-left:20px;overflow-wrap:anywhere}
+#bank-reconciliation #bank-history li{padding:5px 0}
+#bank-reconciliation #bank-scope,#bank-reconciliation #bank-status{overflow-wrap:anywhere}
