@@ -61,7 +61,7 @@
     const save=get("save"), ajustes=get("ajustes"), excecao=get("excecao"), historico=get("historico");
     const repeat=get("repetir"), editIncome=get("editar-entrada"), deleteIncome=get("excluir-entrada"), undoIncome=get("desfazer-entrada");
     const acceptProjected=get("confirmar-prevista");
-    const content=get("conteudo"), loading=get("carregando");
+    const content=get("conteudo"), loading=get("carregando"), retry=get("retry");
     const expenses=["das","assinaturas"];
     const monthSelect=get("mes-visivel"), yearSelect=get("ano"), prev=get("anterior"), next=get("proximo"), current=get("atual");
     const fmt=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
@@ -194,7 +194,8 @@
     });
     async function load(){
       const seq=++serial, selected=month.value;
-      if(!validMonth(selected)){status.textContent="Selecione um mês válido.";return;}
+      if(!validMonth(selected)){status.textContent="Selecione um mês válido.";return false;}
+      if(retry)retry.hidden=true;
       // Conserva a altura anterior enquanto os dados chegam, sem expor valores do mês errado.
       content.style.minHeight=content.offsetHeight+"px";
       content.setAttribute("aria-busy","true");
@@ -208,12 +209,12 @@
           client.from("finance_mei_historico").select("mes,conteudo").eq("user_id",uid).lte("mes",date).order("mes",{ascending:false}).limit(1).maybeSingle(),
           client.from("finance_mei_mensal").select("mes,entrada_repetir_cent").eq("user_id",uid).eq("entrada_regra",true).lt("mes",date).order("mes",{ascending:false}).limit(1).maybeSingle(),
         ]);
-        if(seq!==serial)return;
+        if(seq!==serial)return false;
         if(error||archiveError||ruleError)throw error||archiveError||ruleError;
         if(archive?.mes===date){
           loaded=selected;renderHistorico(archive.conteudo);
           status.textContent="Mês importado. Os valores originais foram preservados.";
-          return;
+          return true;
         }
         form.hidden=false;
         loaded=selected;
@@ -233,7 +234,12 @@
         ajustes.open=!inherited;
         status.textContent=saved&&income.manual?"Mês salvo.":inherited?"Ajustes sugeridos do último mês. Informe a entrada.":"Primeiro mês: confira os ajustes e informe o percentual.";
       }catch{
-        if(seq===serial)status.textContent="Não consegui carregar o mês. Verifique a conexão e atualize a página.";
+        if(seq===serial){
+          form.hidden=true;historico.hidden=true;loaded="";saved=null;
+          status.textContent=retry?"Não consegui carregar o mês. Verifique a conexão e tente novamente.":"Não consegui carregar o mês. Verifique a conexão e atualize a página.";
+          if(retry)retry.hidden=false;
+        }
+        return false;
       }finally{
         if(seq===serial){
           loading.hidden=true;
@@ -242,7 +248,9 @@
         }
       }
       render();
+      return true;
     }
+    retry?.addEventListener("click",()=>{if(!writing)load();});
     fields.forEach((f,i)=>f.addEventListener("input",()=>{if(i===0)incomeDirty=true;dirty=true;render();}));
     repeat.addEventListener("change",()=>{dirty=true;render();});
     editIncome.addEventListener("click",()=>{editing=true;render();fields[0].focus();fields[0].select();});
@@ -295,8 +303,8 @@
       lock(true);
       try{
         await writeMonth(patch);
-        await load();
-        status.textContent=kind==="delete"?"Entrada excluída só neste mês.":"Última alteração de entrada desfeita.";
+        if(await load())status.textContent=kind==="delete"?"Entrada excluída só neste mês.":"Última alteração de entrada desfeita.";
+        else status.textContent="Alteração salva, mas não consegui recarregar o mês. "+(retry?"Tente carregar novamente.":"Atualize a página.");
       }catch{status.textContent="Não alterei a entrada. Atualize a página para conferir se o mês mudou em outra aba.";}
       finally{lock(false);}
     }
@@ -320,8 +328,8 @@
       lock(true);
       try{
         await writeMonth(row);
-        await load();
-        status.textContent=repeatChanged?(repeat.checked?"Repetição salva a partir do próximo mês.":"Repetição interrompida a partir do próximo mês."):"Mês salvo.";
+        if(await load())status.textContent=repeatChanged?(repeat.checked?"Repetição salva a partir do próximo mês.":"Repetição interrompida a partir do próximo mês."):"Mês salvo.";
+        else status.textContent="Mês salvo, mas não consegui recarregar os dados. "+(retry?"Tente carregar novamente.":"Atualize a página.");
       }catch{status.textContent="Não consegui salvar. Teus valores continuam na tela; confira se esse mês mudou em outra aba.";}
       finally{lock(false);}
     });
