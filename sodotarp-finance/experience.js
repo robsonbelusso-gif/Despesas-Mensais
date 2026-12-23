@@ -138,13 +138,15 @@ function renderReminders() {
   const endISO = `${end.getFullYear()}-${String(end.getMonth()+1).padStart(2,'0')}-${String(end.getDate()).padStart(2,'0')}`;
   const months = [...new Set([today.slice(0,7), endISO.slice(0,7)])];
   const items = months.flatMap((month) => unpaidAccounts(month).map(({ conta, state }) => ({ conta,
-    date: dueDateForMonth(month, Number(conta.dia)), overdue: state.vencida })) )
-    .filter((item) => item.date <= endISO);
+    date: billDueDate(conta, month), overdue: state.vencida,
+    value: valorContaNoMes(conta, month, contasPag) })) )
+    .filter((item) => item.date <= endISO)
+    .sort((a,b) => a.date.localeCompare(b.date) || a.conta.descricao.localeCompare(b.conta.descricao, "pt-BR"));
   if (!items.length) { banner?.remove(); return; }
   if (!banner) { banner = textElement('section', '', 'card'); banner.id = 'due-reminders'; document.querySelector('main').prepend(banner); }
   banner.replaceChildren(textElement('h2', 'Vencimentos próximos'));
   const list = document.createElement('ul');
-  for (const item of items) list.append(textElement('li', `${item.conta.descricao} · ${brl(item.conta.valor_parcela)} · ${formatISODate(item.date)}${item.overdue || item.date < today ? ' · vencida' : ''}`));
+  for (const item of items) list.append(textElement('li', `${item.conta.descricao} · ${item.value==null?'Valor a confirmar':brl(item.value)} · ${formatISODate(item.date)}${item.overdue || item.date < today ? ' · vencida' : ''}`));
   banner.append(list);
 }
 function renderCoupleSummary() {

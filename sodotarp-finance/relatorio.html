@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/relatorio.html">
 <link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
 <link rel="stylesheet" href="tools.css?v=147">
-<link rel="stylesheet" href="report.css?v=20261222-relatorio-detalhado1-context1">
+<link rel="stylesheet" href="report.css?v=20261222-relatorio-detalhado1-context1-pdf1">
 <link rel="stylesheet" href="dashboard.css?v=20261222-barras-valores1">
 <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
@@ -88,6 +88,11 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
           <button type="button" class="btn-ghost" id="report-month-next" aria-label="Ir para o próximo mês" aria-controls="f-mes-rel">→</button>
         </div></div>
       </div>
+    </div>
+    <div class="report-print-actions">
+      <button type="button" class="btn-ghost" id="report-print" aria-describedby="report-print-help">Salvar PDF / Imprimir</button>
+      <span id="report-print-help" class="muted">Use as opções de impressão do seu navegador para salvar em PDF. O arquivo inclui o espaço, mês e filtros selecionados.</span>
+      <p id="report-print-status" role="status" class="muted" hidden></p>
     </div>
     <div class="report-filter-actions">
       <span id="report-active-filters" class="muted" role="status"></span>
@@ -224,6 +229,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
   </details>
 </main>
 <footer>Sodotarp Finance</footer>
+<div id="report-print-document" hidden></div>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
 <script src="store.js?v=20261218-vigencia-fixa1"></script>
@@ -237,6 +243,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
 <script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
 <script src="experience.js?v=153"></script>
+<script src="report-print.js?v=1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>

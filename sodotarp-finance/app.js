@@ -2834,7 +2834,7 @@ function renderBillCard(c,st) {
  }
  const form=variableMonth&&!st.paga?'<form class="actions bill-month-value" data-monthly-bill="'+escape(c.id)+'"><label>Valor de '+escape(monthName(contasMes))+'<input name="valor" inputmode="decimal" required placeholder="0,00" value="'+(missing?'':escape(formatMoneyValue(c.valor_parcela)))+'"></label><button type="submit" class="btn-ghost">Salvar valor do mês</button></form>':'';
  const controls=st.paga?'<button class="btn-ghost btn-mini" data-desfazer-baixa="'+escape(c.id)+'" type="button">Desfazer baixa</button>':missing?'':'<button class="btn bill-pay-primary" data-dar-baixa="'+escape(c.id)+'" type="button">Dar baixa</button>';
- return '<article class="bill-card bills-line" data-bill-state="'+(st.paga?'paid':missing?'unconfirmed':overdue?'overdue':'upcoming')+'">'+
+ return '<article class="bill-card bills-line" data-bill-id="'+escape(c.id)+'" data-bill-state="'+(st.paga?'paid':missing?'unconfirmed':overdue?'overdue':'upcoming')+'">'+
  '<div class="bill-heading"><div class="bill-line-name"><h3>'+escape(c.descricao)+'</h3><p class="bills-line-meta"><span>'+escape(dateText)+'</span> <span data-payment-mode="'+mode+'">'+escape(method)+'</span></p></div>'+
  '<div class="bill-amount"><strong>'+(missing?'A confirmar':brl(c.valor_parcela))+'</strong></div></div>'+
  (controls?'<div class="bill-actions bills-line-primary">'+controls+'</div>':'')+(missing?form:'')+
@@ -3025,6 +3025,12 @@ function renderContas() {
    setText("contas-"+nome+"-total",!itens.length?"":nome==="semvalor"?count:count+" · "+brl(itens.reduce((sum,item)=>sum+Number(item.conta.valor_parcela),0)));
    renderLista("contas-"+nome+"-list",itens,"");
   }
+  if(window.FinanceBillsAgenda)window.FinanceBillsAgenda.render({
+   month:contasMes,space:spaceTipo,workspace:Store.space?.workspaceId||spaceTipo,today:todayISO(),
+   entries:shown.filter(item=>!item.st.paga).map(item=>({id:item.conta.id,name:item.conta.descricao,
+    date:billDueDate(item.conta,contasMes),overdue:estaVencida(item),value:item.conta.valor_parcela,
+    method:item.conta.forma_pagamento||"Meio não definido"})),money:brl,dateLabel:formatISODate
+  });
   const empty=el("bills-empty-month");
   if(empty){
    empty.hidden=shown.length>0;
