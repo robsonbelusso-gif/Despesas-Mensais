@@ -54,6 +54,15 @@ const initial=[record('old','Compra anterior','Categoria histórica','pessoal'),
   await p.locator('#csv-import [data-preview] input').last().waitFor();const controls=p.locator('#csv-import [data-preview] input');
   assert.equal(await controls.count(),4);assert.equal(await controls.nth(0).isChecked(),true);assert.equal(await controls.nth(1).isDisabled(),true);assert.equal(await controls.nth(2).isDisabled(),true);assert.equal(await controls.nth(3).isChecked(),true);
   assert.match(await p.locator('#csv-import [data-preview]').innerText(),/Histórico antigo.*Outros · Não informado/s);
+  // Invalid quoted number must never leave an earlier preview eligible to save.
+  const beforeMalformed=await storage();
+  await p.locator('#csv-import input[type=file]').setInputFiles({name:'malformado.csv',mimeType:'text/csv',buffer:Buffer.from('data;descricao;valor;categoria;pagamento;cartao\n2026-12-01;Teste;"10"0;Mercado;Pix;')});
+  await p.locator('#csv-import [data-status]').getByText(/fechamento de aspas/i).waitFor();
+  assert.equal(await controls.count(),0);assert.equal(await p.locator('#csv-import [data-save]').isDisabled(),true);
+  assert.deepEqual(await storage(),beforeMalformed);
+  await p.locator('#csv-import input[type=file]').setInputFiles({name:'corrigido.csv',mimeType:'text/csv',buffer:Buffer.from('data;descricao;valor;categoria;pagamento;cartao\n2026-12-01;"Compra; válida";"12,50"  ;Mercado;Pix;')});
+  await controls.first().waitFor();assert.equal(await controls.count(),1);assert.equal(await controls.first().isChecked(),true);assert.match(await p.locator('#csv-import [data-preview]').innerText(),/Compra; válida.*12,50/s);
+  assert.deepEqual(await storage(),beforeMalformed);
   assert.deepEqual(errors,[]);console.log('PASS',width,space,'categoria, repetição, edição histórica, transferência, favoritos, programada, CSV');await c.close();
  }
  }finally{await b.close();}

@@ -16,6 +16,23 @@ const {cell,row}=mock,{parse,validateCards}=mock.window.FinanceCSV;
  assert.match(output.text,/' =1\+1;/);assert.match(output.text,/registro_json/);
  assert.ok(output.text.includes('""desc""'));
  const header='data;descricao;valor;categoria;pagamento;cartao\n';
+ // Reject malformed content after quoted fields instead of joining numeric fragments.
+ for(const bad of ['2026-12-22;Teste;"10"0;Mercado;Pix;',
+   '2026-12-22;"Desc"x;10;Mercado;Pix;',
+   '2026-12-22;Teste;"1" 2;Mercado;Pix;',
+   '2026-12-22;Teste;"1" "2";Mercado;Pix;',
+   '2026-12-22;Teste;1"0;Mercado;Pix;']){
+   assert.throws(()=>parse(header+bad),/aspas/i);
+ }
+ assert.throws(()=>parse('data;descricao;valor\n2026-12-22;Teste;"10"0'),/depois do fechamento/);
+ assert.throws(()=>parse('data,descricao,valor\r\n2026-12-22,Teste,"10"0'),/depois do fechamento/);
+ assert.throws(()=>parse(header+'2026-12-22;Teste;"10'),/sem fechamento/);
+ const quoted=parse('\uFEFF'+header.replace('\n','\r\n')+'2026-12-22;"Compra; ""teste""\ncontinua" \t;"12,50"  ;Mercado;Pix;\r\n2026-12-22;Segunda;3;Mercado;Pix;');
+ assert.equal(quoted.length,2);assert.equal(quoted[0].error,'');assert.equal(quoted[0].tx.local,'Compra; "teste"\ncontinua');assert.equal(quoted[0].tx.valor,12.5);assert.equal(quoted[1].tx.valor,3);
+ const comma=parse('data,descricao,valor\r\n2026-12-22,"Compra, teste","1,50" \t');
+ assert.equal(comma[0].error,'');assert.equal(comma[0].tx.local,'Compra, teste');assert.equal(comma[0].tx.valor,1.5);
+ assert.equal(parse('data;descricao;valor\n2026-12-22;Teste;"10"')[0].tx.valor,10);
+ assert.equal(parse('data;descricao;valor\n2026-12-22;Teste;10')[0].tx.valor,10);
  const parsed=parse(header+'22/12/2026;Teste;12,50;Mercado;Crédito;cartão teste\n2026-02-30;Data inválida;10;Mercado;Pix;\n2026-12-23;Futuro;10;Mercado;Pix;\n2026-12-22;Sem cartão;10;Mercado;Crédito;\n2026-12-22;Antigo;10;;;\n2026-12-22;Não autorizado;10;Mercado;Crédito;Não existe');
  assert.equal(parsed[0].error,'');assert.match(parsed[1].error,/inválida/);assert.match(parsed[2].error,/futura/);assert.match(parsed[3].error,/cartão/);
  const result=await validateCards(parsed);
