@@ -2745,6 +2745,9 @@ function billForPeriod(c,p,mes,payments,adjustments){
  const confirmed=adjustments?.get(c.id+":"+mes)?.actual;
  return {...c,...billSplitSnapshot(c,p),descricao:p.descricao_paga||c.descricao,
    classe:p.classe_paga||c.classe,valor_parcela:confirmed==null?Number(p.valor_pago??expected):confirmed/100,
+   // Proveniência apenas de apresentação: nunca altera o valor ou a forma usados nos cálculos.
+   _billAmountSource:confirmed!=null||p.valor_pago!=null?"recorded":Number.isFinite(expected)?"estimated":"unavailable",
+   _billMethodFromAccount:p.forma_registrada==null&&Boolean(c.forma_pagamento),
    pago_em:p.pago_em||null,forma_pagamento:p.forma_registrada??c.forma_pagamento,
    conta_pagamento:p.conta_registrada??p.pagamento_registrado??c.conta_pagamento,
    banco:p.banco_registrado??c.banco};
@@ -2823,6 +2826,8 @@ function renderBillCard(c,st) {
  const overdue=!st.paga&&(st.vencida||due<todayISO()),missing=!st.paga&&c.valor_parcela==null;
  const variableMonth=contaTemValorMensal(c,contasMes),mode=billFilterMode(c);
  const method=c.forma_pagamento||(mode==="unknown"?"Meio não definido":"");
+ const amountSource=st.paga?(c._billAmountSource==="estimated"?"Estimativa do cadastro":c._billAmountSource==="unavailable"?"Valor histórico indisponível":""):"";
+ const methodText=method+(st.paga&&c._billMethodFromAccount?" (cadastro; baixa sem forma)":"");
  const stamp=c.pago_em&&new Date(c.pago_em);
  const snapshotDay=stamp&&!Number.isNaN(stamp.getTime())?new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(stamp):"";
  const dateText=st.paga&&/^\d{4}-\d{2}-\d{2}$/.test(snapshotDay)?"Pago em "+formatISODate(snapshotDay):"Vencimento "+formatISODate(due);
@@ -2835,8 +2840,8 @@ function renderBillCard(c,st) {
  const form=variableMonth&&!st.paga?'<form class="actions bill-month-value" data-monthly-bill="'+escape(c.id)+'"><label>Valor de '+escape(monthName(contasMes))+'<input name="valor" inputmode="decimal" required placeholder="0,00" value="'+(missing?'':escape(formatMoneyValue(c.valor_parcela)))+'"></label><button type="submit" class="btn-ghost">Salvar valor do mês</button></form>':'';
  const controls=st.paga?'<button class="btn-ghost btn-mini" data-desfazer-baixa="'+escape(c.id)+'" type="button">Desfazer baixa</button>':missing?'':'<button class="btn bill-pay-primary" data-dar-baixa="'+escape(c.id)+'" type="button">Dar baixa</button>';
  return '<article class="bill-card bills-line" data-bill-id="'+escape(c.id)+'" data-bill-state="'+(st.paga?'paid':missing?'unconfirmed':overdue?'overdue':'upcoming')+'">'+
- '<div class="bill-heading"><div class="bill-line-name"><h3>'+escape(c.descricao)+'</h3><p class="bills-line-meta"><span>'+escape(dateText)+'</span> <span data-payment-mode="'+mode+'">'+escape(method)+'</span></p></div>'+
- '<div class="bill-amount"><strong>'+(missing?'A confirmar':brl(c.valor_parcela))+'</strong></div></div>'+
+ '<div class="bill-heading"><div class="bill-line-name"><h3>'+escape(c.descricao)+'</h3><p class="bills-line-meta"><span>'+escape(dateText)+'</span> <span data-payment-mode="'+mode+'">'+escape(methodText)+'</span></p></div>'+
+ '<div class="bill-amount"><strong>'+(missing?'A confirmar':brl(c.valor_parcela))+'</strong>'+(amountSource?'<small class="muted" style="display:block">'+escape(amountSource)+'</small>':'')+'</div></div>'+
  (controls?'<div class="bill-actions bills-line-primary">'+controls+'</div>':'')+(missing?form:'')+
  '<details class="bills-line-detail"><summary>Detalhes <span class="bills-sr-only">de '+escape(c.descricao)+'</span></summary>'+
  '<dl class="bill-details"><div><dt>Vencimento</dt><dd>'+escape(formatISODate(due))+'</dd></div><div><dt>Tipo</dt><dd>'+escape(c.classe+" · "+(parcelada?"Parcelada":variableMonth?"Mensal, valor variável":c.classe==="Fixa"?"Mensal":"Pagamento único"))+'</dd></div><div><dt>Cartão / conta</dt><dd>'+escape(c.conta_pagamento||"Não informado")+'</dd></div>'+(c.banco?'<div><dt>Banco</dt><dd>'+escape(c.banco)+'</dd></div>':"")+(parcelada?'<div><dt>Parcelas restantes</dt><dd>'+escape(st.faltam??Number(c.parcelas))+'</dd></div><div><dt>Valor total cadastrado</dt><dd>'+brl(c.valor_total)+'</dd></div>':'')+'</dl>'+purchaseTimeline(c)+split+(!missing?form:'')+
@@ -3022,7 +3027,8 @@ function renderContas() {
    itens.sort((a,b)=>Number(a.conta.dia)-Number(b.conta.dia)||a.conta.descricao.localeCompare(b.conta.descricao,"pt-BR"));
    const group=el("bills-"+nome);if(group)group.hidden=!itens.length;
    const count=itens.length+(itens.length===1?" conta":" contas");
-   setText("contas-"+nome+"-total",!itens.length?"":nome==="semvalor"?count:count+" · "+brl(itens.reduce((sum,item)=>sum+Number(item.conta.valor_parcela),0)));
+   const estimated=nome==="pagas"&&itens.some(item=>["estimated","unavailable"].includes(item.conta._billAmountSource));
+   setText("contas-"+nome+"-total",!itens.length?"":nome==="semvalor"?count:count+" · "+brl(itens.reduce((sum,item)=>sum+Number(item.conta.valor_parcela),0))+(estimated?" · há valores sem registro":""));
    renderLista("contas-"+nome+"-list",itens,"");
   }
   if(window.FinanceBillsAgenda)window.FinanceBillsAgenda.render({
