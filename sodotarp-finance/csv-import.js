@@ -7,17 +7,22 @@ function parse(text) {
   text = text.replace(/^\uFEFF/,"");
   const first = text.split(/\r?\n/)[0];
   const sep = first.includes(";") ? ";" : ",";
-  const rows = []; let row = [], cell = "", quoted = false;
+  const rows = []; let row = [], cell = "", quoted = false, closed = false;
   for (let i=0;i<text.length;i++) {
     const c=text[i];
+    if(closed && c!==sep && c!=="\n" && c!=="\r"){
+      if(c===" "||c==="\t")continue;
+      throw Error("Há texto depois do fechamento de aspas no CSV.");
+    }
     if(c==='"') {
       if(quoted && text[i+1]==='"') {cell+='"';i++;}
-      else if(quoted || !cell) quoted=!quoted;
+      else if(quoted) {quoted=false;closed=true;}
+      else if(!cell) quoted=true;
       else throw Error("Aspas inválidas no CSV.");
-    } else if(c===sep && !quoted) {row.push(cell);cell="";}
+    } else if(c===sep && !quoted) {row.push(cell);cell="";closed=false;}
     else if((c==="\n" || c==="\r") && !quoted) {
       if(c==="\r" && text[i+1]==="\n")i++;
-      row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell="";
+      row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell="";closed=false;
     } else cell+=c;
   }
   if(quoted)throw Error("Há aspas sem fechamento no CSV.");
