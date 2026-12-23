@@ -1,0 +1,16 @@
+create role anon;
+create role authenticated;
+create role service_role;
+create schema auth;
+create table auth.users(id uuid primary key, allowed boolean default true);
+create table public.workspaces(id uuid primary key,tipo text not null check(tipo in('casal','familia')));
+create table public.workspace_members(workspace_id uuid references public.workspaces on delete cascade,user_id uuid references auth.users on delete cascade,primary key(workspace_id,user_id));
+create table public.telegram_links(user_id uuid references auth.users on delete cascade primary key,chat_id bigint unique);
+create table public.contas(id uuid primary key,workspace_id uuid not null,descricao text not null,categoria text not null default 'Única' check(categoria in('Única','Parcelado')),classe text not null default 'Extra' check(classe in('Extra','Fixa','Variável')),valor_parcela numeric not null check(valor_parcela>0),valor_total numeric not null check(valor_total>0),inicio_mes text,parcelas_total integer not null default 1 check(parcelas_total between 1 and 600),parcelas integer not null default 1 check(parcelas>=1),dia_vencimento integer not null check(dia_vencimento between 1 and 31),recorrencia_variavel_desde text,valores_mensais jsonb not null default '{}' check(jsonb_typeof(valores_mensais)='object'),valores_fixos_vigencias jsonb not null default '{}' check(jsonb_typeof(valores_fixos_vigencias)='object'),ativa boolean not null default true);
+create table public.contas_pagamentos(conta_id uuid references public.contas on delete cascade,mes text,primary key(conta_id,mes));
+alter table public.contas enable row level security;
+alter table public.contas_pagamentos enable row level security;
+alter table public.telegram_links enable row level security;
+alter table public.workspaces enable row level security;
+alter table public.workspace_members enable row level security;
+create function public.finance_service_access(p_user uuid) returns boolean language sql stable as $$select coalesce((select allowed from auth.users where id=p_user),false)$$;
