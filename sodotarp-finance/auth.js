@@ -26,6 +26,9 @@ const Auth = {
   _client: null,
   _session: null,
   _sessionLoaded: false,
+  _privatePageClosed: false,
+  _privatePageWatched: false,
+  _signOutPending: false,
 
   _cfg() {
     return typeof window !== "undefined" ? window.SEIVA_CONFIG || {} : {};
@@ -81,10 +84,12 @@ const Auth = {
   },
 
   async getSession() {
+    if (this._privatePageClosed) return null;
     if (this._sessionLoaded) return this._session;
     if (!this.isEnabled()) return null;
     const client = await this.client();
     const { data, error } = await client.auth.getSession();
+    if (this._privatePageClosed) return null;
     if (error) throw error;
     this._session = (data && data.session) || null;
     this._sessionLoaded = true;
@@ -103,6 +108,45 @@ const Auth = {
       : null;
   },
 
+  // A sessão do SDK pode terminar em outra aba. Não espere uma consulta
+  // financeira falhar para ocultar a tela anterior. Sem dados nos eventos.
+  _concealPrivatePage() {
+    document.documentElement.style.setProperty("display", "none", "important");
+    if (document.body) document.body.inert = true;
+  },
+
+  _closePrivatePage() {
+    if (this._privatePageClosed) return;
+    this._privatePageClosed = true;
+    this._session = null;
+    this._sessionLoaded = true;
+    this._concealPrivatePage();
+    window.location.replace(window.SodotarpOrigem?.destino("login.html") ?? "login.html");
+  },
+
+  _watchPrivatePage(client) {
+    if (this._privatePageWatched) return;
+    this._privatePageWatched = true;
+    // Callback síncrono: não chamar APIs Auth assíncronas sob o lock do SDK.
+    client.auth.onAuthStateChange?.((event, session) => {
+      if (event === "SIGNED_OUT" && session === null) this._closePrivatePage();
+    });
+    // Uma página privada restaurada do histórico precisa de guarda nova,
+    // sem mostrar o snapshot anterior enquanto a sessão é revalidada.
+    window.addEventListener("pagehide", event => {
+      if (event.persisted) this._concealPrivatePage();
+    });
+    window.addEventListener("pageshow", event => {
+      if (!event.persisted) return;
+      this._concealPrivatePage();
+      if (this._privatePageClosed) {
+        window.location.replace(window.SodotarpOrigem?.destino("login.html") ?? "login.html");
+      } else {
+        window.location.reload();
+      }
+    });
+  },
+
   // Guarda das páginas do app. Retorna true quando redirecionou para o
   // login (quem chamou deve parar por aí). Retorna false quando pode
   // seguir (login desligado ou sessão válida).
@@ -117,13 +161,16 @@ const Auth = {
     }
     let session = null;
     try {
+      this._watchPrivatePage(await this.client());
       session = await this.getSession();
     } catch (e) {
+      if (this._privatePageClosed) return true;
       console.warn("Não foi possível verificar a sessão:", e);
       params.set("erro", "verificar");
       this._go(`login.html?${params}`);
       return true;
     }
+    if (this._privatePageClosed) return true;
     if (session) return false;
     this._go(`login.html?${params}`);
     return true;
@@ -231,15 +278,29 @@ const Auth = {
   },
 
   async signOut() {
+    if (this._privatePageClosed || this._signOutPending) return;
+    this._signOutPending = true;
+    let client;
     try {
-      const client = await this.client();
-      await client.auth.signOut();
+      client = await this.client();
+      const { error } = await client.auth.signOut();
+      if (error) throw error;
+      this._closePrivatePage();
     } catch (e) {
-      console.warn("Falha ao sair:", e);
+      // O SDK pode remover a sessão local mesmo se a revogação no servidor
+      // falhou. Só uma ausência explícita (ou SIGNED_OUT) fecha a tela.
+      if (client && !this._privatePageClosed) {
+        try {
+          const { data, error } = await client.auth.getSession();
+          if (!error && data?.session === null) this._closePrivatePage();
+        } catch { /* verificação indisponível não confirma saída */ }
+      }
+      if (!this._privatePageClosed) {
+        alert("Não foi possível confirmar a saída. Confira a conexão e tente novamente.");
+      }
+    } finally {
+      this._signOutPending = false;
     }
-    this._session = null;
-    this._sessionLoaded = false;
-    this._go("login.html");
   },
 
   // Mostra o botão "Sair" só quando o login está ligado e há sessão.
