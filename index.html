@@ -1,14 +1,247 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sodotarp Finance</title>
-<meta http-equiv="refresh" content="0; url=sodotarp-finance/login.html">
-<link rel="canonical" href="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/login.html">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sodotarp Finance — Dashboard</title>
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Sodotarp">
+  <meta property="og:title" content="Sodotarp Finance">
+  <meta property="og:description" content="Organize entradas, despesas e contas a pagar no espaço Pessoal ou Casal.">
+  <meta property="og:url" content="https://finance.sodotarp.com.br/">
+  <meta property="og:image" content="https://finance.sodotarp.com.br/sodotarp-compartilhar.png">
+  <meta property="og:image:secure_url" content="https://finance.sodotarp.com.br/sodotarp-compartilhar.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="1200">
+  <meta property="og:image:alt" content="Símbolo de dinheiro e marca Sodotarp Finance sobre fundo laranja">
+
+<link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
+<link rel="stylesheet" href="tools.css?v=147">
+<link rel="stylesheet" href="dashboard.css?v=20261222-barras-valores1-context1">
+<link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
+<link rel="manifest" href="manifest.json?v=finance-home-1">
+<meta name="theme-color" content="#202124">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="reliability.css?v=150">
+<link rel="stylesheet" href="insights.css?v=151">
+<style>
+[data-sodotarp-return][hidden]{display:none!important}
+.dashboard-accessible-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* No desktop os totais já aparecem nas barras. O texto continua acessível e é visível quando não há dados. */
+@media(min-width:900px){
+ body[data-page="dashboard"] #dashboard-graph-monthly:has(#dashboard-month-bars>.dashboard-month-bar) #dashboard-month-readout{
+  position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+ }
+}
+body[data-page="dashboard"] .dashboard-summary-filters{display:flex;align-items:end;justify-content:flex-end;gap:12px;flex-wrap:wrap;min-width:0;width:min(100%,542px)}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter{display:grid;gap:4px;width:min(100%,265px);min-width:0;flex:1 1 230px}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-month-control{flex:1 1 230px;min-width:0}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter label{margin:0;font-size:.76rem;color:var(--muted)}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter select{width:100%;min-width:0;min-height:44px;margin:0;background:#fff1e6;border:1px solid #e8b18b;color:var(--ink);font-size:1rem}
+body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter select:focus-visible{outline:2px solid #a84608;outline-offset:2px}
+#dashboard-category-scope{margin:0 0 12px;padding:8px 10px;border-radius:8px;background:#fff1e6;color:#71370e;font-size:.84rem;line-height:1.45;overflow-wrap:anywhere}
+#dashboard-category-scope[hidden]{display:none}
+body[data-page="dashboard"] .dashboard-brief-primary #dashboard-planned-totals[data-category-view]>.kpi{min-width:0;border-top:2px solid #c75b1c;background:var(--card)}
+body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-overview="category-paid"]{border-top-color:#747c87}
+body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-overview="category-due"]{border-top-color:#b87914}
+body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-overview="category-due"][data-overdue="true"]{border-top-color:var(--danger)}
+
+@media(max-width:899px){
+ body[data-page="dashboard"] .dashboard-summary-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%}
+ body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter{width:100%}
+}
+@media(min-width:900px) and (max-width:1170px){body[data-page="dashboard"] .dashboard-brief-heading{flex-wrap:wrap}body[data-page="dashboard"] .dashboard-summary-filters{width:100%;justify-content:flex-start}}
+
+/* Desktop: aproveita a coluna inteira depois do menu lateral, sem estreitar os cartões. */
+@media(min-width:900px){
+ body[data-page="dashboard"]>main{width:100%;max-width:none;min-width:0;margin:0;padding-inline:clamp(16px,1.6vw,30px)}
+}
+
+</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="onboarding.css?v=1"><script src="onboarding.js?v=1-context1" defer></script><link rel="stylesheet" href="design-dashboard-v4.css?v=1" media="screen">
 </head>
-<body>
-<p>Você está sendo redirecionado para o <a href="sodotarp-finance/login.html">Sodotarp Finance</a>…</p>
-<script>location.replace("sodotarp-finance/login.html");</script>
+<body data-page="dashboard">
+<header>
+  <h1>💰 Sodotarp Finance</h1>
+</header>
+<nav class="topnav">
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">Pessoal</button>
+    <button type="button" data-espaco="casal">Casal</button>
+  </div>
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas programadas</span></a>
+    <a class="nav-btn" href="entradas.html" data-nav="entradas"><span>Entradas</span></a>
+    <a class="nav-btn" href="mei.html" data-nav="mei"><span>MEI</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span>Cartões</span></a>
+    <a class="nav-btn" href="lancar.html" data-nav="lancar"><span>Lançar gasto avulso</span></a>
+    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span>Ajuda</span></a>
+    <a class="nav-btn" href="https://sodotarp.com.br/" data-nav="site" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto" data-sodotarp-return hidden>Voltar ao site Sodotarp</a>
+  </div>
+  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando…</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
+</nav>
+<main>
+  <p class="error-banner" id="error-banner" role="alert" hidden></p>
+
+  <section class="card" id="casal-setup-entry" hidden>
+    <h2>Espaço Casal</h2>
+    <p class="muted" id="casal-setup-entry-label"></p>
+    <button class="btn-ghost" id="casal-setup-entry-button" type="button">Configurar Espaço Casal</button>
+  </section>
+  <section class="card" id="casal-setup" aria-label="Vínculo do Espaço Casal" hidden>
+    <p id="casal-setup-status" role="status"></p>
+    <div id="casal-setup-criar" hidden>
+      <div class="row"><div><label for="casal-setup-nome">Nome do espaço</label><input id="casal-setup-nome" value="Casal"></div></div>
+      <button class="btn" id="btn-criar-casal" type="button">Criar espaço Casal</button>
+    </div>
+    <div id="casal-setup-entrar" hidden>
+      <div class="row"><div><label for="casal-setup-codigo-input">Código de convite</label><input id="casal-setup-codigo-input" placeholder="Informe o código" style="text-transform:uppercase"></div></div>
+      <button class="btn" id="btn-entrar-casal" type="button">Entrar no espaço Casal</button>
+    </div>
+    <button class="btn-ghost" id="casal-setup-show-code" type="button" hidden>Mostrar código de convite</button>
+    <button class="btn-ghost" id="casal-setup-check" type="button" hidden>Tentar novamente</button>
+    <p id="casal-setup-codigo" class="muted" aria-live="polite"></p>
+    <p id="casal-setup-msg" role="status"></p>
+  </section>
+
+  <section id="primeiros-passos" class="card onboarding-card" aria-labelledby="onboarding-heading" hidden>
+    <div class="onboarding-header"><div><p class="onboarding-eyebrow">Comece por aqui</p><h2 id="onboarding-heading" tabindex="-1">Seus primeiros passos</h2></div><button id="onboarding-dismiss" class="btn-link" type="button">Dispensar guia</button></div>
+    <p id="onboarding-intro" class="muted"></p>
+    <ol id="onboarding-list"></ol>
+    <div class="onboarding-footer"><a href="ajuda.html" class="btn-link">Ver Ajuda e tour detalhado</a><button id="onboarding-done" class="btn-ghost" type="button">Concluir guia</button></div>
+  </section>
+
+  <section class="card dashboard-monthly finance-page-head" id="dashboard-monthly" aria-labelledby="dashboard-title">
+    <div class="dashboard-brief-heading">
+      <div class="dashboard-brief-title"><h2 id="dashboard-title">Resumo do mês</h2><p class="muted" id="base-note"></p></div>
+      <div class="dashboard-summary-filters">
+      <div class="dashboard-month-control">
+        <div class="dashboard-month-caption">
+          <label for="dashboard-planned-month">Mês do resumo</label>
+          <button type="button" class="btn-link" id="dashboard-month-current"><span class="dashboard-month-reset-desktop">Mês atual</span><span class="dashboard-month-reset-mobile">Voltar ao mês atual</span></button>
+        </div>
+        <div class="dashboard-month-buttons">
+          <button type="button" id="dashboard-month-prev" aria-label="Mês anterior">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5 7.5 10l5 5"/></svg>
+          </button>
+          <div class="dashboard-month-select"><select id="dashboard-planned-month"></select>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+          </div>
+          <button type="button" id="dashboard-month-next" aria-label="Próximo mês">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="dashboard-chart-filter">
+        <label for="dashboard-category">Categoria</label><select id="dashboard-category" aria-describedby="dashboard-category-note"><option value="">Todas as categorias</option></select>
+        <p class="dashboard-accessible-text" id="dashboard-category-note">Filtra os gastos, pagamentos sem crédito, pendências e gráficos. Entradas, sobra prevista, rateio e faturas inteiras aparecem em Todas as categorias.</p>
+      </div>
+      </div>
+    </div>
+    <p id="dashboard-category-scope" role="status" hidden></p>
+    <div class="dashboard-scope-caption"><span id="dashboard-scope-label">Compromissos e pagamentos do mês</span><a id="dashboard-open-report" href="relatorio.html">Ver gastos registrados</a></div>
+    <div class="dashboard-brief-layout">
+      <div class="dashboard-brief-primary">
+        <div class="kpis" id="dashboard-planned-totals" aria-live="polite"></div>
+        <p id="dashboard-projection-note" class="dashboard-projection-note" role="status" hidden></p>
+      </div>
+    </div>
+  </section>
+  <section id="onboarding-empty" class="card onboarding-empty" aria-labelledby="onboarding-empty-heading" hidden>
+    <h2 id="onboarding-empty-heading">Seus gráficos começam aqui</h2><p id="onboarding-empty-copy">Registre um gasto para acompanhar categorias, maiores despesas e evolução.</p>
+    <div class="onboarding-footer"><a class="btn" id="onboarding-empty-link" href="lancar.html">Lançar primeiro gasto</a><a class="btn-ghost" href="despesas-fixas.html" id="onboarding-empty-bills">Cadastrar despesa programada</a><button class="btn-link" type="button" id="onboarding-reopen">Retomar primeiros passos</button></div>
+  </section>
+  <section class="dashboard-analysis" id="dashboard-visuals" aria-labelledby="dashboard-visuals-title">
+    <h2 id="dashboard-visuals-title" class="dashboard-accessible-text">Gastos em gráficos</h2>
+    <div class="dashboard-visual-grid">
+      <div class="dashboard-visual-column" style="grid-column:1/-1">
+        <section class="card dashboard-visual" data-dashboard-chart="monthly" aria-labelledby="dashboard-title-monthly">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-monthly">Evolução mensal</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Evolução mensal">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-monthly">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-monthly">Tabela</button>
+            </div>
+          </header>
+          <p class="muted dashboard-visual-note">Até seis meses, terminando no mês escolhido.</p>
+          <div id="dashboard-graph-monthly">
+            <p class="dashboard-month-readout" id="dashboard-month-readout" role="status"></p>
+            <div class="vbars dashboard-chart-scroll" id="dashboard-month-bars"></div>
+          </div>
+          <div class="dashboard-visual-table" id="dashboard-table-monthly" hidden>
+            <table aria-label="Evolução mensal"><thead><tr><th scope="col">Mês</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+      </div>
+      <div class="dashboard-visual-column">
+        <section class="card dashboard-visual" data-dashboard-chart="categories" aria-labelledby="dashboard-title-categories">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-categories">Por categoria</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Por categoria">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-categories">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-categories">Tabela</button>
+            </div>
+          </header>
+          <div class="dashboard-bars" id="dashboard-graph-categories"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-categories" hidden>
+            <table aria-label="Por categoria"><thead><tr><th scope="col">Categoria</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+      </div>
+      <div class="dashboard-visual-column">
+        <section class="card dashboard-visual dashboard-top-spend" data-dashboard-chart="top-spend" aria-labelledby="dashboard-title-top-spend">
+          <header class="dashboard-visual-header">
+            <h3 id="dashboard-title-top-spend">Maiores gastos do mês</h3>
+            <div class="dashboard-view-switch" role="group" aria-label="Visualização: Maiores gastos do mês">
+              <button type="button" data-dashboard-mode="graph" aria-pressed="true" aria-controls="dashboard-graph-top-spend">Gráfico</button>
+              <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-top-spend">Tabela</button>
+            </div>
+          </header>
+          <p class="muted dashboard-visual-note">Até 8 despesas, da maior para a menor.</p>
+          <div class="dashboard-bars" id="dashboard-graph-top-spend"></div>
+          <div class="dashboard-visual-table" id="dashboard-table-top-spend" hidden>
+            <table aria-label="Maiores gastos do mês"><thead><tr><th scope="col">Despesa</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+<footer>Sodotarp Finance</footer>
+<script src="config.js?v=77"></script>
+<script src="data.js?v=69"></script>
+<script src="store.js?v=20261218-vigencia-fixa1-sdkpin1"></script>
+<script src="auth.js?v=20261218-origem1-casal1-privacy1-sdkpin1"></script>
+<script src="trust.js?v=150"></script>
+<script src="couple-budget.js?v=20261218-entradas-vigencia1"></script>
+<script src="money.js?v=134"></script>
+<script src="notifications.js?v=20261220-casal1"></script>
+<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-context1-onboard1"></script>
+<script src="insights.js?v=151"></script>
+<script src="registration-review.js?v=150"></script>
+<script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
+<script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
+<script src="experience.js?v=153-agenda1"></script>
+<nav class="bottomnav" aria-label="Navegação rápida">
+  <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
+  <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
+  <a href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
+  <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
+  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
+</nav>
 </body>
 </html>

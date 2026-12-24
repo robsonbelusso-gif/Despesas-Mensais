@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="pt-BR" class="mei-page">
+<head>
+<script src="redirect-oficial.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MEI — Sodotarp Finance</title>
+<link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
+<link rel="stylesheet" href="mei.css?v=20261218-entrada1">
+<link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script></head>
+<body data-page="mei">
+<header><h1>💰 Sodotarp Finance</h1></header>
+<nav class="topnav">
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas programadas</span></a>
+    <a class="nav-btn" href="entradas.html" data-nav="entradas"><span>Entradas</span></a>
+    <a class="nav-btn" href="mei.html" data-nav="mei"><span>MEI</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span>Cartões</span></a>
+    <a class="nav-btn" href="lancar.html" data-nav="lancar"><span>Lançar gasto avulso</span></a>
+    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span>Ajuda</span></a>
+    <a class="nav-btn" href="https://sodotarp.com.br/" data-nav="site" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto" data-sodotarp-return hidden>Voltar ao site Sodotarp</a>
+  </div>
+  <div class="topnav-status"><span class="sync-badge ok">MEI privado</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
+</nav>
+<main class="mei-main">
+  <section class="mei-head card" aria-labelledby="mei-titulo">
+    <div class="mei-head-line finance-head-row">
+      <div>
+        <p class="mei-eyebrow">Controle da empresa</p>
+        <h2 id="mei-titulo">MEI</h2>
+      </div>
+      <button id="mei-exportar" class="mei-export" type="button" hidden>Exportar dados</button>
+    </div>
+    <div id="mei-selecao" class="mei-selecao" hidden>
+      <div class="mei-periodo-label">
+        <span id="mei-periodo-titulo">Mês do controle</span>
+        <button id="mei-atual" type="button">Mês atual</button>
+      </div>
+      <div class="mei-periodo" role="group" aria-labelledby="mei-periodo-titulo">
+        <button id="mei-anterior" type="button" aria-label="Mês anterior"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5 7.5 10l5 5"/></svg></button>
+        <div class="mei-periodo-datas">
+          <select id="mei-mes-visivel" aria-label="Mês do controle"></select>
+          <select id="mei-ano" aria-label="Ano do controle"></select>
+          <input type="hidden" id="mei-mes">
+        </div>
+        <button id="mei-proximo" type="button" aria-label="Próximo mês"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"/></svg></button>
+      </div>
+    </div>
+    <p id="mei-status" class="mei-status" role="status">Verificando acesso…</p>
+    <button id="mei-retry" class="btn" type="button" hidden>Tentar carregar novamente</button>
+  </section>
+  <div id="mei-conteudo" aria-busy="false">
+  <div id="mei-carregando" class="card mei-loading" aria-hidden="true" hidden>
+    <span></span><span></span><span></span>
+  </div>
+  <section class="card" id="mei-historico" hidden></section>
+  <form id="mei-form" hidden>
+    <section class="card mei-capture" aria-labelledby="mei-entrada-titulo">
+      <div><h3 id="mei-entrada-titulo">Faturamento do mês</h3><p class="muted" id="mei-ajuda-entrada">Digite 8000 para R$ 8.000,00. Não inclua transferências entre tuas contas.</p></div>
+      <div class="mei-capture-actions">
+        <label for="mei-entrada" class="mei-money-field"><span>R$</span><input aria-label="Faturamento do mês em reais" aria-describedby="mei-ajuda-entrada mei-entrada-situacao" id="mei-entrada" inputmode="decimal" placeholder="0,00" maxlength="18"></label>
+        <button id="mei-save" class="btn" type="submit" disabled>Salvar mês</button>
+      </div>
+      <div class="mei-entrada-controles">
+        <p id="mei-entrada-situacao" class="muted" role="status"></p>
+        <label class="mei-percentual-excecao"><input type="checkbox" id="mei-repetir" aria-describedby="mei-repetir-ajuda"> Repetir a entrada nos próximos meses</label>
+        <p id="mei-repetir-ajuda" class="muted">A partir do mês seguinte, só como previsão onde não houver um valor salvo. Marque ou desmarque e salve para aplicar.</p>
+        <div class="mei-entrada-botoes">
+          <button id="mei-confirmar-prevista" class="mei-edit-percent" type="submit" hidden>Salvar valor previsto neste mês</button>
+          <button id="mei-editar-entrada" class="mei-edit-percent" type="button" hidden>Editar entrada</button>
+          <button id="mei-excluir-entrada" class="mei-edit-percent" type="button" hidden>Excluir entrada</button>
+          <button id="mei-desfazer-entrada" class="mei-edit-percent" type="button" hidden>Desfazer alteração</button>
+        </div>
+      </div>
+    </section>
+    <section class="card mei-summary" aria-labelledby="mei-resumo-titulo">
+      <div class="mei-summary-heading">
+        <h3 id="mei-resumo-titulo">Resumo do mês</h3>
+        <button id="mei-editar-percentual" class="mei-edit-percent" type="button" aria-controls="mei-ajustes">Alterar percentual</button>
+      </div>
+      <dl class="mei-fields" aria-live="polite">
+        <div><dt id="mei-lucro-label">Distribuição estimada</dt><dd id="mei-lucro">—</dd></div>
+        <div><dt>Retirada estimada</dt><dd id="mei-retirada">—</dd></div>
+        <div><dt>Despesas previstas</dt><dd id="mei-despesas">—</dd></div>
+        <div><dt>Caixa reservado</dt><dd id="mei-caixa">—</dd></div>
+      </dl>
+      <p id="mei-aviso" role="status" hidden></p>
+      <p class="muted">Simulação de controle. O percentual é informado por ti; o app não determina isenção de IR nem faz transferências.</p>
+    </section>
+    <details class="card mei-settings" id="mei-ajustes">
+      <summary>Ajustes do mês</summary>
+      <p class="muted">Preencha os ajustes uma vez. Os meses novos sugerem os valores do último mês salvo; mudar um mês não altera os anteriores.</p>
+      <div class="mei-fields">
+        <label for="mei-das">DAS (R$) <input id="mei-das" inputmode="decimal" maxlength="18"></label>
+        <label for="mei-assinaturas">Assinaturas (R$) <input id="mei-assinaturas" inputmode="decimal" maxlength="18"></label>
+        <label for="mei-percentual">Distribuição de lucro (%) <input id="mei-percentual" inputmode="decimal" maxlength="6" placeholder="Ex.: 32" aria-describedby="mei-percentual-ajuda"><span class="muted" id="mei-percentual-ajuda">Digite o número, sem o símbolo %.</span></label>
+        <label class="mei-percentual-excecao"><input type="checkbox" id="mei-excecao"> Usar este percentual só neste mês</label>
+        <label for="mei-reserva">Reserva de caixa (R$) <input id="mei-reserva" inputmode="decimal" maxlength="18"></label>
+      </div>
+    </details>
+    <section class="card" aria-labelledby="mei-extrato-titulo">
+      <h3 id="mei-extrato-titulo">Extrato do mês</h3>
+      <p class="muted">Valores planejados. Marque as despesas depois de pagar; o app não verifica o banco.</p>
+      <dl class="mei-extrato">
+        <div><dt>Entrada de faturamento</dt><dd id="mei-ext-entrada">—</dd></div>
+        <div><dt>Saída · Distribuição de lucro</dt><dd id="mei-ext-lucro">—</dd></div>
+        <div><dt>Saída · Retirada do titular</dt><dd id="mei-ext-retirada">—</dd></div>
+        <div><dt>Saída · DAS<span class="mei-pagamento"><span id="mei-das-situacao">—</span><button type="button" id="mei-das-pago" disabled aria-label="Marcar DAS como pago">Marcar como pago</button></span></dt><dd id="mei-ext-das">—</dd></div>
+        <div><dt>Saída · Assinaturas<span class="mei-pagamento"><span id="mei-assinaturas-situacao">—</span><button type="button" id="mei-assinaturas-pago" disabled aria-label="Marcar Assinaturas como pago">Marcar como pago</button></span></dt><dd id="mei-ext-assinaturas">—</dd></div>
+        <div class="mei-extrato-total"><dt>Saldo após saídas</dt><dd id="mei-ext-saldo">—</dd></div>
+        <div><dt>Reserva de caixa <small>(permanece na empresa)</small></dt><dd id="mei-ext-reserva">—</dd></div>
+        <div class="mei-extrato-total"><dt>Saldo livre após reserva</dt><dd id="mei-ext-livre">—</dd></div>
+      </dl>
+    </section>
+
+  </form>
+  </div>
+</main>
+<script src="config.js"></script>
+<script src="auth.js?v=20261218-origem1-privacy1-sdkpin1"></script>
+<script src="trust.js?v=150"></script>
+<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-onboard1"></script>
+<script src="mei.js?v=20261223-reload1"></script>
+<nav class="bottomnav" aria-label="Navegação rápida">
+  <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
+  <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
+  <a href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
+  <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
+  <a href="mei.html" data-nav="mei" aria-current="page"><span>MEI</span></a>
+</nav>
+
+</body></html>

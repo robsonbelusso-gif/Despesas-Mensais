@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<script src="redirect-oficial.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sodotarp Finance — Contas a pagar</title>
+  <meta property="og:title" content="Sodotarp Finance — Contas a pagar">
+  <meta property="og:description" content="Contas a pagar fixas e parceladas do mês, o rateio entre o casal e o que já foi pago.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/contas.html">
+<link rel="stylesheet" href="styles.css?v=20261218-clean1-menu2-ferramentas1">
+<link rel="stylesheet" href="tools.css?v=147">
+<link rel="stylesheet" href="bills.css?v=20261222-agenda1">
+<link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
+<link rel="manifest" href="manifest.json?v=finance-home-1">
+<meta name="theme-color" content="#202124">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="reliability.css?v=150">
+<link rel="stylesheet" href="insights.css?v=151">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script></head>
+<body data-page="contas">
+<header>
+  <h1>💰 Sodotarp Finance</h1>
+</header>
+<nav class="topnav">
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">Pessoal</button>
+    <button type="button" data-espaco="casal">Casal</button>
+  </div>
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas programadas</span></a>
+    <a class="nav-btn" href="entradas.html" data-nav="entradas"><span>Entradas</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span>Cartões</span></a>
+    <a class="nav-btn" href="lancar.html" data-nav="lancar"><span>Lançar gasto avulso</span></a>
+    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span>Ajuda</span></a>
+    <a class="nav-btn" href="https://sodotarp.com.br/" data-nav="site" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto" data-sodotarp-return hidden>Voltar ao site Sodotarp</a>
+  </div>
+  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Sincronizando…</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
+</nav>
+<main>
+  <p class="error-banner" id="error-banner" role="alert" hidden></p>
+
+  <section class="card finance-page-head finance-bills-head">
+    <div class="bills-intro">
+      <div>
+        <h2 id="contas-mes-titulo">Contas a pagar <button class="info-btn" type="button" data-info="Confira as contas do espaço selecionado. Só confirme a baixa depois de pagar. O filtro separa crédito de outros meios; não altera o Dashboard nem o rateio." aria-label="Como usar Contas a pagar">i</button></h2>
+        <p class="muted" id="bills-space"></p>
+      </div>
+      <a class="btn-ghost bills-manage" href="despesas-fixas.html">Despesas programadas</a>
+    </div>
+    <div class="bills-controls">
+      <div class="bills-month">
+        <span id="contas-mes-periodo" aria-live="polite"></span>
+        <div class="month-controls" role="group" aria-label="Mudar mês">
+          <button class="btn-ghost" id="btn-mes-ant" type="button" aria-label="Mês anterior">‹</button>
+          <button class="btn-ghost" id="btn-mes-atual" type="button">Mês atual</button>
+          <button class="btn-ghost" id="btn-mes-prox" type="button" aria-label="Próximo mês">›</button>
+        </div>
+      </div>
+      <div class="bills-payment-filter">
+        <label for="bills-payment-filter">Meio de pagamento</label>
+        <select id="bills-payment-filter">
+          <option value="">Todos os meios</option><option value="credit">Crédito / faturas</option><option value="other">Sem crédito</option><option value="unknown">Meio não definido</option>
+        </select>
+      </div>
+    </div>
+    <p class="muted" id="atualizado-em" role="status"></p>
+  </section>
+
+  <details class="card bills-section bills-agenda" id="bills-agenda" hidden>
+    <summary><span>Agenda de vencimentos</span><span id="bills-agenda-summary" class="muted"></span></summary>
+    <p class="bills-agenda-note muted">Contas programadas sem baixa no mês e espaço escolhidos, respeitando o filtro acima. Compras avulsas e o total das faturas de cartão ficam de fora.</p>
+    <div class="bills-agenda-layout">
+      <div>
+        <p class="bills-agenda-legend muted"><span><b class="agenda-dot is-overdue"></b> Vencidas</span><span><b class="agenda-dot is-upcoming"></b> A vencer</span></p>
+        <div id="bills-agenda-grid" class="bills-agenda-grid" role="group" aria-label="Datas de vencimento"></div>
+      </div>
+      <div id="bills-agenda-day" class="bills-agenda-day" aria-live="polite"></div>
+    </div>
+    <div class="bills-agenda-links"><button type="button" class="btn-ghost" id="bills-agenda-reminders">Ajustar avisos no app</button><a class="btn-ghost" href="cartoes.html">Conferir faturas de cartão</a></div>
+  </details>
+
+  <div id="contas-msg" class="muted" role="status" aria-atomic="true" tabindex="-1"></div>
+  <section class="card bills-section" id="bills-reconciliation" aria-label="Conferir pagamentos" hidden></section>
+  <div id="bills-empty-month" class="card" role="status" hidden></div>
+  <section class="card bills-section" id="bills-vencidas"><div class="bills-section-heading"><h2>Vencidas</h2><p class="muted" id="contas-vencidas-total"></p></div><div id="contas-vencidas-list"></div></section>
+  <section class="card bills-section" id="bills-semvalor" hidden><div class="bills-section-heading"><h2>Valor a confirmar</h2><p class="muted" id="contas-semvalor-total"></p></div><p class="bills-section-note">Informe o valor do mês. Essas contas ainda não entram nos totais.</p><div id="contas-semvalor-list"></div></section>
+  <section class="card bills-section" id="bills-proximas"><div class="bills-section-heading"><h2>Próximas</h2><p class="muted" id="contas-proximas-total"></p></div><div id="contas-proximas-list"></div></section>
+  <details class="card bills-section" id="bills-pagas"><summary><span>Pagas no período</span><span class="muted" id="contas-pagas-total"></span></summary><div id="contas-pagas-list"></div></details>
+
+  <details class="card bills-section" id="bills-extras"><summary>Resumo, rateio e histórico</summary>
+    <p class="muted" id="ct-resumo"></p>
+    <section class="kpis" aria-label="Totais por espaço antes do filtro">
+      <div class="kpi" id="kpi-contas-pessoais" hidden><div class="label">Total Pessoal</div><div class="value" id="ct-contas-pessoais">—</div><div class="sub" id="ct-contas-pessoais-sub"></div></div>
+      <div class="kpi" id="kpi-casal"><div class="label">Total do Casal</div><div class="value" id="ct-casal-total">—</div><div class="sub" id="ct-casal-sub"></div></div>
+    </section>
+    <section id="contas-anteriores" class="bills-extra-section" hidden></section>
+    <section id="contas-quitadas-card" class="bills-extra-section" hidden><h3>Quitadas</h3><div id="contas-quitadas-list"></div></section>
+    <section class="bills-extra-section"><h3>Por tipo de despesa</h3><div class="kpis" id="account-class-totals"></div><p class="muted">Totais de fixas, variáveis e extras no espaço aberto, sem aplicar o filtro acima. Não incluem gastos avulsos nem contas sem valor.</p></section>
+  </details>
+
+  <details class="card" id="bills-reminders"><summary>Lembretes de vencimento</summary>
+    <form id="reminder-form">
+      <label class="check"><input type="checkbox" id="reminders-enabled"> Mostrar avisos de vencimento neste espaço</label>
+      <label for="reminders-days">Avisar com quantos dias de antecedência?</label><input id="reminders-days" type="number" min="0" max="14" value="3">
+      <p class="muted">Os lembretes aparecem dentro do app, ao abrir Dashboard ou Contas a pagar. A preferência é pessoal e fica salva na sua conta.</p>
+      <button class="btn-ghost" type="submit">Salvar lembretes</button>
+    </form>
+  </details>
+</main>
+<footer>Sodotarp Finance</footer>
+<script src="config.js?v=77"></script>
+<script src="data.js?v=69"></script>
+<script src="store.js?v=20261218-vigencia-fixa1-sdkpin1"></script>
+<script src="auth.js?v=20261218-origem1-privacy1-sdkpin1"></script>
+<script src="trust.js?v=150"></script>
+<script src="couple-budget.js?v=20261218-entradas-vigencia1"></script>
+<script src="money.js?v=134"></script>
+<script src="notifications.js?v=20261220-casal1"></script>
+<script src="bills-agenda.js?v=20261222-agenda1"></script>
+<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-onboard1-agenda1"></script>
+<script src="insights.js?v=151"></script>
+<script src="registration-review.js?v=150"></script>
+<script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
+<script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
+<script src="experience.js?v=153-agenda1"></script>
+<nav class="bottomnav" aria-label="Navegação rápida">
+  <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
+  <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
+  <a href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
+  <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
+  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
+</nav>
+</body>
+</html>
