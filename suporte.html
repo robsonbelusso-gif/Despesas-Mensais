@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<script src="redirect-oficial.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sodotarp Finance — Suporte</title>
+  <meta property="og:title" content="Sodotarp Finance — Suporte">
+  <meta property="og:description" content="Como usar o app, passo a passo.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://robsonbelusso-gif.github.io/Despesas-Mensais/sodotarp-finance/ajuda.html">
+<link rel="stylesheet" href="styles.css?v=20261218-sair1-menu2-ferramentas1">
+<link rel="stylesheet" href="tools.css?v=147">
+<link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
+<link rel="manifest" href="manifest.json?v=finance-home-1">
+<meta name="theme-color" content="#202124">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="reliability.css?v=150">
+<link rel="stylesheet" href="insights.css?v=151">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><style>#support-root>section:first-child h1{font-size:clamp(1.25rem,3vw,1.8rem);margin:0 0 8px}#support-root>section:first-child p{margin:0;line-height:1.4}</style></head>
+<body data-page="suporte">
+<header>
+  <h1>💰 Sodotarp Finance</h1>
+</header>
+<nav class="topnav">
+  <div class="space-switch" role="group" aria-label="Espaço">
+    <button type="button" data-espaco="pessoal">Pessoal</button>
+    <button type="button" data-espaco="casal">Casal</button>
+  </div>
+  <div class="page-nav">
+    <a class="nav-btn" href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
+    <a class="nav-btn" href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
+    <a class="nav-btn" href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
+    <a class="nav-btn" href="metas.html" data-nav="metas"><span>Metas</span></a>
+    <a class="nav-btn" href="despesas-fixas.html" data-nav="fixas"><span>Despesas programadas</span></a>
+    <a class="nav-btn" href="entradas.html" data-nav="entradas"><span>Entradas</span></a>
+    <a class="nav-btn" href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+    <a class="nav-btn" href="cartoes.html" data-nav="cartoes"><span>Cartões</span></a>
+    <a class="nav-btn" href="lancar.html" data-nav="lancar"><span>Lançar gasto avulso</span></a>
+    <a class="nav-btn" href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
+    <a class="nav-btn" href="ajuda.html" data-nav="ajuda"><span>Ajuda</span></a>
+    <a class="nav-btn" href="https://sodotarp.com.br/" data-nav="site" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto" data-sodotarp-return hidden>Voltar ao site Sodotarp</a>
+  </div>
+  <div class="topnav-status"><span class="sync-badge" id="sync-badge">Suporte</span>
+  <button type="button" class="nav-logout" id="btn-sair" hidden>Sair</button></div>
+</nav>
+<main><p id="error-banner" class="error-banner" role="alert" hidden></p><div id="support-root"><section class="card"><h1>Suporte Sodotarp Finance</h1><p>Abra uma solicitação de melhoria, relate um problema ou tire uma dúvida. Sua conversa é privada com a equipe, mesmo no espaço Casal.</p></section><details class="card" open><summary>Abrir solicitação</summary>
+<form id="support-create">
+<div class="row"><label>Tipo<select name="kind"><option value="melhoria">Sugestão de melhoria</option><option value="problema">Relatar problema</option><option value="duvida">Dúvida</option></select></label><label>Tela<select name="screen" required></select></label></div>
+<label>Onde deseja o ajuste?<select name="scope"><option value="tela">Tela toda</option><option value="visual">Visual / cartão específico</option></select></label>
+<div id="support-visual-fields" hidden><label>Qual visual?<select name="visual"></select></label><input name="custom_visual" aria-label="Nome do outro visual ou cartão" placeholder="Nome do visual / cartão" minlength="2" maxlength="120" hidden></div>
+<label>Título<input name="title" required minlength="3" maxlength="120" placeholder="Resuma a sua solicitação"></label>
+<label>Descrição<textarea name="description" required minlength="10" maxlength="5000" rows="5" placeholder="Explique o que acontece, o que gostaria de mudar e o resultado esperado."></textarea></label>
+<p class="muted">Informe a tela, o que acontece e o resultado esperado; não inclua valores de gastos, extratos, informações de outra pessoa, senhas, códigos ou dados bancários. A tela anterior pode vir selecionada, sem copiar seus lançamentos, filtros ou dados financeiros. A equipe recebe somente os dados da solicitação e da conta de contato. As respostas e os pedidos de validação aparecem aqui no app.</p>
+<button type="submit" class="btn">Enviar solicitação</button></form></details><p id="support-notice" role="status" aria-live="polite"></p>
+<section class="card"><h2>Solicitações</h2><p id="support-count" class="muted"></p><label for="support-filter">Filtrar por situação</label><select id="support-filter"><option value="">Todas as situações</option></select><button class="btn-ghost" type="button" id="support-refresh">Atualizar solicitações</button></section>
+<div class="support-layout"><section class="card" aria-label="Lista de solicitações"><div id="support-list"></div></section><section class="card" id="support-thread" aria-label="Conversa da solicitação" hidden></section></div></div></main>
+<footer>Sodotarp Finance</footer>
+<script src="config.js?v=77"></script>
+<script src="data.js?v=69"></script>
+<script src="store.js?v=20261216-mover-gasto-sdkpin1"></script>
+<script src="auth.js?v=20261218-origem1-privacy1-sdkpin1"></script>
+<script src="trust.js?v=150"></script>
+<script src="support.js?v=20261222-contexto1"></script>
+<script src="money.js?v=134"></script>
+<script src="notifications.js?v=20261220-casal1"></script>
+<script src="app.js?v=20261222-bulk1-adminsuporte1-metas1-form1-historico2-intent1-onboard1"></script>
+<script src="insights.js?v=151"></script>
+<script src="registration-review.js?v=150"></script>
+<script src="reliability.js?v=20261220-menu2-ferramentas1"></script>
+<script src="finance-tools.js?v=20261220-menu2-ferramentas1"></script>
+<script src="experience.js?v=153"></script>
+<nav class="bottomnav" aria-label="Navegação rápida">
+  <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
+  <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
+  <a href="contas.html" data-nav="contas"><span>Contas a pagar</span></a>
+  <a href="lancamentos.html" data-nav="lancamentos"><span>Histórico de gastos</span></a>
+  <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
+  <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
+</nav>
+</body>
+</html>

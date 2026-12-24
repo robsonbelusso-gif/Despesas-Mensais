@@ -1,49 +1,140 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="redirect-oficial.js"></script>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seiva Casal — Entrar</title>
-<link rel="stylesheet" href="styles.css?v=3">
-</head>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sodotarp Finance — Entrar</title>
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Sodotarp">
+  <meta property="og:title" content="Sodotarp Finance">
+  <meta property="og:description" content="Organize entradas, despesas e contas a pagar no espaço Pessoal ou Casal.">
+  <meta property="og:url" content="https://finance.sodotarp.com.br/">
+  <meta property="og:image" content="https://finance.sodotarp.com.br/sodotarp-compartilhar.png">
+  <meta property="og:image:secure_url" content="https://finance.sodotarp.com.br/sodotarp-compartilhar.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="1200">
+  <meta property="og:image:alt" content="Símbolo de dinheiro e marca Sodotarp Finance sobre fundo laranja">
+
+<link rel="stylesheet" href="styles.css?v=20261216-safearea1">
+<link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=finance-browser-1">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/sodotarp-finance-home-v1-180.png">
+<link rel="manifest" href="manifest.json?v=finance-home-1">
+<meta name="theme-color" content="#202124">
+<style>
+.password-field { position: relative; }
+.password-field input { width: 100%; padding-right: 3rem; }
+.password-toggle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.password-toggle svg { width: 20px; height: 20px; }
+.password-toggle[aria-pressed="true"] .eye-slash { display: none; }
+body[data-page="login"] { min-height:100vh; background:#18191b; color:#f7f7f8; }
+body[data-page="login"] > header { background:#18191b; border-bottom:1px solid #3c3d40; }
+.login-top { max-width:1080px; margin:auto; display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; justify-content:space-between; }
+.login-top h1 { font-size:clamp(1rem,3vw,1.25rem); margin:0; letter-spacing:-.025em; }
+.login-back { min-height:44px; display:inline-flex; align-items:center; color:#ffbc84; text-underline-offset:.23em; }
+.login-back:focus-visible,.auth-card :focus-visible { outline:3px solid #ffad66; outline-offset:3px; }
+.login-main { width:100%; max-width:1080px; margin:0 auto; padding:clamp(1rem,5vw,3rem); display:grid; grid-template-columns:minmax(0,1fr) minmax(0,420px); gap:clamp(1rem,5vw,4rem); align-items:center; }
+.login-intro strong { color:#ffad66; font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; }
+.login-intro p { color:#c7c8cd; line-height:1.55; margin:.35rem 0 0; }
+.login-intro .login-pitch { color:#fafafa; font-weight:750; font-size:clamp(1.45rem,4vw,2.75rem); line-height:1.12; letter-spacing:-.035em; margin:.65rem 0; }
+.login-main .auth-card { width:100%; max-width:none; min-width:0; margin:0; border:1px solid #48423d; border-radius:1.25rem; padding:clamp(1rem,4vw,1.6rem); box-shadow:0 16px 38px #0003; }
+.login-main .auth-card h2 { font-size:1.4rem; margin:0 0 .5rem; }
+.login-main .auth-card .muted { line-height:1.5; }
+.login-main .auth-card input { min-height:48px; font-size:16px; }
+.login-main .auth-card button[type="submit"] { min-height:48px; background:#ff9a4e; color:#22170e; font-weight:750; }
+
+.login-main .auth-card button[type="button"] { min-height:44px; }
+body[data-page="login"] > footer { color:#b7b9bf; }
+.login-main .auth-card .password-toggle { color:#515966; }
+.login-main .auth-card #login-msg:empty { margin:0; padding:0; min-height:0; }
+.login-main .auth-card #login-msg:not(:empty) { color:#29353e; background:#f3f5f6; border-radius:8px; padding:10px 12px; margin:0 0 .9rem; font-size:.9rem; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
+.login-main .auth-card #login-msg.err { color:#8b2925; background:#fff0ed; border:1px solid #eab6ae; }
+.login-main .auth-card button[type="submit"]:disabled { opacity:.75; cursor:wait; }
+.login-main .auth-card .login-recovery-back { display:inline-flex; align-items:center; min-height:44px; color:#96400d; }
+.login-main .auth-card .login-intro-note { margin:.45rem 0 1rem; }
+.login-main .auth-card form:not([hidden]) { display:grid; gap:.9rem; margin-block:0; }
+.login-main .auth-card input { width:100%; margin:0; }
+.login-field { display:grid; gap:.35rem; }
+.login-field label { color:#343940; font-weight:650; margin:0; }
+.login-main .auth-card form > button[type="submit"] { margin:.25rem 0 0; }
+.login-secondary-actions { display:flex; flex-wrap:wrap; gap:.25rem .75rem; align-items:center; }
+.login-secondary-actions > button {
+  padding:.4rem 0; border:0; background:transparent; color:#414750; text-align:left;
+  text-decoration:underline; text-underline-offset:.18em;
+}
+.login-main .auth-card .login-footer-links { border-top:1px solid #dedfe2; margin-top:.9rem; padding-top:.9rem; }
+.login-main .auth-card .login-footer-links p { margin:0 0 .75rem; }
+.login-main .auth-card [data-install-app] { margin-top:.75rem; }
+.login-main .auth-card .install-app-instructions { margin-top:.65rem; padding:.65rem .75rem; color:#414750; background:#f5f6f8; border-radius:.5rem; }
+.login-main .auth-card .install-app-instructions p { margin:0; line-height:1.5; }
+
+@media (max-width:700px) { .login-main {grid-template-columns:minmax(0,1fr);} .login-intro .login-pitch {margin:.25rem 0;} }
+
+.trial-request { margin: 1rem 0; border-top: 1px solid #d5dbe3; padding-top: .9rem; }
+.trial-request a { box-sizing: border-box; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border: 1px solid #64748b; border-radius: 9px; background: #f8fafc; color: #172536; font-weight: 700; line-height: 1.3; }
+.trial-request a:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
+.trial-request p { margin: .45rem 0 0; color: #475569; font-size: .875rem; line-height: 1.4; }
+#form-entrar[hidden] + .trial-request { display: none; }
+</style>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><script src="./instalar-app.js?v=2" defer></script></head>
 <body data-page="login">
 <header>
-  <h1>🌱 Seiva Casal</h1>
-  <p>Robson &amp; Yanca — workspace Casal · versão simples</p>
+  <div class="login-top"><h1>Sodotarp Finance</h1><a class="login-back" href="https://sodotarp.com.br/" data-sodotarp-return hidden>← Voltar ao site Sodotarp</a></div>
 </header>
-<main>
+<main class="login-main">
+  <div class="login-intro"><strong>Suas finanças</strong><p class="login-pitch">Tenha o mês sob controle.</p><p>Reúna entradas, despesas e contas a pagar, no pessoal ou em casal.</p></div>
   <section class="card auth-card">
-    <h2>Entrar no app</h2>
-    <p class="muted" id="login-off" hidden>O login ainda não está ativado neste app — ele só passa a valer depois que o Supabase for configurado e o Auth ligado (ver SUPABASE_SETUP.md). Por enquanto o app funciona sem login: <a href="index.html">voltar ao Dashboard</a>.</p>
+    <h2 id="login-heading">Entrar no app</h2>
+    <p class="muted" id="login-off" hidden>O login não está disponível nesta configuração. O modo local guarda os lançamentos neste aparelho, sem sincronização: <a href="index.html">voltar ao Dashboard</a>.</p>
     <div id="login-forms">
-      <div class="tabs" role="tablist">
-        <button type="button" class="tab active" id="tab-entrar">Entrar</button>
-        <button type="button" class="tab" id="tab-criar">Criar acesso</button>
-      </div>
+      <p class="muted login-intro-note" id="login-paused-note">Novos cadastros estão pausados. Se você já tem conta, entre normalmente.</p>
+      <p id="login-msg" role="status" aria-live="polite" aria-atomic="true"></p>
       <form id="form-entrar">
-        <label for="login-email">E-mail</label>
-        <input id="login-email" type="email" required autocomplete="email" placeholder="voce@email.com">
-        <label for="login-senha">Senha</label>
-        <input id="login-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
+        <div class="login-field">
+          <label for="login-email">E-mail</label>
+          <input id="login-email" type="email" required autocomplete="email" placeholder="voce@email.com">
+        </div>
+        <div class="login-field">
+          <label for="login-senha">Senha</label>
+          <input id="login-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
+        </div>
         <button class="btn btn-block" type="submit">Entrar</button>
+        <div class="login-secondary-actions" role="group" aria-label="Ajuda para entrar">
+          <button class="btn-ghost" type="button" id="esqueci-senha">Esqueci minha senha</button>
+          <button class="login-secondary-link" id="reenviar-confirmacao" type="button">Reenviar confirmação</button>
+        </div>
       </form>
-      <form id="form-criar" hidden>
-        <label for="criar-email">E-mail</label>
-        <input id="criar-email" type="email" required autocomplete="email" placeholder="voce@email.com">
-        <label for="criar-senha">Senha (mín. 6 caracteres)</label>
-        <input id="criar-senha" type="password" required minlength="6" autocomplete="new-password" placeholder="Crie uma senha">
-        <label for="criar-senha2">Confirmar senha</label>
-        <input id="criar-senha2" type="password" required minlength="6" autocomplete="new-password" placeholder="Repita a senha">
-        <button class="btn btn-block" type="submit">Criar meu acesso</button>
-        <p class="muted">Cada pessoa cria o próprio acesso com e-mail e senha. Depois de entrar, você escolhe o espaço Pessoal (só os seus gastos) ou Casal (compartilhado com a outra pessoa).</p>
+      <section class="trial-request" aria-label="Demonstração"><a href="https://sodotarp.com.br/demonstracoes/finance.html" aria-describedby="trial-request-note">Conhecer a demonstração</a><p id="trial-request-note">Novos pedidos de teste estão temporariamente pausados. A demonstração não exige cadastro.</p></section>
+      <form id="form-recuperar" hidden>
+        <div class="login-field">
+          <label for="recuperar-email">E-mail da conta</label>
+          <input id="recuperar-email" type="email" required autocomplete="email">
+        </div>
+        <button class="btn btn-block" type="submit">Enviar link de recuperação</button>
+        <button class="btn-ghost" type="button" id="voltar-login">Voltar para o login</button>
       </form>
-      <p id="login-msg" role="status"></p>
-      <p class="muted"><a href="index.html">Voltar ao app sem entrar</a> (só funciona enquanto o login estiver desligado).</p>
+      <form id="form-nova-senha" hidden>
+        <div class="login-field">
+          <label for="nova-senha">Nova senha (mín. 6 caracteres)</label>
+          <input id="nova-senha" type="password" required minlength="6" autocomplete="new-password">
+        </div>
+        <div class="login-field">
+          <label for="confirmar-nova-senha">Confirmar nova senha</label>
+          <input id="confirmar-nova-senha" type="password" required minlength="6" autocomplete="new-password">
+        </div>
+        <button class="btn btn-block" type="submit">Salvar nova senha</button>
+      </form>
+      <div class="login-footer-links"><p class="muted">Ao entrar, leia e aceite os <a href="termos.html">Termos de Uso e Privacidade</a>.</p></div>
     </div>
+    <div data-install-app="instalar-instrucoes-login" hidden></div>
   </section>
 </main>
-<footer>Seiva Casal — versão simples · regras de finanças adaptadas do Seiva Finance Agent (develop) · sincronização via Supabase (opcional, ver SUPABASE_SETUP.md)</footer>
-<script src="config.js?v=3"></script>
-<script src="auth.js?v=3"></script>
+<footer>Sodotarp Finance</footer>
+<script src="config.js?v=77"></script>
+<script src="auth.js?v=20261222-loginfeedback1-privacy1-sdkpin1"></script>
 </body>
 </html>
