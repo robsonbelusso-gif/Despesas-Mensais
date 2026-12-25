@@ -472,6 +472,8 @@ async function atualizarDados({ silencioso = false } = {}) {
   const selo = el("atualizado-em");
   if (!appPronto || atualizando) return false;
   atualizando = true;
+  invalidateReportOrganization();
+  const organizationRefreshBinding=reportOrganizationBinding(),organizationRefreshEpoch=reportOrganizationEpoch;
   if (btn) { btn.disabled = true; btn.textContent = "Atualizando…"; }
   try {
     if (HAS_STORE) {
@@ -481,6 +483,7 @@ async function atualizarDados({ silencioso = false } = {}) {
       syncStoreData(data);
       if (typeof invalidateCoupleBudget === "function") invalidateCoupleBudget();
       await atualizarNomesDoEspaco();
+      markReportOrganizationFresh(organizationRefreshBinding,organizationRefreshEpoch);
     }
     render();
     if (selo) selo.textContent = `Atualizado às ${horaAgora()} ✓`;
@@ -3856,6 +3859,11 @@ async function persistEntradaRemove(id) {
 function initReport() {
   const sel = el("f-mes-rel");
   if (!sel) return;
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)invalidateReportOrganization();else showReportOrganizationRefreshNotice();});
+  window.addEventListener("pagehide",invalidateReportOrganization);
+  window.addEventListener("pageshow",event=>{if(event.persisted)showReportOrganizationRefreshNotice();});
+  el("btn-sair")?.addEventListener("click",invalidateReportOrganization,{capture:true});
+  document.querySelector(".finance-header-signout")?.addEventListener("click",invalidateReportOrganization,{capture:true});
   const months = [...new Set([...expenseTx(allTx()).map(t=>monthOfDate(t.data)),...contas.map(c=>c.inicio_mes).filter(Boolean),...contasPag.map(p=>p.mes),...Array.from({length:25},(_,i)=>addMonths(currentMonth(),i-12))])].sort().reverse();
   const cur = currentMonth();
   if (!months.includes(cur)) months.unshift(cur);
@@ -4025,10 +4033,102 @@ function renderReportDetail(items,total,filters){
  }));
  if(!rows.length){const li=document.createElement("li");li.className="muted";li.textContent="Nenhum gasto para detalhar.";list.append(li);}
 }
+// Visão adicional: somente dados já carregados do espaço atual, sem alterar o motor.
+let reportOrganizationNeedsSync=false,reportOrganizationEpoch=0;
+function clearReportOrganization(){
+ const host=el("report-organization"),body=el("report-organization-content");
+ if(host)host.hidden=true;
+ if(body)body.replaceChildren();
+}
+function invalidateReportOrganization(){
+ reportOrganizationNeedsSync=true;reportOrganizationEpoch++;clearReportOrganization();
+}
+function reportOrganizationBinding(){
+ if(!el("report-organization")||!HAS_STORE||!HAS_AUTH||!Store.uid||Auth.getUserId()!==Store.uid||
+    !Store.space?.workspaceId||String(Store.space.workspaceId).startsWith("local-")||Store.space.tipo!==spaceTipo||!["pessoal","casal"].includes(spaceTipo))return null;
+ return JSON.stringify([Store.uid,Store.space.workspaceId,spaceTipo]);
+}
+function markReportOrganizationFresh(binding,epoch){
+ if(!binding||document.hidden||epoch!==reportOrganizationEpoch||binding!==reportOrganizationBinding()||Store.status!=="sync"||Store._readFailed)return;
+ reportOrganizationNeedsSync=false;
+}
+function showReportOrganizationRefreshNotice(){
+ const host=el("report-organization"),body=el("report-organization-content");
+ if(!host||!body||document.hidden||!reportOrganizationNeedsSync||!reportOrganizationBinding())return;
+ const title=document.createElement("h2");title.textContent="Organização do mês";
+ const note=document.createElement("p");note.className="muted";note.textContent="Atualize os dados para consultar a organização do espaço atual.";
+ const button=document.createElement("button");button.type="button";button.className="btn-ghost";button.textContent="Atualizar dados";
+ button.addEventListener("click",()=>atualizarDados());body.replaceChildren(title,note,button);host.hidden=false;
+}
+function renderReportOrganization(mes,ledger){
+ const host=el("report-organization"),body=el("report-organization-content");
+ if(!host||!body)return;
+ clearReportOrganization();
+ if(reportOrganizationNeedsSync){showReportOrganizationRefreshNotice();return;}
+ if(document.hidden||!HAS_STORE||!HAS_AUTH||Store.status!=="sync"||Store._readFailed||
+    !Store.uid||Auth.getUserId()!==Store.uid||!Store.space?.workspaceId||String(Store.space.workspaceId).startsWith("local-")||
+    Store.space.tipo!==spaceTipo||!["pessoal","casal"].includes(spaceTipo)||!validEntradaMonth(mes))return;
+ const workspace=Store.space.workspaceId;
+ const sameWorkspace=list=>Array.isArray(list)&&list.every(row=>row&&row.workspace_id===workspace);
+ if(!sameWorkspace(novos)||!sameWorkspace(contas)||!sameWorkspace(fixas))return;
+ const accountIds=new Set(contas.map(c=>c.id));
+ if(!Array.isArray(contasPag)||!contasPag.every(p=>p&&accountIds.has(p.conta_id)))return;
+ const txIds=new Set(novos.map(t=>t.id));
+ if(!Array.isArray(Store.reconciliacoes)||!Store.reconciliacoes.every(r=>r&&accountIds.has(r.conta_id)&&(!r.lancamento_id||txIds.has(r.lancamento_id))&&(r.gastos_diferentes==null||(Array.isArray(r.gastos_diferentes)&&r.gastos_diferentes.every(id=>txIds.has(id))))))return;
+ const month=realizedMonth(mes,ledger);
+ const expenses={fixed:0,variable:0,other:0,pet:0};let otherCount=0;
+ for(const t of month.transactions){
+  if(typeof t.valor!=="number"||!Number.isFinite(t.valor))return;
+  if(t._expenseClass==="Fixa")expenses.fixed+=t.valor;
+  else if(t._expenseClass==="Variável"||t._expenseClass==="Extra")expenses.variable+=t.valor;
+  else {expenses.other+=t.valor;otherCount++;}
+  if(t.categoria==="Animais")expenses.pet+=t.valor;
+ }
+ if(!Number.isFinite(month.total)||!Object.values(expenses).every(Number.isFinite))return;
+ const accounts=monthlyAccountOverview(mes,ledger);
+ if(!Number.isFinite(accounts.open)||!Number.isFinite(accounts.recorded))return;
+ const unknown=accounts.items.some(({conta,st,coveredByExpense})=>!st.paga&&!coveredByExpense&&valorContaNoMes(conta,mes)==null);
+ let forecast=null;
+ // Nunca buscar ou combinar entradas pessoais de membros no espaço Casal.
+ if(spaceTipo==="pessoal"&&sameWorkspace(entradas)&&entradas.every(e=>e.user_id===Store.uid)){
+  const cents=totalEntradasMes(entradas,mes);
+  if(Number.isSafeInteger(cents))forecast=cents/100;
+ }
+ const node=(tag,cls,content)=>{
+  const x=document.createElement(tag);if(cls)x.className=cls;if(content!==undefined)x.textContent=content;return x;
+ };
+ const grid=node("div","kpis report-comparison");
+ const add=(label,value,detail,ratioAmount=null)=>{
+  const card=node("div","kpi");card.append(node("div","label",label),node("div","value",value),node("div","sub",detail));
+  if(forecast>0&&ratioAmount!==null){
+   const pct=ratioAmount/forecast*100;
+   if(Number.isFinite(pct)){
+    const track=node("div","hbar-track"),fill=node("div","hbar-fill");track.setAttribute("aria-hidden","true");
+    fill.style.width=Math.min(100,Math.max(0,pct))+"%";track.append(fill);
+    card.append(track,node("div","hbar-value",pct.toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"% da renda prevista"));
+   }
+  }
+  grid.append(card);
+ };
+ add(forecast==null?"Ganhos":"Ganhos · previsão",forecast==null?"Não disponível":brl(forecast),forecast==null?"Receitas recebidas não confirmadas neste espaço.":"Entradas previstas no Pessoal. Recebimentos ainda não confirmados.");
+ add("Fixas",brl(expenses.fixed),"Despesas fixas registradas neste mês.",expenses.fixed);
+ add("Variáveis",brl(expenses.variable),"Despesas variáveis e extras registradas neste mês.",expenses.variable);
+ add("Dívidas · pendências do mês",brl(accounts.open),unknown?"Valor conhecido de contas pendentes neste mês; há valores a confirmar. Não é saldo total de dívidas. Pode incluir parcelas de compras já lançadas; não some às despesas.":"Contas pendentes neste mês. Não é saldo total de dívidas nem prazo para quitar. Pode incluir parcelas de compras já lançadas; não some às despesas.");
+ add("Investimentos","A configurar","Aportes, resgates e posições ainda não disponíveis.");
+ const scope=node("p","muted",(spaceTipo==="pessoal"?"Espaço Pessoal":"Espaço Casal")+" · "+monthName(mes)+". Quadro do mês completo; os filtros do relatório não alteram este quadro. Este quadro não integra o PDF filtrado.");
+ const total=node("p","muted","Despesas registradas no mês: "+brl(month.total)+(otherCount>0?" · "+brl(expenses.other)+" a classificar.":"")+". Compras pela data do gasto e contas com baixa pela competência, sem repetir parcelas.");
+ const ratio=node("p","muted","% da renda recebida: não disponível até haver confirmação dos recebimentos deste espaço e mês. Não usar entradas previstas como recebidas.");
+ const pet=node("p","muted","🐾 Pet (categoria Animais): "+brl(expenses.pet)+" · já incluído nas despesas do mês. Subcategorias ainda não disponíveis.");
+ body.replaceChildren(node("h2","","Organização do mês"),scope,grid,total,ratio,pet);
+ host.hidden=false;
+}
 function renderReport() {
   if (!el("rel-total")) return;
+  clearReportOrganization();
   if (!reportMes) reportMes = currentMonth();
-  const ledger=realizedLedger().transactions;
+  const organizationLedger=realizedLedger();
+  const ledger=organizationLedger.transactions;
+  safe(()=>renderReportOrganization(reportMes,organizationLedger));
   const activeFilters=reportActiveFilters();
   const all = reportFilteredTransactions(ledger,activeFilters);
   const mesTx = all.filter((t) => monthOfDate(t.data) === reportMes);
@@ -4244,6 +4344,7 @@ async function updateHeaderNames() {
 }
 
 function syncStoreData(data) {
+  clearReportOrganization();
   if (!data) return;
   if(window.FinanceTools)window.FinanceTools.invalidate();
   if(window.FinanceReliability)window.FinanceReliability.invalidate();
@@ -4257,6 +4358,7 @@ function syncStoreData(data) {
 // Contas: espelha os dados do Store nas variáveis locais. Mantém o
 // pacote dos dois espaços atualizado com o espaço atual recarregado.
 function syncContasFromStore() {
+  clearReportOrganization();
   if (!HAS_STORE) return;
   contas = Store.contas || [];
   contasPag = Store.contasPag || [];
@@ -4283,6 +4385,8 @@ function initSpaceSwitch() {
         return;
       }
       switching = true;
+      invalidateReportOrganization();
+      const organizationSwitchEpoch=reportOrganizationEpoch,organizationSwitchUid=Store.uid;
       clearDashboardMonthlySelection();
       const readyBeforeSwitch = appPronto;
       appPronto = false;
@@ -4305,6 +4409,7 @@ function initSpaceSwitch() {
         const expenseSpace = el("f-espaco");
         if(expenseSpace && !new URLSearchParams(location.search).has("edit")) expenseSpace.value = spaceTipo;
         if(el("conta-form"))safe(atualizarFormConta);
+        if(organizationSwitchUid&&Store.uid===organizationSwitchUid&&spaceTipo===tipo)markReportOrganizationFresh(reportOrganizationBinding(),organizationSwitchEpoch);
         render();
       } catch (e) {
         console.error("Falha ao trocar de espaço:", e);
