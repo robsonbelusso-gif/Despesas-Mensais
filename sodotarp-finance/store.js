@@ -47,7 +47,7 @@ const SUPABASE_CONTAS = "contas";
 const SUPABASE_CONTAS_PAG = "contas_pagamentos";
 const SUPABASE_ENTRADAS = "entradas";
 const SUPABASE_CDN =
-  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js";
 
 const Store = {
   // "loading" = carregando (antes de saber) · "local" = só neste aparelho
@@ -439,6 +439,9 @@ const Store = {
     return new Promise((resolve, reject) => {
       if (typeof window !== "undefined" && window.supabase) return resolve();
       const s = document.createElement("script");
+      // Artefato UMD original do npm, não a minificação dinâmica do CDN.
+      s.integrity = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p";
+      s.crossOrigin = "anonymous";
       s.src = SUPABASE_CDN;
       s.onload = resolve;
       s.onerror = () => reject(new Error("Falha ao carregar a biblioteca do Supabase (CDN)"));

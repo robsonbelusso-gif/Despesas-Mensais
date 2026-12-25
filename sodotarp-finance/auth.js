@@ -20,7 +20,7 @@
  */
 
 const SUPABASE_CDN_AUTH =
-  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js";
 
 const Auth = {
   _client: null,
@@ -52,6 +52,9 @@ const Auth = {
     return new Promise((resolve, reject) => {
       if (typeof window !== "undefined" && window.supabase) return resolve();
       const s = document.createElement("script");
+      // Artefato UMD original do npm, não a minificação dinâmica do CDN.
+      s.integrity = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p";
+      s.crossOrigin = "anonymous";
       s.src = SUPABASE_CDN_AUTH;
       s.onload = resolve;
       s.onerror = () =>
