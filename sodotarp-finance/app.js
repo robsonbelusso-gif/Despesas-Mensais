@@ -4020,7 +4020,14 @@ function reportDetailRows(items,order="recent"){
    grouped.set(key,{...t,valor:amount});
  });
  const rows=[...grouped.values()];
- return rows.sort((a,b)=>order==="amount"?b.valor-a.valor||String(b.data).localeCompare(String(a.data)):String(b.data).localeCompare(String(a.data))||b.valor-a.valor);
+ // A competência das baixas virtuais não representa dia/hora de pagamento.
+ // Em um mesmo dia, movimentos reais seguem a ordem cronológica do Histórico.
+ const byDate=(a,b)=>String(b.data).localeCompare(String(a.data));
+ const recent=(a,b)=>byDate(a,b)
+   || Number(Boolean(a._paymentVirtual))-Number(Boolean(b._paymentVirtual))
+   || (!a._paymentVirtual&&!b._paymentVirtual?sortTxDesc(a,b):0)
+   || b.valor-a.valor;
+ return rows.sort(order==="amount"?(a,b)=>b.valor-a.valor||byDate(a,b):recent);
 }
 function renderReportDetail(items,total,filters){
  const categories=el("report-category-breakdown"),list=el("report-detail-list");
