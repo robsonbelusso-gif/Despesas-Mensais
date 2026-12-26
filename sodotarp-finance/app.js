@@ -4116,10 +4116,12 @@ function renderReportOrganization(mes,ledger){
  add("Dívidas · pendências do mês",brl(accounts.open),unknown?"Valor conhecido de contas pendentes neste mês; há valores a confirmar. Não é saldo total de dívidas. Pode incluir parcelas de compras já lançadas; não some às despesas.":"Contas pendentes neste mês. Não é saldo total de dívidas nem prazo para quitar. Pode incluir parcelas de compras já lançadas; não some às despesas.");
  add("Investimentos","A configurar","Aportes, resgates e posições ainda não disponíveis.");
  const scope=node("p","muted",(spaceTipo==="pessoal"?"Espaço Pessoal":"Espaço Casal")+" · "+monthName(mes)+". Quadro do mês completo; os filtros do relatório não alteram este quadro. Este quadro não integra o PDF filtrado.");
- const total=node("p","muted","Despesas registradas no mês: "+brl(month.total)+(otherCount>0?" · "+brl(expenses.other)+" a classificar.":"")+". Compras pela data do gasto e contas com baixa pela competência, sem repetir parcelas.");
- const ratio=node("p","muted","% da renda recebida: não disponível até haver confirmação dos recebimentos deste espaço e mês. Não usar entradas previstas como recebidas.");
+ const total=node("p","muted","Despesas registradas no mês: "+brl(month.total)+(otherCount>0?" · "+brl(expenses.other)+" a classificar":"")+". Compras pela data do gasto e contas com baixa pela competência, sem repetir parcelas.");
+ const ratio=node("p","muted report-organization-basis",forecast>0
+  ?"Os percentuais exibidos usam a renda prevista, não a renda recebida. Recebimentos ainda não confirmados neste espaço e mês."
+  :"Percentuais da renda indisponíveis neste recorte. Recebimentos ainda não confirmados neste espaço e mês.");
  const pet=node("p","muted","🐾 Pet (categoria Animais): "+brl(expenses.pet)+" · já incluído nas despesas do mês. Subcategorias ainda não disponíveis.");
- body.replaceChildren(node("h2","","Organização do mês"),scope,grid,total,ratio,pet);
+ body.replaceChildren(node("h2","","Organização do mês"),scope,ratio,grid,total,pet);
  host.hidden=false;
 }
 function renderReport() {
