@@ -171,6 +171,13 @@
   #report-organization-content .kpi .hbar-track{margin-top:10px;background:#fff;border:1px solid #bdb6b0}
   #report-organization-content .kpi .hbar-fill{background:var(--green)}
   #report-organization-content .kpi .hbar-value{margin-top:4px;color:#474950;text-align:left}
+  #report-organization-content .report-org-categories{margin-top:8px;border-top:1px solid var(--line);min-width:0}
+  #report-organization-content .report-org-categories>summary{cursor:pointer;min-height:44px;padding:10px 0;font-size:.84rem;line-height:1.45;color:var(--org-edge);font-weight:700;overflow-wrap:anywhere}
+  #report-organization-content .report-org-categories>summary:focus-visible{outline:2px solid var(--org-edge);outline-offset:2px;border-radius:4px}
+  #report-organization-content .report-org-category-list{margin:0}
+  #report-organization-content .report-org-category-list>div{padding:6px 0;border-top:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+  #report-organization-content .report-org-category-list dt{color:#474950;font-size:.82rem}
+  #report-organization-content .report-org-category-list dd{margin:2px 0 0;color:var(--ink);font-size:.88rem;font-weight:700;font-variant-numeric:tabular-nums}
   @container (min-width:24rem){
     #report-organization-content>.report-comparison{grid-template-columns:repeat(2,minmax(0,1fr))}
     #report-organization-content>.report-comparison>.kpi:last-child{grid-column:1/-1}
