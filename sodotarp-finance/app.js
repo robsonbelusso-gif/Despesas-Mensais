@@ -4115,10 +4115,22 @@ function renderReportOrganization(mes,ledger){
  if(!Array.isArray(Store.reconciliacoes)||!Store.reconciliacoes.every(r=>r&&accountIds.has(r.conta_id)&&(!r.lancamento_id||txIds.has(r.lancamento_id))&&(r.gastos_diferentes==null||(Array.isArray(r.gastos_diferentes)&&r.gastos_diferentes.every(id=>txIds.has(id))))))return;
  const month=realizedMonth(mes,ledger);
  const expenses={fixed:0,variable:0,other:0,pet:0};let otherCount=0;
+ // Detalhamento somente visual do mesmo conjunto de despesas realizadas.
+ // Em valores fora da precisão de centavos, omitimos só o detalhe do grupo.
+ const categories={fixed:new Map(),variable:new Map()};
+ const collectCategory=(group,t)=>{
+  const map=categories[group];if(!map)return;
+  const cents=Math.round(t.valor*100);
+  if(!Number.isSafeInteger(cents)||Math.abs(t.valor-cents/100)>1e-8){categories[group]=null;return;}
+  const key=typeof t.categoria==="string"&&t.categoria.trim()?t.categoria:null;
+  const total=(map.get(key)??0)+cents;
+  if(!Number.isSafeInteger(total)){categories[group]=null;return;}
+  map.set(key,total);
+ };
  for(const t of month.transactions){
   if(typeof t.valor!=="number"||!Number.isFinite(t.valor))return;
-  if(t._expenseClass==="Fixa")expenses.fixed+=t.valor;
-  else if(t._expenseClass==="Variável"||t._expenseClass==="Extra")expenses.variable+=t.valor;
+  if(t._expenseClass==="Fixa"){expenses.fixed+=t.valor;collectCategory("fixed",t);}
+  else if(t._expenseClass==="Variável"||t._expenseClass==="Extra"){expenses.variable+=t.valor;collectCategory("variable",t);}
   else {expenses.other+=t.valor;otherCount++;}
   if(t.categoria==="Animais")expenses.pet+=t.valor;
  }
@@ -4136,7 +4148,7 @@ function renderReportOrganization(mes,ledger){
   const x=document.createElement(tag);if(cls)x.className=cls;if(content!==undefined)x.textContent=content;return x;
  };
  const grid=node("div","kpis report-comparison");
- const add=(label,value,detail,ratioAmount=null)=>{
+ const add=(label,value,detail,ratioAmount=null,categoryGroup=null)=>{
   const card=node("div","kpi");card.append(node("div","label",label),node("div","value",value),node("div","sub",detail));
   if(forecast>0&&ratioAmount!==null){
    const pct=ratioAmount/forecast*100;
@@ -4146,11 +4158,29 @@ function renderReportOrganization(mes,ledger){
     card.append(track,node("div","hbar-value",pct.toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"% da renda prevista"));
    }
   }
+  const categoryMap=categoryGroup?categories[categoryGroup]:null;
+  if(categoryMap?.size){
+   const rows=[...categoryMap];
+   const sum=rows.reduce((total,[,cents])=>total+cents,0);
+   const expected=Math.round(expenses[categoryGroup]*100);
+   if(Number.isSafeInteger(sum)&&Number.isSafeInteger(expected)&&sum===expected){
+    const details=node("details","report-org-categories");
+    details.append(node("summary","","Categorias de "+label.toLowerCase()+" ("+rows.length+")"));
+    const list=node("dl","report-org-category-list");
+    rows.sort((a,b)=>b[1]-a[1]||String(a[0]??"").localeCompare(String(b[0]??""),"pt-BR"));
+    for(const [key,cents] of rows){
+     const pair=node("div","");
+     pair.append(node("dt","",key===null?"Categoria não informada":key),node("dd","",brl(cents/100)));
+     list.append(pair);
+    }
+    details.append(list);card.append(details);
+   }
+  }
   grid.append(card);
  };
  add(forecast==null?"Ganhos":"Ganhos · previsão",forecast==null?"Não disponível":brl(forecast),forecast==null?"Receitas recebidas não confirmadas neste espaço.":"Entradas previstas no Pessoal. Recebimentos ainda não confirmados.");
- add("Fixas",brl(expenses.fixed),"Despesas fixas registradas neste mês.",expenses.fixed);
- add("Variáveis",brl(expenses.variable),"Despesas variáveis e extras registradas neste mês.",expenses.variable);
+ add("Fixas",brl(expenses.fixed),"Despesas fixas registradas neste mês.",expenses.fixed,"fixed");
+ add("Variáveis",brl(expenses.variable),"Despesas variáveis e extras registradas neste mês.",expenses.variable,"variable");
  add("Dívidas · pendências do mês",brl(accounts.open),unknown?"Valor conhecido de contas pendentes neste mês; há valores a confirmar. Não é saldo total de dívidas. Pode incluir parcelas de compras já lançadas; não some às despesas.":"Contas pendentes neste mês. Não é saldo total de dívidas nem prazo para quitar. Pode incluir parcelas de compras já lançadas; não some às despesas.");
  add("Investimentos","A configurar","Aportes, resgates e posições ainda não disponíveis.");
  const scope=node("p","muted",(spaceTipo==="pessoal"?"Espaço Pessoal":"Espaço Casal")+" · "+monthName(mes)+". Quadro do mês completo; os filtros do relatório não alteram este quadro. Este quadro não integra o PDF filtrado.");
