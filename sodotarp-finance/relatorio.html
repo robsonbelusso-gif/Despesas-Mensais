@@ -47,6 +47,10 @@
 
 body[data-page="relatorio"]:not(:has(button[data-espaco="casal"].active)) :is(#periodo-card,.report-person-filter,.report-only-couple){display:none}
 body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
+#report-category-changes-more[hidden]{display:none!important}
+#report-category-changes-more>summary{box-sizing:border-box;min-height:44px;padding:11px 12px;cursor:pointer;font-weight:650;border:1px solid #e8b18b;background:#fff8f2;color:#84400f;border-radius:10px;overflow-wrap:anywhere}
+#report-category-changes-more>summary:focus-visible{outline:2px solid #a84608;outline-offset:2px}
+#report-category-changes-remaining{margin-top:0}
 </style>
 </head>
 <body data-page="relatorio">
@@ -151,7 +155,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
   </section>
   <section id="dashboard-visuals" class="dashboard-visual-grid" aria-label="Gráficos do relatório">
     <div class="dashboard-visual-column">
-      <section class="card" id="report-changes"><h2>O que mudou por categoria</h2><p class="muted" id="report-category-changes-scope">Até 6 categorias, pela maior diferença em reais em relação ao mês anterior.</p><ul id="report-category-changes" class="report-changes-list"></ul></section>
+      <section class="card" id="report-changes"><h2>O que mudou por categoria</h2><p class="muted" id="report-category-changes-scope">Até 6 categorias, pela maior diferença em reais em relação ao mês anterior.</p><ul id="report-category-changes" class="report-changes-list"></ul><details id="report-category-changes-more" hidden><summary id="report-category-changes-more-summary">Outras categorias</summary><ul id="report-category-changes-remaining" class="report-changes-list"></ul></details></section>
       <section class="card dashboard-visual" data-dashboard-chart="card" aria-labelledby="dashboard-title-card">
           <header class="dashboard-visual-header">
             <h3 id="dashboard-title-card">Por cartão ou conta</h3>
@@ -240,7 +244,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261226-variacao-categorias1"></script>
+<script src="app.js?v=20261226-variacao-categorias2"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>

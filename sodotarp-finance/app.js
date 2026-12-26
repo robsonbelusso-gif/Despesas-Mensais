@@ -3918,13 +3918,26 @@ function renderReportComparison(current,previous,total,totalAnt){
  const diff=arredondar(total-totalAnt),direction=diff>0?"up":diff<0?"down":"same",value=el("report-change-value"),note=el("report-change-note");
  if(value){value.textContent=(diff>0?"+ ":diff<0?"− ":"")+brl(Math.abs(diff));value.dataset.direction=direction;}
  if(note)note.textContent=totalAnt>0?(diff===0?"Sem variação":Math.abs(diff/totalAnt*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"% de "+(diff>0?"aumento":"redução"))+" em relação ao mês anterior":"Sem base de valor no mês anterior para calcular percentual";
- const host=el("report-category-changes");if(!host)return;
+ const host=el("report-category-changes"),more=el("report-category-changes-more"),remaining=el("report-category-changes-remaining"),summary=el("report-category-changes-more-summary");
+ if(more){more.hidden=true;more.open=false;}
+ if(remaining)remaining.replaceChildren();
+ if(summary)summary.textContent="Outras categorias";
+ if(!host)return;
  const changes=reportCategoryChanges(current,previous);
- const visibleChanges=changes.slice(0,6),scope=el("report-category-changes-scope");
- if(scope)scope.textContent=changes.length
+ const visibleChanges=changes.slice(0,6),extraChanges=changes.slice(6),scope=el("report-category-changes-scope");
+ const canShowMore=Boolean(extraChanges.length&&more&&remaining&&summary);
+ if(scope)scope.textContent=canShowMore
+  ? "6 maiores de "+changes.length+" categorias com variação, pela diferença em reais (aumento ou redução). As demais estão abaixo."
+  : changes.length
   ? "Mostrando "+visibleChanges.length+" de "+changes.length+" "+(changes.length===1?"categoria":"categorias")+" com variação, pela maior diferença em reais (aumento ou redução)."
   : "Comparação com o mês anterior, no recorte atual.";
- host.innerHTML=visibleChanges.map(r=>'<li class="report-change-row"><div><h3>'+fixaEscape(r.category)+'</h3><p>'+brl(r.previous)+' → '+brl(r.current)+'</p></div><div class="report-change-amount" data-direction="'+(r.change>0?"up":"down")+'"><strong>'+(r.change>0?"+ ":"− ")+brl(Math.abs(r.change))+'</strong><span>'+(r.previous>0?Math.abs(r.change/r.previous*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% de '+(r.change>0?'aumento':'redução'):'Sem base anterior')+'</span></div></li>').join("")||'<li class="report-change-empty">Nenhuma variação de valor entre as categorias destes dois meses.</li>';
+ const row=r=>'<li class="report-change-row"><div><h3>'+fixaEscape(r.category)+'</h3><p>'+brl(r.previous)+' → '+brl(r.current)+'</p></div><div class="report-change-amount" data-direction="'+(r.change>0?"up":"down")+'"><strong>'+(r.change>0?"+ ":"− ")+brl(Math.abs(r.change))+'</strong><span>'+(r.previous>0?Math.abs(r.change/r.previous*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% de '+(r.change>0?'aumento':'redução'):'Sem base anterior')+'</span></div></li>';
+ host.innerHTML=visibleChanges.map(row).join("")||'<li class="report-change-empty">Nenhuma variação de valor entre as categorias destes dois meses.</li>';
+ if(canShowMore){
+  remaining.innerHTML=extraChanges.map(row).join("");
+  summary.textContent="Mais "+extraChanges.length+" "+(extraChanges.length===1?"categoria":"categorias");
+  more.hidden=false;
+ }
 }
 
 const REPORT_EXPENSE_FILTERS = [["dash-categoria","categoria"],["dash-pagamento","pagamento"],["dash-cartao","cartao"],["dash-pessoa","pessoa"]];
