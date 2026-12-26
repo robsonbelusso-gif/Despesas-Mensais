@@ -211,7 +211,8 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
               <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-categories">Tabela</button>
             </div>
           </header>
-          <div class="dashboard-bars" id="dashboard-graph-categories"></div>
+          <p class="muted dashboard-visual-note" id="dashboard-category-percent-note">Participação nos gastos do recorte.</p>
+          <div class="dashboard-bars" id="dashboard-graph-categories" aria-describedby="dashboard-category-percent-note"></div>
           <div class="dashboard-visual-table" id="dashboard-table-categories" hidden>
             <table aria-label="Por categoria"><thead><tr><th scope="col">Categoria</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
           </div>
@@ -226,8 +227,8 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
               <button type="button" data-dashboard-mode="table" aria-pressed="false" aria-controls="dashboard-table-top-spend">Tabela</button>
             </div>
           </header>
-          <p class="muted dashboard-visual-note">Até 8 despesas, da maior para a menor.</p>
-          <div class="dashboard-bars" id="dashboard-graph-top-spend"></div>
+          <p class="muted dashboard-visual-note" id="dashboard-top-spend-note">Até 8 despesas · % dos gastos do recorte.</p>
+          <div class="dashboard-bars" id="dashboard-graph-top-spend" aria-describedby="dashboard-top-spend-note"></div>
           <div class="dashboard-visual-table" id="dashboard-table-top-spend" hidden>
             <table aria-label="Maiores gastos do mês"><thead><tr><th scope="col">Despesa</th><th scope="col">Valor</th></tr></thead><tbody></tbody></table>
           </div>
