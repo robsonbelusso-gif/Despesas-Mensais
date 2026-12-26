@@ -5201,6 +5201,7 @@ function render() {
   safe(renderFixas);
   safe(renderMonthlyAccounts);
   safe(renderCartoes);
+  if(window.FinanceBank)safe(window.FinanceBank.syncScope);
   safe(renderContas);
   safe(renderAccountClassTotals);
   safe(renderEntradas);
