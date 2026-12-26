@@ -31,6 +31,17 @@
 <link rel="stylesheet" href="insights.css?v=151">
 <style>
 [data-sodotarp-return][hidden]{display:none!important}
+#dashboard-privacy-line{display:flex;justify-content:flex-start;align-items:center;gap:8px;grid-column:1/-1;width:100%;min-width:0}
+#dashboard-values-toggle{display:inline-grid;place-items:center;width:44px;min-width:44px;min-height:44px;border:1px solid #d9a77f;border-radius:10px;background:#fff6ef;color:#864008;cursor:pointer}
+#dashboard-privacy-line[hidden],#dashboard-values-toggle[hidden],#dashboard-values-toggle svg[hidden]{display:none!important}
+#dashboard-values-toggle svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#dashboard-values-toggle:focus-visible{outline:2px solid #a84608;outline-offset:2px}
+#dashboard-values-caption{font-size:.78rem;font-weight:650;color:#71370e;overflow-wrap:anywhere}
+#dashboard-privacy-scope{font-size:.7rem;color:var(--muted);display:none}
+body[data-dashboard-values-hidden="true"] #dashboard-privacy-scope{display:block}
+body[data-dashboard-values-hidden="true"] :is(.hbar-fill,.vbar-fill,.meta-fill,.hbar-track>span,.dashboard-visual progress,progress,#dashboard-payment-status progress,[id^="fx-bar-"]){visibility:hidden!important}
+body[data-dashboard-values-hidden="true"] :is(input[data-money],textarea[data-money],#f-valor,#f-conta-total,#f-entrada-valor,#f-fixa-valor,.meta-input){visibility:hidden!important}
+body[data-dashboard-values-hidden="true"] #dashboard-planned-totals [data-overview="balance"] .value{color:var(--ink)!important}
 .dashboard-accessible-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* No desktop os totais já aparecem nas barras. O texto continua acessível e é visível quando não há dados. */
 @media(min-width:900px){
@@ -69,6 +80,13 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
   <h1>💰 Sodotarp Finance</h1>
 </header>
 <nav class="topnav">
+  <div id="dashboard-privacy-line" hidden>
+    <button type="button" id="dashboard-values-toggle" aria-label="Ocultar valores do Início" aria-pressed="false" aria-describedby="dashboard-privacy-scope" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true" data-value-eye><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" data-value-eye-off hidden><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M6.1 6.1C3.5 8.3 2 12 2 12s3.5 7 10 7c1.9 0 3.5-.6 4.9-1.4M10 5.2c.6-.1 1.3-.2 2-.2 6.5 0 10 7 10 7a16 16 0 0 1-2.2 3.1"/></svg>
+    </button>
+    <div><span id="dashboard-values-caption" role="status">Valores visíveis no Início</span><small id="dashboard-privacy-scope">Outras telas continuam mostrando valores.</small></div>
+  </div>
   <div class="space-switch" role="group" aria-label="Espaço">
     <button type="button" data-espaco="pessoal">Pessoal</button>
     <button type="button" data-espaco="casal">Casal</button>
@@ -221,6 +239,127 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
 
 </main>
 <footer>Sodotarp Finance</footer>
+<script id="dashboard-privacy-script">
+/* Visibilidade dos valores no Início; não é proteção de dados nem altera registros. */
+(function(){
+ "use strict";
+ const body=document.body,toggle=document.getElementById("dashboard-values-toggle");
+ if(body?.dataset.page!=="dashboard"||!toggle||typeof MutationObserver!=="function")return;
+ const line=document.getElementById("dashboard-privacy-line"),caption=document.getElementById("dashboard-values-caption");
+ const iconVisible=toggle.querySelector("[data-value-eye]"),iconHidden=toggle.querySelector("[data-value-eye-off]");
+ // Apenas formatos de apresentação BRL/percentual. Datas, IDs, valores de
+ // formulário, propriedades do ledger, atributos de navegação e exports não são tocados.
+ const money=/(?:[+\-−][\s\u00a0\u202f]*)?R\$[\s\u00a0\u202f]*(?:[+\-−][\s\u00a0\u202f]*)?\d+(?:[.,]\d+)*/gi;
+ const percent=/(?:[+\-−][\s\u00a0\u202f]*)?\d+(?:[.,]\d+)*[\s\u00a0\u202f]*%/g;
+ const attributes=["title","aria-label","aria-description","aria-valuetext","data-info","data-info-summary","data-info-title"];
+ const excluded="script,style,template,noscript,input,textarea,select,option,#dashboard-privacy-line";
+ let hidden=false,texts=new WeakMap(),attrs=new WeakMap();
+ const mask=(text,accessible=false)=>text.replace(money,accessible?"valor oculto":"R$ ••••").replace(percent,accessible?"percentual oculto":"••••%");
+ function skip(n){const e=n.nodeType===Node.ELEMENT_NODE?n:n.parentElement;return !e||!!e.closest(excluded);}
+ function transformText(n,restore){
+  const prior=texts.get(n),value=n.data;
+  if(skip(n)&&!(restore&&prior))return;
+  if(restore){
+   if(prior&&value===prior.masked)n.data=prior.raw;
+   texts.delete(n);
+   return;
+  }
+  if(prior&&value===prior.masked)return;
+  const masked=mask(value);
+  if(masked===value){texts.delete(n);return;}
+  texts.set(n,{raw:value,masked});n.data=masked;
+ }
+ function transformAttr(e,name,restore){
+  if(skip(e))return;
+  const remembered=attrs.get(e),prior=remembered?.get(name),value=e.getAttribute(name);
+  if(restore){
+   if(prior&&value===prior.masked)e.setAttribute(name,prior.raw);
+   remembered?.delete(name);
+   return;
+  }
+  if(prior&&value===prior.masked)return;
+  if(value==null){remembered?.delete(name);return;}
+  const masked=mask(value,name.startsWith("aria-")||name==="title");
+  if(masked===value){remembered?.delete(name);return;}
+  const map=remembered||new Map();
+  map.set(name,{raw:value,masked});attrs.set(e,map);
+  e.setAttribute(name,masked);
+ }
+ function walk(root,restore){
+  if(root.nodeType===Node.TEXT_NODE){transformText(root,restore);return;}
+  if(skip(root))return;
+  if(root.nodeType!==Node.ELEMENT_NODE)return;
+  // Iteração só nos nós, sem ler innerHTML ou atributos de dados do aplicativo.
+  function element(e){for(const name of attributes)if(e.hasAttribute(name))transformAttr(e,name,restore);}
+  element(root);
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+   acceptNode(n){return skip(n)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}
+  });
+  while(walker.nextNode()){const n=walker.currentNode;if(n.nodeType===Node.TEXT_NODE)transformText(n,restore);else element(n);}
+ }
+ const observer=new MutationObserver(records=>{
+  if(!hidden)return;
+  for(const record of records){
+   if(record.type==="characterData")transformText(record.target,false);
+   else if(record.type==="attributes")transformAttr(record.target,record.attributeName,false);
+   else {
+    // Se um nó mascarado sai de cena, devolva sua apresentação original
+    // fora do DOM; uma reinserção no modo oculto será mascarada novamente.
+    for(const n of record.removedNodes)if(!n.isConnected)walk(n,true);
+    for(const n of record.addedNodes)if(n.isConnected)walk(n,false);
+   }
+  }
+ });
+ function refreshInfoAfterReveal(){
+  // O controlador de informações pode ter copiado data-info já mascarado
+  // para um texto novo. Ao revelar, encerre esse diálogo (se aberto)
+  // e reconstrua somente o tooltip que ainda tem uma origem válida.
+  const modal=document.getElementById("info-modal");
+  if(modal?.open)modal.close();
+  const tooltip=document.getElementById("finance-info-tooltip");
+  if(!tooltip)return;
+  const trigger=Array.from(document.querySelectorAll("[data-info][aria-describedby]")).find(n=>n.getAttribute("aria-describedby")===tooltip.id);
+  const raw=trigger&&(trigger.dataset.infoSummary||trigger.dataset.info);
+  if(!tooltip.hidden&&raw)tooltip.textContent=raw;
+  else {tooltip.hidden=true;tooltip.textContent="";}
+ }
+ function update(){
+  toggle.setAttribute("aria-pressed",String(hidden));
+  toggle.title=hidden?"Mostrar valores do Início":"Ocultar valores do Início";
+  if(iconVisible)iconVisible.hidden=hidden;
+  if(iconHidden)iconHidden.hidden=!hidden;
+  if(caption)caption.textContent=hidden?"Valores ocultos no Início":"Valores visíveis no Início";
+ }
+ toggle.addEventListener("click",()=>{
+  hidden=!hidden;
+  if(hidden){
+   // O gesto cobre imediatamente o DOM existente antes de devolver controle ao navegador.
+   body.dataset.dashboardValuesHidden="true";
+   observer.observe(body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attributes});
+   walk(body,false);
+  }else{
+   observer.disconnect();
+   walk(body,true);
+   texts=new WeakMap();attrs=new WeakMap();
+   refreshInfoAfterReveal();
+   delete body.dataset.dashboardValuesHidden;
+  }
+  update();
+ });
+ // A fila de revisão no Início oferece um atalho direto para formulário com valor.
+ // Não intercepta demais links, nem os controles de navegação Pessoal/Casal.
+ document.addEventListener("click",event=>{
+  if(!hidden)return;
+  const link=event.target instanceof Element?event.target.closest('a[href^="lancar.html?edit="]'):null;
+  if(!link)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  window.alert("Mostre os valores do Início antes de abrir a edição de um gasto.");
+ },true);
+ // Sem preferência persistida: outra página/recarregamento mantém seu comportamento
+ // normal; a mesma tela preserva o estado ao trocar mês, categoria e Pessoal/Casal.
+ update();toggle.hidden=false;if(line)line.hidden=false;
+})();
+</script>
 <script src="config.js?v=77"></script>
 <script src="data.js?v=69"></script>
 <script src="store.js?v=20261218-vigencia-fixa1-sdkpin1"></script>
