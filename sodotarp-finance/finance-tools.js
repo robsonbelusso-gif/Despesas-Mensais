@@ -4,6 +4,9 @@
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
  const dateLabel=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):typeof v==='string'&&/^\d{4}-\d{2}$/.test(v)?v.slice(5)+'/'+v.slice(0,4):String(v||'');
  const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ // Uma baixa sem snapshot não confirma o valor. Não usar parcela do cadastro atual.
+ const paymentAmountLabel=v=>(typeof v==='number'||(typeof v==='string'&&v.trim()!==''))&&Number.isFinite(Number(v))
+   ?'Valor registrado: '+money(v):'Valor da baixa não registrado';
  const uid=()=>typeof Auth!=='undefined'?Auth.getUserId():null;
  const spaces=()=>[...new Map((Store.spaces||[]).filter(s=>s.workspaceId&&['pessoal','casal'].includes(s.tipo)).map(s=>[s.workspaceId,s])).values()];
  const spaceName=id=>spaces().find(s=>s.workspaceId===id)?.tipo==='pessoal'?'Pessoal':'Casal';
@@ -34,9 +37,9 @@
  function resultRow(type,record){
   const account=record.account||record,ws=account.workspace_id,label=type==='expense'?record.local:account.descricao;
   const row=node('article',null,'finance-search-result'),h=node('h3',label),meta=node('p',spaceName(ws)+' · '+(type==='expense'?(record.kind==='income'?'Entrada':record.kind==='internal_transfer'?'Transferência':'Gasto'):({account:'Conta / parcelas',payment:'Pagamento'}[type])),'muted');
-  const value=type==='expense'?record.valor:type==='payment'?record.valor_pago??account.valor_parcela:account.valor_total;
+  const value=type==='expense'?record.valor:account.valor_total;
   const extra=type==='expense'?dateLabel(record.data):type==='payment'?dateLabel(record.mes):'Primeiro mês: '+(account.inicio_mes?dateLabel(account.inicio_mes):'A definir');
-  row.append(h,meta,node('p',money(value)+' · '+extra));const button=node('button','Ver registro','btn-ghost');button.type='button';button.onclick=()=>viewRecord(type,record);row.append(button);return row;
+  row.append(h,meta,node('p',(type==='payment'?paymentAmountLabel(record.valor_pago):money(value))+' · '+extra));const button=node('button','Ver registro','btn-ghost');button.type='button';button.onclick=()=>viewRecord(type,record);row.append(button);return row;
  }
  async function runSearch(event){
   event?.preventDefault();const term=searchInput.value.trim();if(term.length<2||term.length>100){status('Digite de 2 a 100 caracteres da descrição.');return;}
@@ -71,7 +74,7 @@
     const payments=assertRows(await client.from('contas_pagamentos').select('conta_id,mes,valor_pago').eq('conta_id',id).order('mes',{ascending:false}).limit(40));
     if(version!==searchVersion||uid()!==user||!search.open)return;
     searchBody.append(node('h4','Pagamentos confirmados'));if(!payments.length)searchBody.append(node('p','Nenhum pagamento confirmado para este cadastro.','muted'));
-    for(const p of payments)searchBody.append(node('p',p.mes+' · '+money(p.valor_pago??data.valor_parcela)));
+    for(const p of payments)searchBody.append(node('p',p.mes+' · '+paymentAmountLabel(p.valor_pago)));
    }
    const actions=node('div',null,'actions'),audit=node('button','Ver histórico deste registro','btn-ghost');audit.type='button';audit.onclick=()=>{search.close();openHistory(workspace,{type:type==='expense'?'expense':type==='payment'?'payment':'account',id,month:type==='payment'?record.mes:null});};const back=node('button','Voltar aos resultados','btn-ghost');back.type='button';back.onclick=runSearch;actions.append(audit,back);searchBody.append(actions);
   }catch{if(version===searchVersion)status('Não foi possível consultar o registro. Tente buscar novamente.');}
