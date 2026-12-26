@@ -326,8 +326,8 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
  function update(){
   toggle.setAttribute("aria-pressed",String(hidden));
   toggle.title=hidden?"Mostrar valores do Início":"Ocultar valores do Início";
-  if(iconVisible)iconVisible.hidden=hidden;
-  if(iconHidden)iconHidden.hidden=!hidden;
+  if(iconVisible)iconVisible.toggleAttribute("hidden",hidden);
+  if(iconHidden)iconHidden.toggleAttribute("hidden",!hidden);
   if(caption)caption.textContent=hidden?"Valores ocultos no Início":"Valores visíveis no Início";
  }
  toggle.addEventListener("click",()=>{
