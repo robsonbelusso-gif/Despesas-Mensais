@@ -1,0 +1,102 @@
+diff --git a/sodotarp-finance/contas.html b/sodotarp-finance/contas.html
+index bc76857..630d182 100644
+--- a/sodotarp-finance/contas.html
++++ b/sodotarp-finance/contas.html
+@@ -116,7 +116,15 @@
+       <p class="muted">Os lembretes aparecem dentro do app, ao abrir Dashboard ou Contas a pagar. A preferência é pessoal e fica salva na sua conta.</p>
+       <button class="btn-ghost" type="submit">Salvar lembretes</button>
+     </form>
++    <section id="telegram-bill-reminder-optin" hidden aria-label="Avisos por Telegram">
++      <h3>Avisos por Telegram (opcional)</h3>
++      <p>Escolha separadamente Pessoal e Casal na conversa privada com o bot. Os lembretes podem mostrar nomes, valores e vencimentos nas notificações do aparelho.</p>
++      <p>Abra o bot e digite <strong>/avisos</strong> para conferir as opções e autorizar explicitamente. Abrir o bot ou ativar os lembretes no app não dá consentimento para envio por Telegram. Você pode revogar no mesmo comando.</p>
++      <a class="btn-ghost" href="https://t.me/sodotarpfinance_bot" target="_blank" rel="noopener noreferrer">Abrir o bot do Finance</a>
++    </section>
++
+   </details>
++<script src="telegram-bill-reminders-ui.js?v=disabled1"></script>
+ </main>
+ <footer>Sodotarp Finance</footer>
+ <script src="config.js?v=77"></script>
+diff --git a/supabase/functions/telegram-bot/index.ts b/supabase/functions/telegram-bot/index.ts
+index 4e94aca..71bb3fb 100644
+--- a/supabase/functions/telegram-bot/index.ts
++++ b/supabase/functions/telegram-bot/index.ts
+@@ -1517,11 +1517,55 @@ async function handleConsultation(chatId:number,userId:string,text:string,chatTy
+  return true;
+ }
+ 
++// Scheduled reminders are intentionally separate from expense conversations.
++const BILL_REMINDER_CONFIG = Deno.env.get("FINANCE_BILL_REMINDER_CONFIG_ENABLED")==="1";
++const BILL_REMINDER_OPTIN = BILL_REMINDER_CONFIG && Deno.env.get("FINANCE_BILL_REMINDER_OPTIN_ENABLED")==="1";
++const reminderUUID=(v:unknown)=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
++function reminderHelpText(){
++ return "Avisos de vencimento por Telegram às 8h (Brasília), no máximo um resumo por dia. Nomes, valores e vencimentos de contas sem baixa podem aparecer também na prévia de notificações do aparelho. Escolha apenas o espaço que deseja receber. Nenhum gasto ou pagamento é alterado.\n\n"+
++ "Para autorizar: /avisos autorizar pessoal hoje\nOu /avisos autorizar casal hoje amanha atrasadas (até 30 dias).\nPara revogar: /avisos desativar pessoal ou /avisos desativar casal.";
++}
++async function handleBillReminderCommand(update:any):Promise<boolean>{
++ const msg=update?.message,text=String(msg?.text||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
++ if(!/^\/avisos(?:@\w+)?(?:\s|$)/.test(text))return false;
++ if(msg.chat?.type!=="private"||msg.from?.is_bot!==false||!Number.isSafeInteger(msg.chat?.id)||msg.chat.id<=0||
++ msg.from?.id!==msg.chat.id||msg.forward_origin||msg.forward_from||msg.forward_date||msg.is_automatic_forward||msg.via_bot||msg.sender_chat){
++  // Don't disclose anything and don't perform an API or draft operation.
++  if(msg.chat?.type==="private"&&msg.chat.id>0)await send(msg.chat.id,"Use um comando escrito por você na conversa privada.");
++  return true;
++ }
++ const chat=msg.chat.id;
++ if(!BILL_REMINDER_CONFIG){await send(chat,"Avisos por Telegram ainda não estão disponíveis.");return true;}
++ if(text==="/avisos"){await send(chat,BILL_REMINDER_OPTIN?reminderHelpText():"Avisos ainda não estão disponíveis. Você pode revogar uma preferência anterior com /avisos desativar pessoal ou casal.");return true;}
++ const match=text.match(/^\/avisos (autorizar|desativar) (pessoal|casal)(?: (hoje(?: amanha)?(?: atrasadas)?))?$/);
++ if(!match||match[1]==="autorizar"&&!match[3]||match[1]==="desativar"&&match[3]){await send(chat,"Comando incompleto. Digite /avisos para revisar. Nenhuma configuração alterada.");return true;}
++ const [,action,scope,options=""]=match;
++ if(action==="autorizar"&&!BILL_REMINDER_OPTIN){await send(chat,"A ativação de avisos ainda não está disponível.");return true;}
++ if(!Number.isSafeInteger(update.update_id)||update.update_id<0||!Number.isSafeInteger(msg.date)||msg.date<=0){await send(chat,"Não consegui validar a data deste comando. Envie novamente.");return true;}
++ try{
++  const linked=await sb("telegram_links?chat_id=eq."+chat+"&select=user_id&limit=2");
++  if(!linked.ok||!Array.isArray(linked.data)||linked.data.length!==1||!reminderUUID(linked.data[0].user_id)){await send(chat,"Não encontrei um vínculo válido com este chat. Confira no app.");return true;}
++  const userId=String(linked.data[0].user_id);
++  let workspace:string|null=scope==="pessoal"?userId:null;
++  // Opt-out intentionally doesn't require membership or active subscription.
++  if(action==="autorizar"&&scope==="casal"){
++   const members=await sb("workspace_members?user_id=eq."+encodeURIComponent(userId)+"&select=workspace_id,workspaces!inner(tipo)&workspaces.tipo=eq.casal&limit=2");
++   if(!members.ok||!Array.isArray(members.data)||members.data.length!==1||!reminderUUID(members.data[0].workspace_id)||members.data[0].workspace_id===userId){await send(chat,"Não encontrei um Casal autorizado e único. Confira no app.");return true;}
++   workspace=String(members.data[0].workspace_id);
++  }
++  const result=await sb("rpc/finance_bill_reminder_set","POST",{p_user:userId,p_workspace:workspace,p_scope:scope,p_chat:chat,
++   p_enabled:action==="autorizar",p_tomorrow:options.includes("amanha"),p_overdue:options.includes("atrasadas"),p_message:msg.date,p_update:update.update_id});
++  await send(chat,result.ok&&result.data===true?(action==="autorizar"?"Consentimento registrado para "+scope+".":"Avisos desativados para "+scope+"."):"Não consegui validar a alteração. Caso tenha sido um comando repetido, envie um novo.");
++ }catch{await send(chat,"Preferências de aviso indisponíveis; tente novamente. Nenhum gasto ou pagamento alterado.");}
++ return true;
++}
++
+ function botHelpText(){
+- return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto gastei no mercado mês passado? Maiores gastos do casal este mês? Comparar este mês com o anterior? Quais contas vencem nos próximos 7 dias? Quanto gastei hoje ou nos últimos 7 dias? /atrasadas casal · /baixas pessoal · /ultimos casal · /entradas pessoal (previsão mensal, não saldo). Por padrão, uso Pessoal; frases como “gastamos” indicam Casal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição. Você pode dizer ontem ou uma data completa. Envie só um gasto por vez.\n\n<b>Contas mensais e compras parceladas:</b> use Despesas programadas no app.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\nDigite cancelar ou /cancelar para encerrar só o rascunho atual.\n/corrigir corrige o nome do último gasto, depois de sua confirmação.";
++ return "<b>Sodotarp Finance</b>\n\n<b>Consultas:</b> /resumo casal · /gastos mercado pessoal · /pendentes casal 01/2027. Também entendo: Quanto gastei no mercado mês passado? Maiores gastos do casal este mês? Comparar este mês com o anterior? Quais contas vencem nos próximos 7 dias? Quanto gastei hoje ou nos últimos 7 dias? /atrasadas casal · /baixas pessoal · /ultimos casal · /entradas pessoal (previsão mensal, não saldo). Por padrão, uso Pessoal; frases como “gastamos” indicam Casal. Consultas não alteram gastos nem pagamentos e preservam o rascunho.\n\n<b>Gasto do dia:</b> envie <code>45,90 mercado</code>. Pergunto só o que faltar e mostro um resumo para confirmar. Se já mandar <code>45,90 mercado no Pix, Casal</code>, vai direto ao resumo. Para notas, envie uma foto e confira a leitura. Se enviar só o valor, pergunto a descrição. Você pode dizer ontem ou uma data completa. Envie só um gasto por vez.\n\n<b>Contas mensais e compras parceladas:</b> use Despesas programadas no app.\n\n/voz explica como usar o microfone do teclado. Áudios gravados não são transcritos pelo Bot.\n/novo inicia outro lançamento sem apagar o que já foi salvo.\nDigite cancelar ou /cancelar para encerrar só o rascunho atual.\n/corrigir corrige o nome do último gasto, depois de sua confirmação."+(BILL_REMINDER_CONFIG?"\n/avisos configura lembretes de vencimento, somente com consentimento.":"");
+ }
+ 
+ const nativeCommands=[{command:"resumo",description:"Resumo de gastos por mês, dias e espaço"},{command:"gastos",description:"Consultar gasto por categoria"},{command:"pendentes",description:"Consultar contas sem baixa"},{command:"atrasadas",description:"Contas em atraso por mês e espaço"},{command:"baixas",description:"Contas baixadas por mês e espaço"},{command:"ultimos",description:"Últimos gastos com data de compra"},{command:"entradas",description:"Entradas mensais previstas do Pessoal"},{command:"voz",description:"Como lançar com ditado gratuito"},{command:"novo",description:"Novo lançamento"},{command:"cancelar",description:"Cancelar conversa sem apagar registros"},{command:"start",description:"Vincular sua conta e ver como lançar"},{command:"ajuda",description:"Como lançar um gasto"},{command:"corrigir",description:"Corrigir nome do último gasto"}];
++if(BILL_REMINDER_CONFIG)nativeCommands.push({command:"avisos",description:"Configurar lembretes de vencimento"});
+ let nativeMenuPromise:Promise<boolean>|undefined;
+ async function ensureNativeMenu():Promise<boolean>{
+  if(!nativeMenuPromise)nativeMenuPromise=(async()=>{
+@@ -1544,6 +1588,7 @@ serve(async (req) => {
+   const chatContext=body.message?.chat||body.callback_query?.message?.chat;
+   if(chatContext?.type&&chatContext.type!=="private"){await send(chatContext.id,"Use a conversa privada com o Bot para proteger seus dados.");return new Response("ok");}
+   const update = body;
++  if(await handleBillReminderCommand(update))return new Response("ok");
+   await ensureNativeMenu();
+   try {
+     // ---- /start CODIGO: vincular conta ----
+diff --git a/sodotarp-finance/telegram-bill-reminders-ui.js b/sodotarp-finance/telegram-bill-reminders-ui.js
+new file mode 100644
+index 0000000..9fc16c6
+--- /dev/null
++++ b/sodotarp-finance/telegram-bill-reminders-ui.js
+@@ -0,0 +1,7 @@
++// Deliberately fail closed. This literal stays false until backend, webhook,
++// opt-in, and isolated scheduler homologation are approved together.
++(function () {
++  const TELEGRAM_BILL_REMINDERS_FRONTEND_READY = false;
++  const panel = document.getElementById("telegram-bill-reminder-optin");
++  if (panel) panel.hidden = !TELEGRAM_BILL_REMINDERS_FRONTEND_READY;
++})();
