@@ -4072,8 +4072,20 @@ function renderReportDetail(items,total,filters){
  if(!rows.length){const li=document.createElement("li");li.className="muted";li.textContent="Nenhum gasto para detalhar.";list.append(li);}
 }
 // Visão adicional: somente dados já carregados do espaço atual, sem alterar o motor.
-let reportOrganizationNeedsSync=false,reportOrganizationEpoch=0;
+let reportOrganizationNeedsSync=false,reportOrganizationEpoch=0,reportOrganizationRenderedScope=null;
+function reportOrganizationScope(mes){
+ const binding=reportOrganizationBinding();
+ if(!binding||document.hidden||reportOrganizationNeedsSync||Store.status!=="sync"||Store._readFailed||!validEntradaMonth(mes))return null;
+ return JSON.stringify([binding,mes,reportOrganizationEpoch]);
+}
+function reportOrganizationDisclosure(mes){
+ const scope=reportOrganizationScope(mes),host=el("report-organization"),body=el("report-organization-content");
+ if(!scope||scope!==reportOrganizationRenderedScope||!host||host.hidden||!body)return null;
+ const openGroups=["fixed","variable"].filter(group=>body.querySelector('[data-report-org-group="'+group+'"]')?.open===true);
+ return {scope,openGroups};
+}
 function clearReportOrganization(){
+ reportOrganizationRenderedScope=null;
  const host=el("report-organization"),body=el("report-organization-content");
  if(host)host.hidden=true;
  if(body)body.replaceChildren();
@@ -4098,7 +4110,7 @@ function showReportOrganizationRefreshNotice(){
  const button=document.createElement("button");button.type="button";button.className="btn-ghost";button.textContent="Atualizar dados";
  button.addEventListener("click",()=>atualizarDados());body.replaceChildren(title,note,button);host.hidden=false;
 }
-function renderReportOrganization(mes,ledger){
+function renderReportOrganization(mes,ledger,disclosure=null){
  const host=el("report-organization"),body=el("report-organization-content");
  if(!host||!body)return;
  clearReportOrganization();
@@ -4165,6 +4177,9 @@ function renderReportOrganization(mes,ledger){
    const expected=Math.round(expenses[categoryGroup]*100);
    if(Number.isSafeInteger(sum)&&Number.isSafeInteger(expected)&&sum===expected){
     const details=node("details","report-org-categories");
+    details.setAttribute("data-report-org-group",categoryGroup);
+    const scope=reportOrganizationScope(mes);
+    details.open=Boolean(scope&&disclosure?.scope===scope&&Array.isArray(disclosure.openGroups)&&disclosure.openGroups.includes(categoryGroup));
     details.append(node("summary","","Categorias de "+label.toLowerCase()+" ("+rows.length+")"));
     const list=node("dl","report-org-category-list");
     rows.sort((a,b)=>b[1]-a[1]||String(a[0]??"").localeCompare(String(b[0]??""),"pt-BR"));
@@ -4190,15 +4205,19 @@ function renderReportOrganization(mes,ledger){
   :"Percentuais da renda indisponíveis neste recorte. Recebimentos ainda não confirmados neste espaço e mês.");
  const pet=node("p","muted","🐾 Pet (categoria Animais): "+brl(expenses.pet)+" · já incluído nas despesas do mês. Subcategorias ainda não disponíveis.");
  body.replaceChildren(node("h2","","Organização do mês"),scope,ratio,grid,total,pet);
+ reportOrganizationRenderedScope=reportOrganizationScope(mes);
  host.hidden=false;
 }
 function renderReport() {
   if (!el("rel-total")) return;
-  clearReportOrganization();
-  if (!reportMes) reportMes = currentMonth();
+  let organizationDisclosure=null;
+  try{
+    if (!reportMes) reportMes = currentMonth();
+    organizationDisclosure=reportOrganizationDisclosure(reportMes);
+  }finally{clearReportOrganization();}
   const organizationLedger=realizedLedger();
   const ledger=organizationLedger.transactions;
-  safe(()=>renderReportOrganization(reportMes,organizationLedger));
+  safe(()=>renderReportOrganization(reportMes,organizationLedger,organizationDisclosure));
   const activeFilters=reportActiveFilters();
   const all = reportFilteredTransactions(ledger,activeFilters);
   const mesTx = all.filter((t) => monthOfDate(t.data) === reportMes);
