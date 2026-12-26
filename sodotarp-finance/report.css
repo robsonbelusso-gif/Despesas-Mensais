@@ -5,11 +5,12 @@
 [data-direction="up"] {color:var(--danger);}
 [data-direction="down"] {color:#35684b;}
 .report-changes-list,.report-top-list {list-style:none;padding:0;margin:18px 0 0;}
-.report-change-row {display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--line);}
+.report-change-row {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--line);}
+.report-change-row > div:first-child {flex:1 1 10rem;min-width:0;overflow-wrap:anywhere;}
 .report-change-row:last-child {border-bottom:0;}
 .report-change-row h3 {font-size:.95rem;margin:0 0 5px;overflow-wrap:anywhere;}
 .report-change-row p {margin:0;font-size:.82rem;color:var(--muted);}
-.report-change-amount {text-align:right;white-space:nowrap;}
+.report-change-amount {flex:0 1 auto;min-width:0;max-width:100%;margin-inline-start:auto;text-align:right;overflow-wrap:anywhere;}
 .report-change-amount strong {font-size:1rem;font-variant-numeric:tabular-nums;}
 .report-change-amount span {display:block;font-size:.75rem;margin-top:4px;}
 .report-change-empty {padding:20px 0;color:var(--muted);line-height:1.6;}
