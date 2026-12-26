@@ -89,9 +89,9 @@
         const names=r.querySelectorAll(".report-category-line strong");
         return [text(names[0]),text(names[1]),text(r.querySelector("small"))];
       }));
-      block(fragment,"O que mudou por categoria",["Categoria","Mês anterior → atual","Variação"],[...document.querySelectorAll("#report-category-changes .report-change-row")].map(r=>[
+      block(fragment,"O que mudou por categoria",["Categoria","Mês anterior → atual","Variação"],[...document.querySelectorAll("#report-category-changes .report-change-row, #report-category-changes-more:not([hidden]) #report-category-changes-remaining .report-change-row")].map(r=>[
         text(r.querySelector("h3")),text(r.querySelector("p")),[text(r.querySelector(".report-change-amount strong")),text(r.querySelector(".report-change-amount span"))].filter(Boolean).join(" · ")
-      ]),"Maiores aumentos e reduções em relação ao mês anterior.");
+      ]),"Todas as categorias com variação no recorte atual, ordenadas pela maior diferença em reais em relação ao mês anterior.");
       if(spaceTipo==="casal")block(fragment,"Gastos por pessoa",["Pessoa","Valor / participação"],[...document.querySelectorAll("#rel-pessoa .hbar-row")].map(r=>[text(r.querySelector(".hbar-label")),text(r.querySelector(".hbar-value"))]),content("report-people-period")+" · Recorte exclusivo desta seção. Só lançamentos com pessoa registrada; baixas não identificam quem pagou.");
       for(const [key,title,label] of [["card","Por cartão ou conta","Cartão ou conta"],["payment","Por pagamento","Pagamento"],["classes","Gastos por classe","Classe"],["daily","Evolução diária","Dia"]]){
         block(fragment,title,[label,"Valor"],graphRows(key),key==="daily"?"Somente despesas com data de lançamento; baixas avulsas aparecem nos demais gráficos.":"");
