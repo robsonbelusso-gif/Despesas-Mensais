@@ -51,6 +51,12 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 #report-category-changes-more>summary{box-sizing:border-box;min-height:44px;padding:11px 12px;cursor:pointer;font-weight:650;border:1px solid #e8b18b;background:#fff8f2;color:#84400f;border-radius:10px;overflow-wrap:anywhere}
 #report-category-changes-more>summary:focus-visible{outline:2px solid #a84608;outline-offset:2px}
 #report-category-changes-remaining{margin-top:0}
+#report-categories-title{scroll-margin-top:160px}
+#report-detail-category-context[hidden]{display:none!important}
+#report-detail-category-context{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:8px 0;min-width:0}
+#report-detail-category-label{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere;font-weight:600}
+#report-clear-category{min-height:44px;max-width:100%;white-space:normal;text-align:center;overflow-wrap:anywhere}
+#report-clear-category:focus-visible{outline:2px solid #a84608;outline-offset:2px}
 </style>
 </head>
 <body data-page="relatorio">
@@ -149,7 +155,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
     <div id="report-organization-content"></div>
   </section>
   <section class="card report-category-card" aria-labelledby="report-categories-title">
-    <h2 id="report-categories-title">Onde gastei</h2>
+    <h2 id="report-categories-title" tabindex="-1">Onde gastei</h2>
     <p class="muted" id="report-category-scope"></p>
     <ul class="report-category-breakdown" id="report-category-breakdown"></ul>
   </section>
@@ -226,6 +232,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
   </section>
   <section class="card report-detail-card" aria-labelledby="report-details-title">
     <h2 id="report-details-title" tabindex="-1">Detalhamento dos gastos</h2>
+    <div id="report-detail-category-context" hidden><span id="report-detail-category-label"></span><button type="button" id="report-clear-category" class="btn-ghost" aria-describedby="report-detail-category-label" aria-controls="report-category-breakdown report-detail-list dash-categoria">Limpar só a categoria</button></div>
     <p id="report-detail-count" class="report-detail-count"></p>
     <p class="muted">Compras e baixas conciliadas aparecem uma única vez. Contas com baixa entram no mês de referência, não necessariamente no mês em que o dinheiro saiu. Compra no crédito não é fatura quitada.</p>
     <ul id="report-detail-list" class="report-detail-list"></ul>
@@ -244,7 +251,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 <script src="trust.js?v=150"></script>
 <script src="money.js?v=134"></script>
 <script src="notifications.js?v=20261220-casal1"></script>
-<script src="app.js?v=20261226-variacao-categorias2"></script>
+<script src="app.js?v=20261226-relatorio-limpar-categoria1"></script>
 <script src="insights.js?v=151"></script>
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261220-menu2-ferramentas1"></script>

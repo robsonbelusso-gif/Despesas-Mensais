@@ -3906,7 +3906,18 @@ function initReport() {
     render();
     el("report-filters-summary")?.focus();
   });
+  el("report-clear-category")?.addEventListener("click",clearReportCategoryFromDetail);
   syncMonthNavigation();
+}
+
+function clearReportCategoryFromDetail(){
+  const select=el("dash-categoria");
+  if(!select?.value)return;
+  select.value="";
+  render();
+  const title=el("report-categories-title");
+  title?.focus({preventScroll:true});
+  title?.scrollIntoView({block:"start"});
 }
 
 function reportCategoryChanges(current,previous){
@@ -4015,7 +4026,10 @@ function renderReportDetail(items,total,filters){
  const categories=el("report-category-breakdown"),list=el("report-detail-list");
  if(!categories||!list)return;
  const categoryRows=sumBy(items,t=>reportFilterValue(t,"categoria"));
- const activeCategory=filters.some(f=>f.key==="categoria");
+ const activeCategory=filters.find(f=>f.key==="categoria");
+ const categoryContext=el("report-detail-category-context"),categoryLabel=el("report-detail-category-label");
+ if(categoryContext)categoryContext.hidden=!activeCategory;
+ if(categoryLabel)categoryLabel.textContent=activeCategory?"Categoria filtrada: "+activeCategory.label:"";
  categories.replaceChildren(...categoryRows.map(([category,value])=>{
    const item=document.createElement("li"),button=document.createElement("button");
    button.type="button";button.className="report-category-row";
@@ -4034,7 +4048,7 @@ function renderReportDetail(items,total,filters){
    item.append(button);return item;
  }));
  if(!categoryRows.length){const li=document.createElement("li");li.className="muted";li.textContent="Nenhuma categoria com gastos neste recorte.";categories.append(li);}
- setText("report-category-scope",activeCategory?"Categoria selecionada. Limpe o filtro para voltar a comparar todas.":"Toque em uma categoria para ver os respectivos gastos.");
+ setText("report-category-scope",activeCategory?"Categoria selecionada. Limpe esse filtro para voltar a comparar as categorias do recorte.":"Toque em uma categoria para ver os respectivos gastos.");
  const rows=reportDetailRows(items,el("report-detail-order")?.value);
  setText("report-detail-count",rows.length+" gasto(s) · "+brl(total));
  list.replaceChildren(...rows.map(t=>{
