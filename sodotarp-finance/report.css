@@ -142,3 +142,38 @@
     }
   }
 }
+
+/* Organização do mês: cinco grupos visuais, sem alterar o recorte ou os valores. */
+@media screen{
+  #report-organization-content{container-type:inline-size;min-width:0}
+  #report-organization-content>.report-comparison{grid-template-columns:minmax(0,1fr);gap:12px}
+  #report-organization-content>.report-comparison>.kpi{
+    --org-edge:#a84608;--org-bg:#fff8f2;
+    min-width:0;background:var(--org-bg);border:1px solid var(--line);
+    border-top:4px solid var(--org-edge);padding:14px;overflow-wrap:anywhere;
+  }
+  #report-organization-content>.report-comparison>.kpi:nth-child(1){--org-edge:#35684b;--org-bg:#eef7ec}
+  #report-organization-content>.report-comparison>.kpi:nth-child(2){--org-edge:#69459b;--org-bg:#f5effc}
+  #report-organization-content>.report-comparison>.kpi:nth-child(3){--org-edge:#a23c65;--org-bg:#fff0f5}
+  #report-organization-content>.report-comparison>.kpi:nth-child(4){--org-edge:#a84608;--org-bg:#fff1e6}
+  #report-organization-content>.report-comparison>.kpi:nth-child(5){--org-edge:#315d92;--org-bg:#edf4fc}
+  #report-organization-content .kpi .label{
+    color:var(--org-edge);font-size:.88rem;line-height:1.4;font-weight:700;
+    text-transform:none;letter-spacing:normal;
+  }
+  #report-organization-content .kpi .value{color:var(--ink);line-height:1.25}
+  #report-organization-content .kpi .sub{color:#474950;line-height:1.5;margin-top:6px}
+  #report-organization-content .kpi .hbar-track{margin-top:10px;background:#fff;border:1px solid #bdb6b0}
+  #report-organization-content .kpi .hbar-fill{background:var(--green)}
+  #report-organization-content .kpi .hbar-value{margin-top:4px;color:#474950;text-align:left}
+  @container (min-width:24rem){
+    #report-organization-content>.report-comparison{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #report-organization-content>.report-comparison>.kpi:last-child{grid-column:1/-1}
+  }
+  @container (min-width:46rem){
+    #report-organization-content>.report-comparison{grid-template-columns:repeat(6,minmax(0,1fr))}
+    #report-organization-content>.report-comparison>.kpi{grid-column:span 2}
+    #report-organization-content>.report-comparison>.kpi:nth-child(4),
+    #report-organization-content>.report-comparison>.kpi:nth-child(5){grid-column:span 3}
+  }
+}
