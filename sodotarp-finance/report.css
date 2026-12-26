@@ -147,6 +147,10 @@
 @media screen{
   #report-organization-content{container-type:inline-size;min-width:0}
   #report-organization-content>.report-comparison{grid-template-columns:minmax(0,1fr);gap:12px}
+  #report-organization-content>.report-organization-basis{
+    color:#4b321d;background:#fff4e5;border-inline-start:3px solid #a84608;
+    padding:10px 12px;border-radius:8px;line-height:1.5;overflow-wrap:anywhere;
+  }
   #report-organization-content>.report-comparison>.kpi{
     --org-edge:#a84608;--org-bg:#fff8f2;
     min-width:0;background:var(--org-bg);border:1px solid var(--line);
