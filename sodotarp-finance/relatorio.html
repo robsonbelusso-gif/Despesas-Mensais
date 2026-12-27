@@ -57,6 +57,20 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 #report-detail-category-label{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere;font-weight:600}
 #report-clear-category{min-height:44px;max-width:100%;white-space:normal;text-align:center;overflow-wrap:anywhere}
 #report-clear-category:focus-visible{outline:2px solid #a84608;outline-offset:2px}
+#purchase-preview>summary{min-height:44px;display:list-item;align-content:center;font-weight:700;cursor:pointer}
+.purchase-preview-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:12px;margin:12px 0}
+.purchase-preview-fields>div{min-width:0}
+.purchase-preview-fields input{min-height:44px}
+.purchase-preview-fields p{margin:4px 0}
+.purchase-preview-actions{display:flex;flex-wrap:wrap;gap:8px}
+.purchase-preview-actions button{min-height:44px}
+#purchase-preview-result{display:grid;gap:8px;margin:12px 0;overflow-wrap:anywhere}
+#purchase-preview-result>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:10px;border-radius:8px;background:var(--surface-muted)}
+#purchase-preview-result dd{font-weight:700;margin:0;text-align:right}
+#purchase-preview [aria-invalid="true"]{border-color:var(--danger)}
+#purchase-preview :is(summary,button,input):focus-visible{outline:2px solid #a84608;outline-offset:2px}
+@media(max-width:520px){#purchase-preview-result>div{grid-template-columns:minmax(0,1fr)}#purchase-preview-result dd{text-align:left}}
+@media print{#purchase-preview{display:none!important}}
 </style>
 </head>
 <body data-page="relatorio">
@@ -154,6 +168,20 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
   <section class="card report-compare-card" id="report-organization" aria-label="Organização do mês" hidden>
     <div id="report-organization-content"></div>
   </section>
+  <details class="card report-analysis" id="purchase-preview">
+    <summary>Simular uma compra</summary>
+    <p class="muted">Teste valores antes de comprar. Esta simulação manual não consulta seu saldo, cartão, contas ou renda e não registra lançamentos.</p>
+    <div class="purchase-preview-fields">
+      <div><label for="purchase-preview-total">Total final parcelado (R$)</label><input id="purchase-preview-total" type="text" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="1000,00" aria-describedby="purchase-preview-total-help"><p id="purchase-preview-total-help" class="muted">Use vírgula para centavos (ex.: 1.234,56). Inclua os juros e taxas informados pelo vendedor.</p></div>
+      <div><label for="purchase-preview-count">Quantidade de parcelas</label><input id="purchase-preview-count" type="text" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="1 a 60"></div>
+      <div><label for="purchase-preview-cash">Preço à vista (opcional, R$)</label><input id="purchase-preview-cash" type="text" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="900,00"></div>
+      <div><label for="purchase-preview-limit">Limite mensal que você quer usar (opcional, R$)</label><input id="purchase-preview-limit" type="text" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="200,00"></div>
+    </div>
+    <div class="purchase-preview-actions"><button type="button" class="btn-ghost" id="purchase-preview-run" aria-controls="purchase-preview-result">Simular</button><button type="button" class="btn-ghost" id="purchase-preview-reset">Limpar</button></div>
+    <p class="muted" id="purchase-preview-status" role="status"></p>
+    <dl id="purchase-preview-result" hidden></dl>
+    <p class="muted">Divisão estimada em centavos. Consulte o valor real, juros, vencimentos e limite do cartão antes da compra. O limite manual não é a sobra do Finance.</p>
+  </details>
   <section class="card report-category-card" aria-labelledby="report-categories-title">
     <h2 id="report-categories-title" tabindex="-1">Onde gastei</h2>
     <p class="muted" id="report-category-scope"></p>
@@ -258,6 +286,7 @@ body[data-page="relatorio"] #dashboard-visuals{align-items:start;margin-top:0}
 <script src="finance-tools.js?v=20261226-busca-reabrir1"></script>
 <script src="experience.js?v=153"></script>
 <script src="report-print.js?v=20261226-periodo-validado"></script>
+<script src="purchase-preview.js?v=20261227-2"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
