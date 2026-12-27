@@ -472,7 +472,8 @@ async function atualizarDados({ silencioso = false } = {}) {
   const selo = el("atualizado-em");
   if (!appPronto || atualizando) return false;
   atualizando = true;
-  invalidateReportOrganization();
+  const monthRead=beginReportMonthRead("refresh",spaceTipo);
+  if(!monthRead)invalidateReportOrganization();
   const organizationRefreshBinding=reportOrganizationBinding(),organizationRefreshEpoch=reportOrganizationEpoch;
   if (btn) { btn.disabled = true; btn.textContent = "Atualizando…"; }
   try {
@@ -480,16 +481,18 @@ async function atualizarDados({ silencioso = false } = {}) {
       const online = await Store.ping();
       if (!online) throw new Error("sem conexão");
       const data = await Store.refreshAll();
-      syncStoreData(data);
+      syncStoreData(data,monthRead);
       if (typeof invalidateCoupleBudget === "function") invalidateCoupleBudget();
       await atualizarNomesDoEspaco();
       markReportOrganizationFresh(organizationRefreshBinding,organizationRefreshEpoch);
+      finishReportMonthRead(monthRead,data);
     }
     render();
     if (selo) selo.textContent = `Atualizado às ${horaAgora()} ✓`;
     if (btn) btn.textContent = "🔄 Atualizar";
     return true;
   } catch (e) {
+    failReportMonthRead(monthRead);
     console.warn("Falha ao atualizar:", e);
     if (!silencioso) {
       if (selo) selo.textContent = "Não consegui atualizar — verifique a conexão e toque em Atualizar de novo.";
@@ -3856,42 +3859,172 @@ async function persistEntradaRemove(id) {
 }
 
 /* ---------- Relatório mensal ---------- */
+// A lista histórica não é uma lista global: só a leitura concluída do
+// espaço autenticado pode habilitá-la. Não reaproveita cache nem fallback.
+let reportMonthProof=null,reportMonthPending=null,reportMonthInitialRequest=null,reportMonthUiReady=false;
+function reportMonthTarget(tipo){
+  if(!HAS_STORE||!HAS_AUTH||!Auth.isEnabled()||!["pessoal","casal"].includes(tipo))return null;
+  const uid=Auth.getUserId(),spaces=Store.spaces;
+  if(!uid||Store.uid!==uid||Auth._privatePageClosed||Auth._signOutPending||!Array.isArray(spaces))return null;
+  const targets=spaces.filter(s=>s?.tipo===tipo&&s.workspaceId&&!String(s.workspaceId).startsWith("local-"));
+  if(targets.length!==1)return null;
+  const workspace=targets[0].workspaceId;
+  if(tipo==="pessoal"&&workspace!==uid)return null;
+  return JSON.stringify([uid,workspace,tipo]);
+}
+function reportMonthBinding(){
+  if(document.hidden||navigator.onLine===false||!HAS_STORE||Store.status!=="sync"||Store._readFailed)return null;
+  const target=reportMonthTarget(spaceTipo);
+  if(!target||Store.space?.tipo!==spaceTipo||JSON.parse(target)[1]!==Store.space.workspaceId)return null;
+  const sameWorkspace=list=>Array.isArray(list)&&list.every(row=>row&&row.workspace_id===Store.space.workspaceId);
+  if(!sameWorkspace(novos)||!sameWorkspace(contas)||novos!==Store.novos||contas!==Store.contas||contasPag!==Store.contasPag)return null;
+  const ids=new Set(contas.map(c=>c.id));
+  if(!Array.isArray(contasPag)||!contasPag.every(p=>p&&ids.has(p.conta_id)))return null;
+  return target;
+}
+function readReportMonthProof(){
+  const p=reportMonthProof;
+  if(!p||p.epoch!==reportOrganizationEpoch||p.binding!==reportMonthBinding()||
+    p.novos!==novos||p.contas!==contas||p.pag!==contasPag)return null;
+  return p;
+}
+function reportHistoricalMonths(){
+  return [...new Set([
+    ...expenseTx(allTx()).map(t=>typeof t.data==="string"?monthOfDate(t.data):null),
+    ...contas.map(c=>c.inicio_mes),...contasPag.map(p=>p.mes)
+  ].filter(m=>typeof m==="string"&&validEntradaMonth(m)))];
+}
+function reportAvailableMonths(proof){
+  return [...new Set([
+    currentMonth(),...proof.months,
+    ...Array.from({length:25},(_,i)=>addMonths(currentMonth(),i-12))
+  ].filter(validEntradaMonth))].sort().reverse();
+}
+function syncReportMonthNavigation(sel){
+  for(const [id,offset] of [["report-month-prev",1],["report-month-next",-1]]){
+    const button=el(id),option=sel.options[sel.selectedIndex+offset];
+    if(!button)continue;
+    button.disabled=sel.disabled||!option;
+    button.title=button.disabled?"":option.textContent;
+  }
+  const now=el("report-month-now");if(now)now.disabled=sel.disabled;
+}
+function updateReportMonthUrl(){
+  const url=new URL(location.href);
+  if(reportMonthUiReady&&readReportMonthProof())url.searchParams.set("mes",reportMes);
+  else url.searchParams.delete("mes");
+  if(url.href!==location.href)try{history.replaceState(history.state,"",url);}catch{/* seletor continua disponível */}
+}
+function clearReportMonthOptions(){
+  const sel=el("f-mes-rel");if(!sel)return;
+  reportMes=currentMonth();
+  delete sel.dataset.months;
+  sel.replaceChildren(new Option("Atualize os dados",reportMes));
+  sel.disabled=true;sel.title="Atualize os dados para escolher outro mês.";syncReportMonthNavigation(sel);
+  updateReportMonthUrl();
+  // Retire também o período histórico dos rótulos/links do relatório.
+  setText("rel-mes-titulo","Relatório — atualize os dados");
+  for(const id of ["report-open-commitments","report-open-accounts"]){
+    const link=el(id);if(link){link.removeAttribute("href");link.setAttribute("aria-disabled","true");}
+  }
+}
+function revokeReportMonthProof(){
+  if(!el("f-mes-rel"))return;
+  reportMonthProof=null;reportMonthPending=null;reportMonthInitialRequest=null;
+  clearReportMonthOptions();
+}
+function beginReportMonthRead(kind,tipo=null){
+  if(!el("f-mes-rel"))return null;
+  const prior=readReportMonthProof(),selected=reportMes;
+  const requested=kind==="initial"?new URLSearchParams(location.search).get("mes"):kind==="refresh"&&prior?selected:null;
+  const uid=HAS_AUTH&&Auth.isEnabled()?Auth.getUserId():null;
+  const target=kind==="initial"?null:reportMonthTarget(tipo);
+  invalidateReportOrganization();
+  const op={kind,uid,target,epoch:reportOrganizationEpoch,requested};
+  reportMonthPending=op;
+  return op;
+}
+function finishReportMonthRead(op,result){
+  if(!op||op!==reportMonthPending||op.epoch!==reportOrganizationEpoch)return false;
+  reportMonthPending=null;
+  const binding=reportMonthBinding();
+  const correctResult=op.kind==="initial"?result===novos:result?.novos===novos&&result.contas===contas&&result.contasPag===contasPag;
+  if(!binding||!op.uid||op.uid!==Auth.getUserId()||!correctResult||(op.kind!=="initial"&&op.target!==binding)){
+    invalidateReportOrganization();return false;
+  }
+  markReportOrganizationFresh(binding,op.epoch);
+  if(reportOrganizationNeedsSync){revokeReportMonthProof();return false;}
+  reportMonthProof={binding,epoch:op.epoch,novos,contas,pag:contasPag,months:Object.freeze(reportHistoricalMonths())};
+  reportMonthInitialRequest=op.requested;
+  if(reportMonthUiReady){
+    syncReportMonthOptions(reportMonthInitialRequest);
+    reportMonthInitialRequest=null;
+    updateReportMonthUrl();
+  }
+  return true;
+}
+function failReportMonthRead(op){
+  if(op&&op===reportMonthPending)invalidateReportOrganization();
+}
+function syncReportMonthOptions(requested){
+  const sel=el("f-mes-rel");if(!sel)return false;
+  if(!reportMonthUiReady){clearReportMonthOptions();return false;}
+  const proof=readReportMonthProof();
+  if(!proof){
+    if(reportMonthProof)invalidateReportOrganization();else clearReportMonthOptions();
+    return false;
+  }
+  const months=reportAvailableMonths(proof),signature=months.join(",");
+  if(sel.dataset.months!==signature){
+    sel.replaceChildren(...months.map(m=>new Option(monthName(m),m)));
+    sel.dataset.months=signature;
+  }
+  sel.disabled=false;sel.title="";
+  sel.value=months.includes(requested)?requested:currentMonth();
+  reportMes=sel.value;
+  syncReportMonthNavigation(sel);
+  return true;
+}
+let reportMonthWatchInstalled=false;
+function watchReportMonthProof(){
+  if(reportMonthWatchInstalled||!el("f-mes-rel"))return;
+  reportMonthWatchInstalled=true;
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)invalidateReportOrganization();else showReportOrganizationRefreshNotice();});
+  window.addEventListener("pagehide",invalidateReportOrganization);
+  window.addEventListener("pageshow",event=>{if(event.persisted){invalidateReportOrganization();showReportOrganizationRefreshNotice();}});
+  window.addEventListener("offline",invalidateReportOrganization);
+  window.addEventListener("storage",event=>{if(event.key===null||event.key?.startsWith("sb-"))invalidateReportOrganization();});
+  el("btn-sair")?.addEventListener("click",invalidateReportOrganization,{capture:true});
+  document.querySelector(".finance-header-signout")?.addEventListener("click",invalidateReportOrganization,{capture:true});
+  if(HAS_STORE)Store.onStatusChange?.(status=>{
+    if(["offline","error","partial","local"].includes(status)||(reportMonthProof&&!readReportMonthProof()))invalidateReportOrganization();
+  });
+  // A sessão do SDK pode mudar sem passar pelo botão de saída.
+  if(HAS_AUTH&&Auth._client?.auth?.onAuthStateChange)Auth._client.auth.onAuthStateChange((event,session)=>{
+    const uid=session?.user?.id;
+    if(event==="SIGNED_OUT"||uid!==Auth.getUserId()||
+      (reportMonthProof&&!readReportMonthProof())||
+      (reportMonthPending&&uid!==reportMonthPending.uid))invalidateReportOrganization();
+  });
+}
 function initReport() {
   const sel = el("f-mes-rel");
   if (!sel) return;
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)invalidateReportOrganization();else showReportOrganizationRefreshNotice();});
-  window.addEventListener("pagehide",invalidateReportOrganization);
-  window.addEventListener("pageshow",event=>{if(event.persisted)showReportOrganizationRefreshNotice();});
-  el("btn-sair")?.addEventListener("click",invalidateReportOrganization,{capture:true});
-  document.querySelector(".finance-header-signout")?.addEventListener("click",invalidateReportOrganization,{capture:true});
-  const months = [...new Set([...expenseTx(allTx()).map(t=>monthOfDate(t.data)),...contas.map(c=>c.inicio_mes).filter(Boolean),...contasPag.map(p=>p.mes),...Array.from({length:25},(_,i)=>addMonths(currentMonth(),i-12))])].sort().reverse();
-  const cur = currentMonth();
-  if (!months.includes(cur)) months.unshift(cur);
-  sel.innerHTML = months.map((m) => `<option value="${m}">${monthName(m)}</option>`).join("");
-  const requested = new URLSearchParams(location.search).get("mes");
-  sel.value=requested && months.includes(requested) ? requested : cur;
-  reportMes = sel.value;
+  watchReportMonthProof();
+  reportMonthUiReady=true;
+  syncReportMonthOptions(reportMonthInitialRequest??reportMes);
+  reportMonthInitialRequest=null;
+  updateReportMonthUrl();
   void carregarMembrosCasal().then(()=>{if(typeof renderCoupleSummary==="function")renderCoupleSummary();});
-  function syncMonthNavigation() {
-    const buttons=[["report-month-prev",1],["report-month-next",-1]];
-    for(const [id,offset] of buttons){
-      const button=el(id), option=sel.options[sel.selectedIndex+offset];
-      if(!button)continue;
-      button.disabled=!option;
-      button.title=option ? option.textContent : "";
-    }
-  }
   function showMonth(){
-    reportMes=sel.value;
-    syncMonthNavigation();
-    // Preserva os outros parâmetros, o fragmento e o estado da navegação.
-    const url=new URL(location.href);
-    url.searchParams.set("mes",reportMes);
-    try { history.replaceState(history.state,"",url); } catch { /* ainda permite usar o seletor */ }
+    if(!syncReportMonthOptions(sel.value))return;
+    updateReportMonthUrl();
     render();
     if(typeof renderCoupleSummary==="function")renderCoupleSummary();
   }
   sel.addEventListener("change",showMonth);
+  sel.addEventListener("focus",()=>syncReportMonthOptions(reportMes));
+  sel.addEventListener("pointerdown",()=>syncReportMonthOptions(reportMes));
   function stepMonth(buttonId,offset){
     el(buttonId)?.addEventListener("click",()=>{
       const option=sel.options[sel.selectedIndex+offset];
@@ -3900,14 +4033,14 @@ function initReport() {
   }
   stepMonth("report-month-prev",1);
   stepMonth("report-month-next",-1);
-  el("report-month-now")?.addEventListener("click",()=>{sel.value=cur;showMonth();});
+  el("report-month-now")?.addEventListener("click",()=>{if(syncReportMonthOptions(currentMonth()))showMonth();});
   el("report-clear-filters")?.addEventListener("click",()=>{
     for(const [id] of REPORT_EXPENSE_FILTERS) if(el(id))el(id).value="";
     render();
     el("report-filters-summary")?.focus();
   });
   el("report-clear-category")?.addEventListener("click",clearReportCategoryFromDetail);
-  syncMonthNavigation();
+  syncReportMonthNavigation(sel);
 }
 
 function clearReportCategoryFromDetail(){
@@ -4092,6 +4225,7 @@ function clearReportOrganization(){
 }
 function invalidateReportOrganization(){
  reportOrganizationNeedsSync=true;reportOrganizationEpoch++;clearReportOrganization();
+ if(typeof revokeReportMonthProof==="function")revokeReportMonthProof();
 }
 function reportOrganizationBinding(){
  if(!el("report-organization")||!HAS_STORE||!HAS_AUTH||!Store.uid||Auth.getUserId()!==Store.uid||
@@ -4232,9 +4366,9 @@ function renderReport() {
   renderExpenseTotals(mesTx,"report-expense-totals");
   renderDashboardVisuals(reportMes,all);
   const dashboardLink=el("report-open-commitments");
-  if(dashboardLink)dashboardLink.href="index.html?resumo="+encodeURIComponent(reportMes)+"#dashboard-monthly";
+  if(dashboardLink){dashboardLink.href="index.html?resumo="+encodeURIComponent(reportMes)+"#dashboard-monthly";dashboardLink.removeAttribute("aria-disabled");}
   const accountsLink=el("report-open-accounts");
-  if(accountsLink)accountsLink.href="contas.html?mes="+encodeURIComponent(reportMes);
+  if(accountsLink){accountsLink.href="contas.html?mes="+encodeURIComponent(reportMes);accountsLink.removeAttribute("aria-disabled");}
   renderMonthlyAccountOverview(reportMes,"report-account-totals");
   renderPlannedClassChart(reportMes);
   if(window.FinanceInsights)FinanceInsights.renderComparison(reportMes);
@@ -4355,7 +4489,9 @@ function initCasalSetup() {
     if(!uid)return;
     const name=(el("casal-setup-nome")?.value||"Casal").trim()||"Casal",code=(el("casal-setup-codigo-input")?.value||"").trim();
     if(!creating&&!code){setText("casal-setup-msg","Informe o código de convite.");return;}
-    casalSetupSaving=true;buttons.forEach(b=>{if(b)b.disabled=true;});
+    casalSetupSaving=true;
+    if(el("f-mes-rel"))invalidateReportOrganization();
+    buttons.forEach(b=>{if(b)b.disabled=true;});
     setText("casal-setup-msg",creating?"Criando o espaço Casal…":"Entrando no espaço Casal…");
     try{
       const status=await refreshCasalSetup();
@@ -4367,9 +4503,13 @@ function initCasalSetup() {
       const updated=await refreshCasalSetup();
       if(updated?.spaces&&HAS_STORE&&Auth.getUserId()===uid){
         Store.spaces=updated.spaces;
-        const data=await Store.switchSpace("casal");
-        if(Auth.getUserId()!==uid)return;
-        syncStoreData(data);spaceTipo="casal";updateSpaceUI();render();
+        const monthRead=beginReportMonthRead("switch","casal");
+        try{
+          const data=await Store.switchSpace("casal");
+          if(Auth.getUserId()!==uid){failReportMonthRead(monthRead);return;}
+          syncStoreData(data,monthRead);spaceTipo="casal";updateSpaceUI();
+          finishReportMonthRead(monthRead,data);render();
+        }catch(err){failReportMonthRead(monthRead);throw err;}
       }
       if(casalSetupOpen&&Auth.getUserId()===uid)setText("casal-setup-msg",creating?"Espaço criado.":"Você entrou no espaço Casal.");
     }catch{
@@ -4432,7 +4572,8 @@ async function updateHeaderNames() {
   } catch (e) { console.warn("Não foi possível atualizar o cabeçalho:", e); }
 }
 
-function syncStoreData(data) {
+function syncStoreData(data,monthRead=null) {
+  if(el("f-mes-rel")&&(!monthRead||monthRead!==reportMonthPending||monthRead.epoch!==reportOrganizationEpoch))invalidateReportOrganization();
   clearReportOrganization();
   if (!data) return;
   if(window.FinanceTools)window.FinanceTools.invalidate();
@@ -4474,7 +4615,8 @@ function initSpaceSwitch() {
         return;
       }
       switching = true;
-      invalidateReportOrganization();
+      const monthRead=beginReportMonthRead("switch",tipo);
+      if(!monthRead)invalidateReportOrganization();
       const organizationSwitchEpoch=reportOrganizationEpoch,organizationSwitchUid=Store.uid;
       clearDashboardMonthlySelection();
       const readyBeforeSwitch = appPronto;
@@ -4488,7 +4630,7 @@ function initSpaceSwitch() {
       try {
         const data = await Store.switchSpace(tipo);
         spaceTipo = tipo;
-        syncStoreData(data);
+        syncStoreData(data,monthRead);
         const needsPreferences = document.querySelector("#forecast-content, #reminder-form, #favorites-list");
         const preferences = needsPreferences && typeof reloadExperiencePreferences === "function" ? reloadExperiencePreferences() : Promise.resolve();
         state.mes = "todos";
@@ -4499,8 +4641,10 @@ function initSpaceSwitch() {
         if(expenseSpace && !new URLSearchParams(location.search).has("edit")) expenseSpace.value = spaceTipo;
         if(el("conta-form"))safe(atualizarFormConta);
         if(organizationSwitchUid&&Store.uid===organizationSwitchUid&&spaceTipo===tipo)markReportOrganizationFresh(reportOrganizationBinding(),organizationSwitchEpoch);
+        finishReportMonthRead(monthRead,data);
         render();
       } catch (e) {
+        failReportMonthRead(monthRead);
         console.error("Falha ao trocar de espaço:", e);
         showError("Não foi possível trocar de espaço. Atualize a página e tente de novo.");
       } finally {
@@ -5235,6 +5379,10 @@ function renderLocalRecovery(){
  if(button)button.onclick=()=>financeDownload(JSON.stringify(data,null,2),"application/json","Sodotarp-Finance-copias-locais.json");
 }
 function render() {
+  if(el("f-mes-rel")){
+    const prior=reportMes;
+    if(syncReportMonthOptions(prior)&&prior!==reportMes)updateReportMonthUrl();
+  }
   const all = realizedLedger().transactions;
   safe(syncReportFilterOptions,all);
   const filtered = reportFilteredTransactions(all);
@@ -6358,6 +6506,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 3. Carrega lançamentos, metas, fixas e cartões do espaço atual. Qualquer
   // falha aqui NÃO pode impedir o dashboard de renderizar.
   if (HAS_STORE) {
+    watchReportMonthProof();
+    const monthRead=beginReportMonthRead("initial");
     try {
       novos = await Store.init();
       spaceTipo = Store.space ? Store.space.tipo : "casal";
@@ -6365,8 +6515,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       fixas = Store.fixas || [];
       cartoes = Store.cartoes || [];
       syncContasFromStore();
+      finishReportMonthRead(monthRead,novos);
       if (HAS_AUTH) safe(() => Auth.updateLogoutButton());
     } catch (e) {
+      failReportMonthRead(monthRead);
       console.warn("Falha ao carregar dados do Store, usando base local:", e);
       try {
         novos = Store.loadLocal();
