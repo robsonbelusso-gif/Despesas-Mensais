@@ -12,13 +12,24 @@
   }
   return found?total+part:null;
  }
+ // Recognize an additive cents clause even when dictation ends or inserts punctuation.
+ function leadingCents(text){
+  return String(text||'').match(/^[\s,.;:!?/–—-]*e\s+(.+?)\s+centavos?(?=$|[\s\p{P}])[\s,.;:!?/–—-]*(.*)$/iu);
+ }
  function draft(text){
-  let raw=String(text||'').trim().replace(/^(?:eu\s+)?(?:gastei|paguei|valor(?: de)?|foi)\s+/i,'');let amount,rest;
-  const numeric=raw.match(/^(?:r\$\s*)?(\d[\d.,]*)(?:\s*(?:reais|real))?(?:\s+e\s+(\d{1,2})\s+centavos?)?\s*(.*)$/i);
-  if(numeric){const token=numeric[1];amount=token.includes(',')?Number(token.replace(/\./g,'').replace(',','.')):/^\d{1,3}(\.\d{3})+$/.test(token)?Number(token.replace(/\./g,'')):Number(token);if(numeric[2])amount+=Number(numeric[2])/100;rest=numeric[3];const spokenCents=rest.match(/^e\s+(.+?)\s+centavos?\s+(.*)$/i);if(spokenCents){const cents=wordsNumber(spokenCents[1]);if(cents==null||cents>99)return null;amount+=cents/100;rest=spokenCents[2];}}
+  let raw=String(text||'').trim().replace(/^(?:eu\s+)?(?:gastei|paguei|valor(?: de)?|foi)\s+/i,'');let amount,rest,hasDecimal=false;
+  const numeric=raw.match(/^(?:r\$\s*)?(\d[\d.,]*)(?:\s*(?:reais|real))?\s*(.*)$/i);
+  if(numeric){const token=numeric[1];if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(token)&&!/^\d+\.\d{1,2}$/.test(token))return null;hasDecimal=token.includes(',')||/^\d+\.\d{1,2}$/.test(token);amount=token.includes(',')?Number(token.replace(/\./g,'').replace(',','.')):/^\d{1,3}(\.\d{3})+$/.test(token)?Number(token.replace(/\./g,'')):Number(token);rest=numeric[2];}
   else{
-   const verbal=raw.match(/^(.+?)\s+reais?(?:\s+e\s+(.+?)\s+centavos?)?\s+(.*)$/i);if(!verbal)return null;
-   amount=wordsNumber(verbal[1]);const cents=verbal[2]?wordsNumber(verbal[2]):0;if(amount==null||cents==null||cents>99)return null;amount+=cents/100;rest=verbal[3];
+   const verbal=raw.match(/^(.+?)\s+reais?\s+(.*)$/i);if(!verbal)return null;
+   amount=wordsNumber(verbal[1]);if(amount==null)return null;rest=verbal[2];
+  }
+  const addition=leadingCents(rest);
+  if(addition){
+   if(hasDecimal)return null;
+   const phrase=addition[1].trim(),cents=/^\d{1,2}$/.test(phrase)?Number(phrase):wordsNumber(phrase);
+   if(cents==null||cents>99||leadingCents(addition[2]))return null;
+   amount+=cents/100;rest=addition[2];
   }
   if(!Number.isFinite(amount)||amount<=0||amount>999999999)return null;
   rest=String(rest||'').replace(/^[\s,;:]+/,'').replace(/^(?:em|no|na|nos|nas)\s+/i,'').trim();let payment='';
@@ -45,7 +56,7 @@
   panel.querySelector('[data-apply]').onclick=()=>{
    if(typeof appPronto!=='undefined'&&!appPronto){status.textContent='Aguarde o carregamento do app.';return;}
    if(form._readOnlyManualExpense||document.querySelector('#gasto-form button[type=submit]')?.textContent.includes('edição')){status.textContent='O ditado é para novos lançamentos. Para esta edição, ajuste os campos diretamente.';return;}
-   const result=draft(text.value);if(!result){status.textContent='Não consegui separar valor e descrição. Corrija como “45,90 mercado” ou preencha o formulário manualmente.';return;}
+   const result=draft(text.value);if(!result){status.textContent='Confira o valor e a descrição. Use “45,90 mercado” ou “1.234,56 mercado”, ou preencha manualmente.';return;}
    document.getElementById('f-valor').value=result.amount.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});document.getElementById('f-local').value=result.description;
    if(result.payment){const payment=document.getElementById('f-pagamento');payment.value=result.payment;payment.dispatchEvent(new Event('change',{bubbles:true}));}
    status.textContent='Formulário preenchido. Confira valor, descrição, data, categoria, pagamento e espaço antes de salvar.';
