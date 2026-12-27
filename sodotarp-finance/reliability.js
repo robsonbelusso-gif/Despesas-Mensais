@@ -44,7 +44,33 @@
  function section(body,title,description,count,href,label){
   const block=node('section',null,'finance-review-block'),h=node('h3',title+' · '+count);block.append(h,node('p',description));const link=node('a',label,'btn-ghost');link.href=href;block.append(link);body.append(block);return block;
  }
+ // Present the first eight records, but keep every loaded record reachable.
+ // A retained button must not reveal data from a previous month or workspace.
+ function reviewRows(block,records,renderRow,valid){
+  const batchSize=8;
+  let shown=0;
+  const list=node('div');
+  const appendBatch=()=>{
+   const end=Math.min(records.length,shown+batchSize);
+   for(;shown<end;shown++)list.append(renderRow(records[shown]));
+  };
+  appendBatch();block.append(list);
+  if(shown===records.length)return;
+  const status=node('p',null,'muted');
+  status.setAttribute('role','status');
+  const more=node('button',null,'btn-ghost');
+  more.type='button';
+  const update=()=>{
+   const remaining=records.length-shown;
+   status.textContent='Exibindo '+shown+' de '+records.length+'.';
+   more.textContent=remaining?'Mostrar mais '+Math.min(batchSize,remaining):'Todos exibidos';
+   more.disabled=remaining===0;
+  };
+  more.onclick=()=>{if(!valid()||more.disabled)return;appendBatch();update();};
+  block.append(status,more);update();
+ }
  function renderReview(month,body){
+  const token=++version;
   body.replaceChildren();
   if(!ready()){body.append(node('p','Aguarde o carregamento.'));return;}
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)){body.append(node('p','Escolha um mês válido.'));return;}
@@ -53,12 +79,14 @@
   body.append(node('p',monthName(month)+' · Espaço '+(Store.space.tipo==='casal'?'Casal':'Pessoal')+'. Conferência dos dados carregados; nenhuma conta será paga ou alterada automaticamente.','muted'));
   if(Store.status!=='sync')body.append(node('p','A conexão ou a sincronização não está confirmada. Use Atualizar no app antes de concluir sua conferência.','finance-review-warning'));
   const p=section(body,'Contas sem baixa','Inclui contas com gasto já lançado que ainda precisam da confirmação do pagamento.',pending.length,'contas.html?mes='+encodeURIComponent(month),'Conferir pagamentos');
-  for(const {conta,coveredByExpense}of pending.slice(0,8)){
+  const uid=user(),workspace=Store.space.workspaceId;
+  const valid=()=>ready()&&same(token,uid,workspace)&&review.open&&review.querySelector('input').value===month;
+  reviewRows(p,pending,({conta,coveredByExpense})=>{
    const value=valorContaNoMes(conta,month);
-   p.append(node('p',conta.descricao+' · '+(value==null?'Valor a confirmar':brl(value))+(coveredByExpense?' · gasto já registrado':''),'finance-review-line'));
-  }
+   return node('p',conta.descricao+' · '+(value==null?'Valor a confirmar':brl(value))+(coveredByExpense?' · gasto já registrado':''),'finance-review-line');
+  },valid);
   const d=section(body,'Possíveis lançamentos repetidos','Mesmo nome, valor, data e pessoa podem representar compras diferentes. Confira antes de excluir.',duplicates.length,'lancamentos.html','Conferir despesas');
-  for(const g of duplicates.slice(0,8))d.append(node('p',g[0].local+' · '+brl(g[0].valor)+' · '+formatISODate(g[0].data)+' · '+g.length+' lançamentos','finance-review-line'));
+  reviewRows(d,duplicates,g=>node('p',g[0].local+' · '+brl(g[0].valor)+' · '+formatISODate(g[0].data)+' · '+g.length+' lançamentos','finance-review-line'),valid);
   const m=section(body,'Cadastros para completar','Confere todos os cadastros do espaço atual, independentemente do mês escolhido.',missingAccounts.length+missingCards.length,'despesas-fixas.html#registration-review','Revisar cadastros');
   if(data.recorded)body.append(node('p','Há '+brl(data.recorded)+' em contas com gasto correspondente lançado. Confira a baixa para evitar pagamento ou lançamento em duplicidade.','finance-review-warning'));
  }
