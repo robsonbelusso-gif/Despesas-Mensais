@@ -39,7 +39,16 @@
     if(!["pessoal","casal"].includes(spaceTipo)||active?.dataset.espaco!==spaceTipo)return false;
     if(!HAS_STORE||!Store.space||Store.space.tipo!==spaceTipo||!["sync","local"].includes(Store.status))return false;
     if(HAS_AUTH&&Auth.isEnabled()&&(!Auth.getUserId()||Store.uid!==Auth.getUserId()||Store.status!=="sync"))return false;
-    return /^\d{4}-(0[1-9]|1[0-2])$/.test(reportMes||"")&&get("f-mes-rel")?.value===reportMes;
+    // O seletor de períodos pode ser revogado sem mudar a sessão em memória.
+    // Não exporte um mês sem a mesma prova de leitura que habilita a lista.
+    const period=get("f-mes-rel");
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(reportMes||"")||!period||period.disabled||
+       period.value!==reportMes||period.selectedOptions?.length!==1||
+       period.selectedOptions[0].value!==reportMes||
+       typeof readReportMonthProof!=="function"||typeof reportAvailableMonths!=="function")return false;
+    const proof=readReportMonthProof();
+    if(!proof||!reportAvailableMonths(proof).includes(reportMes))return false;
+    return {proof,month:reportMes};
   }
   const scopedFilters=[
     ["Categoria","dash-categoria"],["Pagamento","dash-pagamento"],
@@ -63,15 +72,17 @@
   function prepare(){
     root.replaceChildren();
     try{
-      if(!ready())return unavailable();
+      const initial=ready();
+      if(!initial)return unavailable();
       // Usa o mesmo renderizador, livro-caixa deduplicado e filtros atuais,
       // jamais o histórico completo ou o resumo de outro espaço.
       renderReport();
-      if(!ready())return unavailable();
+      const current=ready();
+      if(!current||current.proof!==initial.proof||current.month!==initial.month)return unavailable();
       const fragment=document.createDocumentFragment();
       fragment.append(node("h1","Sodotarp Finance — Relatório"));
       const context=node("div",undefined,"print-context");
-      paragraph(context,"Espaço: "+(spaceTipo==="casal"?"Casal":"Pessoal")+" · Mês: "+selected("f-mes-rel"));
+      paragraph(context,"Espaço: "+(spaceTipo==="casal"?"Casal":"Pessoal")+" · Mês: "+monthName(initial.month));
       const filters=scopedFilters.filter(([,id])=>id!=="dash-pessoa"||spaceTipo==="casal");
       paragraph(context,"Filtros: "+filters.map(([label,id])=>label+": "+selected(id)).join(" | "));
       paragraph(context,"Ordenação: "+selected("report-detail-order"));
