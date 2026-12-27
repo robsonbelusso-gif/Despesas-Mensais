@@ -53,7 +53,10 @@
   body.append(node('p',monthName(month)+' · Espaço '+(Store.space.tipo==='casal'?'Casal':'Pessoal')+'. Conferência dos dados carregados; nenhuma conta será paga ou alterada automaticamente.','muted'));
   if(Store.status!=='sync')body.append(node('p','A conexão ou a sincronização não está confirmada. Use Atualizar no app antes de concluir sua conferência.','finance-review-warning'));
   const p=section(body,'Contas sem baixa','Inclui contas com gasto já lançado que ainda precisam da confirmação do pagamento.',pending.length,'contas.html?mes='+encodeURIComponent(month),'Conferir pagamentos');
-  for(const {conta,coveredByExpense}of pending.slice(0,8))p.append(node('p',conta.descricao+' · '+brl(valorContaNoMes(conta,month))+(coveredByExpense?' · gasto já registrado':''),'finance-review-line'));
+  for(const {conta,coveredByExpense}of pending.slice(0,8)){
+   const value=valorContaNoMes(conta,month);
+   p.append(node('p',conta.descricao+' · '+(value==null?'Valor a confirmar':brl(value))+(coveredByExpense?' · gasto já registrado':''),'finance-review-line'));
+  }
   const d=section(body,'Possíveis lançamentos repetidos','Mesmo nome, valor, data e pessoa podem representar compras diferentes. Confira antes de excluir.',duplicates.length,'lancamentos.html','Conferir despesas');
   for(const g of duplicates.slice(0,8))d.append(node('p',g[0].local+' · '+brl(g[0].valor)+' · '+formatISODate(g[0].data)+' · '+g.length+' lançamentos','finance-review-line'));
   const m=section(body,'Cadastros para completar','Confere todos os cadastros do espaço atual, independentemente do mês escolhido.',missingAccounts.length+missingCards.length,'despesas-fixas.html#registration-review','Revisar cadastros');
