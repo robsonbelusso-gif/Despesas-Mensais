@@ -64,7 +64,10 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
 
 @media(max-width:899px){
  body[data-page="dashboard"] .dashboard-summary-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%}
- body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter{width:100%}
+ /* Native category selection stays on one touch row; the existing scope line wraps the full active label. */
+ body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter{width:100%;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+ body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter label{white-space:nowrap}
+ body[data-page="dashboard"] .dashboard-summary-filters .dashboard-chart-filter select{max-width:100%}
 }
 @media(min-width:900px) and (max-width:1170px){body[data-page="dashboard"] .dashboard-brief-heading{flex-wrap:wrap}body[data-page="dashboard"] .dashboard-summary-filters{width:100%;justify-content:flex-start}}
 
