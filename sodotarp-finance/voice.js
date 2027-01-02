@@ -1002,21 +1002,21 @@ function parseQuickExpense(input,options={}) {
    viewport?.addEventListener('resize',keepWizardControlsVisible,{passive:true});
   }
   const Speech=root.SpeechRecognition||root.webkitSpeechRecognition;
-  let recognition=null,speechActive=false,speechGeneration=0;
+  let recognition=null,speechActive=false,speechGeneration=0,speechDraftEdited=false;
   const micLabel=mic.querySelector('span');
   const micState=active=>{mic.setAttribute('aria-pressed',String(active));mic.setAttribute('aria-label',active?'Parar ditado':'Ditar gasto no microfone');if(micLabel)micLabel.textContent=active?'Parar':'Falar';};
   micState(false);mic.disabled=!Speech;mic.hidden=!Speech;mic.parentElement.classList.toggle('has-native-mic',Boolean(Speech));
   if(!Speech)micHelp.textContent='Para falar, use o microfone do teclado do celular. Também pode digitar normalmente.';
   function finishSpeech(generation){
    if(generation!==speechGeneration)return;
-   speechActive=false;recognition=null;micState(false);apply.disabled=false;
+   speechGeneration++;speechActive=false;recognition=null;micState(false);apply.disabled=false;
    if(mustReview())refreshReview(false);
   }
   function stopSpeech(abort=false){
    if(!speechActive)return;
    const activeRecognition=recognition;
    if(abort){speechGeneration++;speechActive=false;recognition=null;micState(false);apply.disabled=false;if(mustReview())refreshReview(false);}
-   try{if(abort)activeRecognition?.abort();else activeRecognition?.stop();}catch{if(!abort)finishSpeech(speechGeneration);}
+   try{if(abort)activeRecognition?.abort();else activeRecognition?.stop();}catch{if(!abort){finishSpeech(speechGeneration);try{activeRecognition?.abort();}catch{}tell('Não foi possível encerrar o ditado normalmente. Confira o texto ou tente novamente.');}}
   }
   toggle.addEventListener('click',()=>{if(nativeSaving())return;stopSpeech(true);showMode('compose',true,true);});
   function manualMode(scroll=true){
@@ -1040,17 +1040,41 @@ function parseQuickExpense(input,options={}) {
    const initial=scope(),epoch=scopeEpoch,initialText=phrase.value;
    if(!Speech||!initial||lockedBase()||apply.disabled){tell('Aguarde o Finance ou use o microfone do teclado.');return;}
    const generation=++speechGeneration;
+   let lastWritten=initialText,hadFinal=false,tooLong=false,acceptedSegments=[];
+   speechDraftEdited=false;
    try{
     recognition=new Speech();recognition.lang='pt-BR';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=1;
     recognition.onresult=e=>{
-     if(generation!==speechGeneration||!speechActive||epoch!==scopeEpoch||!sameScope(initial,scope())||phrase.value!==initialText)return;
-     const transcript=typeof e?.results?.[0]?.[0]?.transcript==='string'?e.results[0][0].transcript.trim():'';
-     const next=[initialText.trim(),transcript].filter(Boolean).join(' ');
-     if(!transcript||next.length>500){tell('Ditado vazio ou muito longo. Digite ou ajuste o texto.');return;}
-     phrase.value=next;tell('Confira o texto e toque em Enviar para conferir.');
+     if(generation!==speechGeneration||!speechActive||mode!=='compose'||epoch!==scopeEpoch||!sameScope(initial,scope())||speechDraftEdited||phrase.value!==lastWritten)return;
+     // SpeechRecognitionEvent.results is the whole current list, not a chunk
+     // to append on every callback. Retain each final segment once, in order.
+     const results=e?.results,segments=[];
+     if(!results||!Number.isSafeInteger(results.length)||results.length>64){tooLong=true;tell('Ditado incompleto ou muito longo. Confira o texto.');return;}
+     for(let i=0;i<results.length;i++){
+      const result=results[i];if(!result||result.isFinal!==true)break;
+      const words=typeof result?.[0]?.transcript==='string'?result[0].transcript.trim():'';
+      if(!words)break;segments.push(words);
+     }
+     // Previously finalized results must not be retracted or rewritten.
+     if(segments.length<acceptedSegments.length||acceptedSegments.some((part,i)=>segments[i]!==part)){tooLong=true;tell('Ditado incompleto. Confira o texto que já foi captado.');return;}
+     const joinSpeech=(left,right)=>left&&right?left+(/^[,.;:!?]/u.test(right)?'':' ')+right:left||right;
+     const transcript=segments.reduce(joinSpeech,'');
+     const next=joinSpeech(initialText.trim(),transcript);
+     if(!transcript)return;
+     if(next.length>500){tooLong=true;tell('Ditado muito longo. Confira o texto ou complete digitando.');return;}
+     phrase.value=lastWritten=next;acceptedSegments=segments;hadFinal=true;tooLong=false;
+     tell('Confira o texto e toque em Enviar para conferir.');
     };
-    recognition.onerror=e=>{if(generation!==speechGeneration)return;tell(e.error==='not-allowed'?'Microfone não autorizado. Digite ou use o microfone do teclado.':'Ditado indisponível. Digite ou use o microfone do teclado.');finishSpeech(generation);if(compactVoice&&mode==='compose'&&voiceExpanded&&document.activeElement===mic)try{phrase.focus({preventScroll:false});}catch{phrase.focus();}};
-    recognition.onend=()=>finishSpeech(generation);
+    recognition.onerror=e=>{if(generation!==speechGeneration||!speechActive)return;const current=mode==='compose'&&epoch===scopeEpoch&&sameScope(initial,scope());if(current)tell(e.error==='not-allowed'?'Microfone não autorizado. Digite ou use o microfone do teclado.':'Ditado indisponível. Digite ou use o microfone do teclado.');finishSpeech(generation);if(current&&compactVoice&&mode==='compose'&&voiceExpanded&&document.activeElement===mic)try{phrase.focus({preventScroll:false});}catch{phrase.focus();}};
+    recognition.onend=()=>{
+     if(generation!==speechGeneration||!speechActive)return;
+     if(mode==='compose'&&epoch===scopeEpoch&&sameScope(initial,scope())){
+      if(speechDraftEdited||phrase.value!==lastWritten)tell('Ditado encerrado. Mantive o texto que você editou. Confira antes de enviar.');
+      else if(tooLong)tell('Ditado incompleto ou muito longo. Confira o texto ou complete digitando.');
+      else if(!hadFinal)tell('Não recebi nenhuma fala. Toque em Falar para tentar novamente ou digite o gasto.');
+     }
+     finishSpeech(generation);
+    };
     speechActive=true;apply.disabled=true;micState(true);tell('Ouvindo… toque em Parar para terminar.');
     recognition.start();
    }catch{finishSpeech(generation);tell('Não foi possível iniciar o microfone. Digite ou use o microfone do teclado.');}
@@ -1062,8 +1086,9 @@ function parseQuickExpense(input,options={}) {
    if(Speech){toggleSpeech();const focusTarget=speechActive?mic:phrase;try{focusTarget.focus({preventScroll:false});}catch{focusTarget.focus();}}
    else{tell('Digite ou use o microfone do teclado do celular.');try{phrase.focus({preventScroll:false});}catch{phrase.focus();}}
   });
-  root.addEventListener('pagehide',()=>stopSpeech(true));
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSpeech(true);});
+  const suspendSpeech=()=>{if(speechActive){stopSpeech(true);tell('Ditado interrompido. Confira o texto captado ou toque em Falar para continuar.');}};
+  root.addEventListener('pagehide',suspendSpeech);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSpeech();});
   form.addEventListener('reset',()=>{
    const receipt=nativeSubmission?$('form-msg')?.textContent:'';
    const wasManual=mode==='manual'&&!draftScope;
@@ -1076,11 +1101,12 @@ function parseQuickExpense(input,options={}) {
    const target=event.target instanceof Element?event.target.closest('button[data-espaco]'):null;
    const current=scope();
    if(!target||target.disabled||target.hidden||!current||!SPACE_LABEL[target.dataset.espaco]||target.dataset.espaco===current.type)return;
-   scopeEpoch++;stopSpeech(true);
+   scopeEpoch++;const interrupted=speechActive;stopSpeech(true);if(interrupted)tell('Ditado interrompido ao trocar de espaço. Confira o texto ou tente novamente.');
    if(draftScope){reviewRequired=true;refreshReview();review.disabled=true;}
   },true);
   const main=document.querySelector('main');
   if(main)new MutationObserver(()=>{
+   if(speechActive){stopSpeech(true);tell('Ditado interrompido enquanto o Finance atualiza. Confira o texto ou tente novamente.');}
    const current=scope();
    if(draftScope&&current&&!sameScope(draftScope,current))reviewRequired=true;
    if(draftScope)refreshReview();if(wizardStep)renderWizard();renderSummary();
@@ -1114,7 +1140,7 @@ function parseQuickExpense(input,options={}) {
    acceptCurrentScope(current);
    showText('Destino revisado: '+SPACE_LABEL[current.type]+'. Confira os campos e use o botão de confirmar. Ainda não foi salvo.');renderNotes();
   });
-  phrase.addEventListener('input',()=>{if(!apply.disabled)tell('Texto alterado. Toque em Enviar para conferir.');});
+  phrase.addEventListener('input',()=>{if(speechActive)speechDraftEdited=true;if(!apply.disabled)tell('Texto alterado. Toque em Enviar para conferir.');});
   const confirmAccountChoice=()=>{
    if(!pendingAccountSelection||!scope()||submit.disabled)return;
    if(['Pix','Dinheiro'].includes(method.value)||['Crédito','Débito'].includes(method.value)&&wizardCardAllowed(card.value)){
