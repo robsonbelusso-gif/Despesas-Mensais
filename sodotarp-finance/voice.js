@@ -304,7 +304,7 @@ function isExplicitField(t,m,cue) {
   return extendCue(t,m,cue).start!==m.start || isolatedSegment(t,m);
 }
 function parseQuickExpense(input,options={}) {
-  const {categories=[],accounts=[],spaceLabels=[],people=[],suggestCategories=false}=options&&typeof options==='object'?options:{};
+  const {categories=[],accounts=[],spaceLabels=[],people=[],suggestCategories=false,currentSpace=null}=options&&typeof options==='object'?options:{};
   const keys=options&&Object.hasOwn(options,'people')&&Array.isArray(people)?[...KEYS,'personId']:KEYS;
   const fields=Object.fromEntries(keys.map(k=>[k,null])), provenance={},issues=[], used=[];
   const result=()=>({fields,unresolved:keys.filter(k=>fields[k]===null),issues,provenance});
@@ -348,7 +348,9 @@ function parseQuickExpense(input,options={}) {
   const spaceRaw=chooseNonNested([...fixedMatches(t,SPACE),...explicitSpaceLabels]).filter(notWithinAccount);
   const methodRaw=fixedMatches(t,METHOD).filter(notWithinAccount);
   const spaceCue='no espaco|na area|espaco|destino|lancamento';
-  const methodCue='pagamento|forma de pagamento|forma|paguei no|paguei com|no cartao';
+  const strongMethodCue='forma de pagamento|pagamento|forma|no cartao';
+  const bareMethodCue='paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|no|na|via|por';
+  const methodCue=strongMethodCue+'|'+bareMethodCue;
   const genitive=m=>/\b(?:do|da|dos|das|de)\s+$/u.test(t.slice(0,m.start));
   const adjacent=(m,n)=>{
     if(overlaps(m,n))return false;
@@ -363,6 +365,15 @@ function parseQuickExpense(input,options={}) {
     const negatives=rawMatches.map(m=>negative(m)).filter(Boolean);
     const accepted=rawMatches.filter(m=>{
       if(negative(m))return false;
+      if(key==='method'){
+        if(extendCue(t,m,strongMethodCue).start!==m.start)return true;
+        if(extendCue(t,m,bareMethodCue).start!==m.start){
+          // A bare preposition can introduce a shop name (e.g. no Pix Market).
+          // Consume it as payment only when the mention ends a segment or has
+          // an authorized account immediately beside it.
+          return /^\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))||matchedAccounts.some(n=>adjacent(m,n))||spaceRaw.some(n=>{const explicit=extendCue(t,n,spaceCue);return explicit.start!==n.start&&adjacent(m,explicit);})||/^\s+(?:categoria|tipo de gasto|quem gastou|pessoa|responsavel)\s*[: ]/u.test(t.slice(m.end));
+        }
+      }
       const explicit=extendCue(t,m,cue).start!==m.start;
       if(explicit)return true;
       if(genitive(m))return false;
@@ -387,17 +398,22 @@ function parseQuickExpense(input,options={}) {
   resolve('method',methods);
   // Choice lists are supplied by the caller, not learned from utterances. This function cannot validate entitlement.
   const availAccounts=available(matchedAccounts).filter(m=>typeof m.choice.space==='string'&&typeof m.choice.method==='string');
-  const compatible=availAccounts.filter(m=>(!fields.space||m.choice.space===fields.space)&&(!fields.method||m.choice.method===fields.method));
+  // The native selected workspace can supply context for an editable card
+  // suggestion only when the phrase itself contains no uncertain scope mention.
+  // Pure parser callers that do not supply this context keep the old rule.
+  const contextSpace=!fields.space&&!spaceRaw.length&&!issues.some(i=>i.field==='space')&&['pessoal','casal'].includes(currentSpace)?currentSpace:null;
+  const effectiveSpace=fields.space||contextSpace;
+  const compatible=availAccounts.filter(m=>(!effectiveSpace||m.choice.space===effectiveSpace)&&(!fields.method||m.choice.method===fields.method));
   // Identical exact spans are alternative interpretations of one mention (e.g. one bank label on two cards).
   // A separate mention cannot disappear just because a different one is compatible.
   const mentionSpans=[...new Set(available(matchedAccounts).map(m=>m.start+':'+m.end))];
   if(mentionSpans.some(span=>!compatible.some(m=>m.start+':'+m.end===span)))issue('accountId','incompatible_choice');
-  else if(compatible.length&&(!fields.space||!fields.method)) {
+  else if(compatible.length&&(!effectiveSpace||!fields.method)) {
     // Retain the label as a candidate but never assign an account ID without explicit workspace and method.
     issue('accountId','needs_space_and_method');
     provenance.accountId={confidence:'candidate',text:raw.slice(compatible[0].start,compatible[0].end),start:compatible[0].start,end:compatible[0].end,candidateIds:onlyUnique(compatible).slice(0,10)};
-    compatible.forEach(m=>used.push(m));
-  } else resolve('accountId',compatible.map(m=>extendCue(t,m,'banco|conta|cartao')));
+    compatible.forEach(m=>used.push(extendCue(t,m,'paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|banco|conta|cartao|no|na|via')));
+  } else resolve('accountId',compatible.map(m=>extendCue(t,m,'paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|banco|conta|cartao|no|na|via')),contextSpace?'current-space':'explicit');
   // Category words may also be part of a merchant. Require an explicit label or an isolated phrase segment.
   const catMatches=available(choiceMatches(t,categories));
   const explicitCats=catMatches.filter(m=>isExplicitField(t,m,'categoria|tipo de gasto')).map(m=>extendCue(t,m,'categoria|tipo de gasto'));
@@ -421,7 +437,11 @@ function parseQuickExpense(input,options={}) {
   for(const m of used)for(let i=m.start;i<m.end;i++)chars[i]=' ';
   let merchant=chars.join('').replace(/^[\s,;:.-]+|[\s,;:.-]+$/g,'').replace(/\s+/g,' ');
   merchant=merchant.replace(/^(?:estabelecimento|local|loja)\s*:\s*/i,'').trim();
-  merchant=merchant.replace(/^(?:no|na|em|gastei em)\s+/i,'').trim();
+  // Remove leading spoken action fillers only when a monetary amount was
+  // recognized. Do not strip these words from the middle of a merchant name.
+  if(fields.amountCents&&/^(?:eu\s+)?(?:gastei|paguei|comprei|foi)\b/u.test(t))
+    merchant=merchant.replace(/^(?:eu\s+)?(?:gastei|paguei|comprei|foi)\b[\s,;:.-]*/iu,'');
+  merchant=merchant.replace(/^(?:foi no|foi na|paguei no|paguei na|no|na|nos|nas|em|gastei em)\b[\s,;:.-]+/iu,'').replace(/^[\s,;:.-]+|[\s,;:.-]+$/g,'').trim();
   const leftover=norm(merchant);
   const unknown=(field,re)=>{
     if(re.test(leftover)&&!issues.some(x=>x.field===field&&['ambiguous','incompatible_choice'].includes(x.code))) {
@@ -440,7 +460,7 @@ function parseQuickExpense(input,options={}) {
     const orphanCue=cues.some(m=>!bareNames.some(n=>n.start<=m.index&&n.end>m.index+m[0].length));
     if(orphanCue||/\bquem gastou\s*:?\s*$/u.test(leftover)){fields.personId=null;delete provenance.personId;issue('personId','unknown_choice');}
   }
-  if(fields.accountId&&(!fields.space||!fields.method)){fields.accountId=null;delete provenance.accountId;issue('accountId','needs_space_and_method');}
+  if(fields.accountId&&(!(fields.space||contextSpace)||!fields.method||issues.some(i=>i.field==='space'))){fields.accountId=null;delete provenance.accountId;issue('accountId','needs_space_and_method');}
   const conflict=issues.some(i=>['ambiguous','incompatible_choice','invalid_value','unknown_choice'].includes(i.code));
   if(merchant&&merchant.length<=120&&!/^\d+$/.test(merchant)&&/[\p{L}]/u.test(merchant)&&!conflict) {
     fields.merchant=merchant;provenance.merchant={confidence:'candidate',text:merchant,start:null,end:null};
@@ -476,18 +496,69 @@ function parseQuickExpense(input,options={}) {
  const sameScope=(a,b)=>Boolean(a&&b&&a.type===b.type&&a.workspace===b.workspace&&a.uid===b.uid);
  function init(){
   const form=$('gasto-form'),panel=$('lancamento-rapido'),toggle=$('quick-native-toggle'),phrase=$('quick-native-phrase'),apply=$('quick-native-apply'),mic=$('quick-native-mic'),micHelp=$('quick-native-mic-help'),review=$('quick-native-review'),status=$('quick-native-status');
-  if(!form||!panel||!toggle||!phrase||!apply||!mic||!micHelp||!review||!status)return false;
+  const title=$('quick-native-title'),previewTools=$('quick-native-preview-tools'),previewStatus=$('quick-native-preview-status'),secondary=$('quick-native-secondary'),manual=$('quick-native-manual'),other=$('quick-native-other');
+  if(!form||!panel||!toggle||!phrase||!apply||!mic||!micHelp||!review||!status||!title||!previewTools||!previewStatus||!secondary||!manual||!other)return false;
   if(panel.dataset.wired)return true;
   panel.dataset.wired='1';
   const params=new URLSearchParams(location.search);
-  // Do not alter the original edit or repeat draft; existing features remain unchanged.
+  // Edit and repeat retain the original native UI; login/redirect remains untouched.
   if(params.has('edit')||params.has('repetir'))return true;
-  const showPanel=open=>{panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
-  toggle.hidden=false;showPanel(true);
-  const goHash=()=>{if(location.hash==='#lancamento-rapido')showPanel(true);};root.addEventListener('hashchange',goHash);
-  const method=$('f-pagamento'),card=$('f-cartao'),cat=$('f-categoria'),amount=$('f-valor'),merchant=$('f-local'),person=$('f-pessoa');
+  const method=$('f-pagamento'),card=$('f-cartao'),cat=$('f-categoria'),amount=$('f-valor'),merchant=$('f-local'),person=$('f-pessoa'),date=$('f-data');
   const submit=form.querySelector('button[type=submit]');
-  if(!method||!card||!cat||!amount||!merchant||!person||!submit){showPanel(false);toggle.hidden=true;return true;}
+  if(!method||!card||!cat||!amount||!merchant||!person||!date||!submit)return true;
+  let mode='compose',nativeSubmission=false,lastAppliedPhrase=null,filling=false,suggestedCategory=null;
+  const autoValues=new Map(),notes=new Map();
+  const normalOnly=['launch-choices','launch-shortcuts-link','launch-shortcuts','launch-recent','launch-legacy-help','favorite-save'].map($).filter(Boolean);
+  const showText=message=>{status.textContent=message;previewStatus.textContent=message;};
+  function clearNotes(){
+   for(const [node,entry] of notes){
+    entry.note.remove();node.classList.remove('quick-needs-review');
+    if(entry.beforeDescription===null)node.removeAttribute('aria-describedby');else node.setAttribute('aria-describedby',entry.beforeDescription);
+    if(entry.beforeInvalid===null)node.removeAttribute('aria-invalid');else node.setAttribute('aria-invalid',entry.beforeInvalid);
+   }
+   notes.clear();
+  }
+  function renderNotes(){
+   clearNotes();if(mode!=='preview')return;
+   const requirements=[
+    [amount,!Number.isFinite(manualEntryAmount(amount.value)),'Informe o valor.'],
+    [merchant,!merchant.value.trim(),'Informe o estabelecimento.'],
+    [cat,!choices(cat).includes(cat.value),'Escolha a categoria.'],
+    [method,!choices(method).includes(method.value),'Escolha a forma de pagamento.'],
+    [card,method.value==='Crédito'&&!choices(card).includes(card.value),'Escolha um cartão deste espaço.'],
+    [date,!manualEntryDate(date.value),'Confira a data do gasto.'],
+    [person,!choices(person).includes(person.value),'Escolha quem gastou.']
+   ];
+   for(const [node,missing,label] of requirements){
+    const suggested=node===cat&&suggestedCategory&&node.value===suggestedCategory;
+    if(!missing&&!suggested)continue;
+    const note=document.createElement('small');note.id='quick-note-'+node.id;note.className='quick-field-note';
+    note.textContent=missing?label:'Categoria sugerida; confira.';
+    const beforeDescription=node.getAttribute('aria-describedby'),beforeInvalid=node.getAttribute('aria-invalid');
+    node.after(note);node.setAttribute('aria-describedby',[beforeDescription,note.id].filter(Boolean).join(' '));
+    if(missing){node.classList.add('quick-needs-review');node.setAttribute('aria-invalid','true');}
+    notes.set(node,{note,beforeDescription,beforeInvalid});
+   }
+  }
+  function showMode(next,scroll=false){
+   mode=next;document.body.dataset.quickMode=next;
+   panel.hidden=next!=='compose';form.hidden=next==='compose';
+   previewTools.hidden=next==='compose';secondary.hidden=next==='manual';
+   manual.hidden=next==='manual';other.hidden=next!=='compose';
+   toggle.hidden=next==='compose';toggle.textContent=next==='manual'?'Voltar ao texto':'Editar texto';
+   normalOnly.forEach(node=>node.hidden=next!=='manual');
+   title.textContent=next==='compose'?'Registrar gasto':next==='preview'?'Conferir gasto':'Lançar gasto';
+   submit.textContent=next==='preview'?'Confirmar gasto':'Lançar gasto';
+   if(next==='compose')other.open=false;
+   renderNotes();
+   if(scroll)requestAnimationFrame(()=>{title.scrollIntoView({block:'start',behavior:'auto'});});
+  }
+  // Canonical route opens this dedicated state after the native authentication guard.
+  showMode('compose');
+  const goHash=()=>{if(nativeSaving())return;if(location.hash==='#lancamento-rapido')showMode('compose');else if(location.hash==='#launch-shortcuts'){manualMode(false);$('launch-shortcuts')?.scrollIntoView({block:'start'});}};
+  const nativeSaving=()=>nativeSubmission&&submit.disabled;
+  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram')])if(node)node.disabled=busy;};
+  new MutationObserver(updateModeControls).observe(submit,{attributes:true,attributeFilter:['disabled']});
   const lockedBase=()=>form._readOnlyManualExpense||form._manualExpenseEdit||form.dataset.repeatSource||submit.disabled;
   const locked=()=>lockedBase()||$('f-interna')?.checked;
   let draftScope=null,reviewRequired=false,scopeEpoch=0,guardMessage='';
@@ -503,17 +574,17 @@ function parseQuickExpense(input,options={}) {
    review.hidden=!pending;review.disabled=!current||Boolean(lockedBase())||apply.disabled;
    if(!pending)return;
    review.textContent=current?'Confirmar destino '+SPACE_LABEL[current.type]:'Aguardar espaço';
-   if(updateStatus)status.textContent=guardText();showPanel(true);
+   if(updateStatus)showText(guardText());
   };
-  const tell=message=>{if(mustReview()){refreshReview(false);status.textContent=message+' '+guardText();}else status.textContent=message;};
+  const tell=message=>{if(mustReview()){refreshReview(false);showText(message+' '+guardText());}else showText(message);};
   const clearGuardMessage=()=>{const output=$('form-msg');if(output&&guardMessage&&output.textContent===guardMessage)output.textContent='';guardMessage='';};
   const acceptCurrentScope=current=>{draftScope=current;reviewRequired=false;clearGuardMessage();review.hidden=true;review.disabled=false;};
   const Speech=root.SpeechRecognition||root.webkitSpeechRecognition;
   let recognition=null,speechActive=false,speechGeneration=0;
   const micLabel=mic.querySelector('span');
   const micState=active=>{mic.setAttribute('aria-pressed',String(active));mic.setAttribute('aria-label',active?'Parar ditado':'Ditar gasto no microfone');if(micLabel)micLabel.textContent=active?'Parar':'Falar';};
-  micState(false);mic.disabled=!Speech;
-  if(!Speech)micHelp.textContent='Microfone do navegador indisponível. Digite ou use o microfone do teclado do celular.';
+  micState(false);mic.disabled=!Speech;mic.hidden=!Speech;mic.parentElement.classList.toggle('has-native-mic',Boolean(Speech));
+  if(!Speech)micHelp.textContent='Para falar, use o microfone do teclado do celular. Também pode digitar normalmente.';
   function finishSpeech(generation){
    if(generation!==speechGeneration)return;
    speechActive=false;recognition=null;micState(false);apply.disabled=false;
@@ -525,10 +596,20 @@ function parseQuickExpense(input,options={}) {
    if(abort){speechGeneration++;speechActive=false;recognition=null;micState(false);apply.disabled=false;if(mustReview())refreshReview(false);}
    try{if(abort)activeRecognition?.abort();else activeRecognition?.stop();}catch{if(!abort)finishSpeech(speechGeneration);}
   }
-  toggle.addEventListener('click',()=>{
-   if(!panel.hidden){stopSpeech(true);showPanel(false);}
-   else{showPanel(true);phrase.focus();}
-  });
+  toggle.addEventListener('click',()=>{if(nativeSaving())return;stopSpeech(true);showMode('compose',true);});
+  function manualMode(scroll=true){
+   if(nativeSaving())return;
+   stopSpeech(true);
+   if(lastAppliedPhrase!==null&&phrase.value!==lastAppliedPhrase){
+    const preserved=[];try{filling=true;clearPriorAutos(new Set(),preserved);}catch{}finally{filling=false;}
+    tell('Texto alterado ainda não enviado. Revise os campos manuais.'+(preserved.length?' Mantive '+[...new Set(preserved)].join(', ')+' devido à seleção manual; confira.':''));
+   }
+   showMode('manual',scroll);refreshReview(false);
+  }
+  manual.addEventListener('click',()=>manualMode());
+  for(const [id,selector] of [['quick-native-favorites','.favorite-panel'],['quick-native-telegram','.launch-telegram']]){
+   $(id)?.addEventListener('click',()=>{manualMode(false);const item=document.querySelector(selector);if(item){item.open=true;item.scrollIntoView({block:'start'});}});
+  }
   mic.addEventListener('click',()=>{
    if(speechActive){stopSpeech(false);return;}
    const initial=scope(),epoch=scopeEpoch,initialText=phrase.value;
@@ -541,7 +622,7 @@ function parseQuickExpense(input,options={}) {
      const transcript=typeof e?.results?.[0]?.[0]?.transcript==='string'?e.results[0][0].transcript.trim():'';
      const next=[initialText.trim(),transcript].filter(Boolean).join(' ');
      if(!transcript||next.length>500){tell('Ditado vazio ou muito longo. Digite ou ajuste o texto.');return;}
-     phrase.value=next;tell('Confira o texto e toque em Preencher para conferir.');
+     phrase.value=next;tell('Confira o texto e toque em Enviar para conferir.');
     };
     recognition.onerror=e=>{if(generation!==speechGeneration)return;tell(e.error==='not-allowed'?'Microfone não autorizado. Digite ou use o microfone do teclado.':'Ditado indisponível. Digite ou use o microfone do teclado.');finishSpeech(generation);};
     recognition.onend=()=>finishSpeech(generation);
@@ -551,7 +632,12 @@ function parseQuickExpense(input,options={}) {
   });
   root.addEventListener('pagehide',()=>stopSpeech(true));
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSpeech(true);});
-  form.addEventListener('reset',()=>{draftScope=null;reviewRequired=false;scopeEpoch++;clearGuardMessage();review.hidden=true;review.disabled=false;stopSpeech(true);phrase.value='';status.textContent='';showPanel(true);});
+  form.addEventListener('reset',()=>{
+   const receipt=nativeSubmission?$('form-msg')?.textContent:'';
+   const wasManual=mode==='manual'&&!draftScope;
+   nativeSubmission=false;updateModeControls();draftScope=null;reviewRequired=false;scopeEpoch++;lastAppliedPhrase=null;autoValues.clear();suggestedCategory=null;clearGuardMessage();review.hidden=true;review.disabled=false;
+   stopSpeech(true);phrase.value='';showText(/^(?:Gasto lançado:|Transferência interna registrada)/u.test(receipt||'')?receipt:'');showMode(wasManual?'manual':'compose',!wasManual);
+  });
   // Native header and native expense-space selector both use this existing button.
   // Detect every accepted switch attempt, even a switch out and back while an async parse is waiting.
   document.addEventListener('click',event=>{
@@ -569,7 +655,10 @@ function parseQuickExpense(input,options={}) {
   }).observe(main,{attributes:true,attributeFilter:['aria-busy']});
   // Guard the existing native submit before its writer callback. Manual-only drafts are unaffected.
   form.addEventListener('submit',event=>{
-   if(!mustReview())return;
+   if(mode==='compose'){
+    event.preventDefault();event.stopImmediatePropagation();tell('Envie o texto para conferir ou abra Preencher manualmente. Nenhum gasto foi lançado.');return;
+   }
+   if(!mustReview()){nativeSubmission=true;return;}
    event.preventDefault();event.stopImmediatePropagation();
    refreshReview();
    guardMessage='O destino do lançamento rápido mudou. Confirme o espaço atual no Lançamento rápido antes de lançar.';
@@ -580,22 +669,59 @@ function parseQuickExpense(input,options={}) {
    const current=scope();
    if(!mustReview()||!current||lockedBase()||apply.disabled){refreshReview();return;}
    acceptCurrentScope(current);
-   status.textContent='Destino revisado: '+SPACE_LABEL[current.type]+'. Confira todos os campos no formulário (inclusive pessoa, cartão e fatura) e use Lançar gasto para confirmar. A frase anterior não será reaplicada. Ainda não foi salvo.';
+   showText('Destino revisado: '+SPACE_LABEL[current.type]+'. Confira os campos e use o botão de confirmar. Ainda não foi salvo.');renderNotes();
   });
-  phrase.addEventListener('input',()=>{if(!apply.disabled)tell('Frase alterada. Pressione Preencher para conferir.');});
-  const markEdited=()=>{if(mustReview())refreshReview();else if(!apply.disabled&&phrase.value.trim())tell('Formulário alterado após a frase. Confira os dados antes de lançar.');};
+  phrase.addEventListener('input',()=>{if(!apply.disabled)tell('Texto alterado. Toque em Enviar para conferir.');});
+  const markEdited=event=>{
+   if(!filling){
+    autoValues.delete(event.target);if(event.target===cat)suggestedCategory=null;
+    if(mustReview())refreshReview();else if(!apply.disabled&&phrase.value.trim())tell('Confira as alterações antes de confirmar.');
+   }
+   queueMicrotask(renderNotes);
+  };
   form.addEventListener('input',markEdited);form.addEventListener('change',markEdited);
+  new MutationObserver(renderNotes).observe(card,{childList:true});
+  new MutationObserver(renderNotes).observe(person,{childList:true});
+  const isUntouched=node=>autoValues.has(node)&&autoValues.get(node)===node.value;
+  const hasManualInvoice=()=>Boolean($('f-fatura-confirmada')?.value&&!$('f-fatura-confirmada').disabled);
+  const hasManualCardContext=()=>Boolean((card.value&&!isUntouched(card))||hasManualInvoice());
+  function clearPriorAutos(keep,existing=[]){
+   const cleared=[];
+   // Clear the old card before a method change; never overwrite a manually selected
+   // card or the native invoice-month override as a side effect of new suggestions.
+   for(const node of [card,amount,merchant,cat,person,method]){
+    if(!autoValues.has(node))continue;
+    if(!isUntouched(node)){autoValues.delete(node);continue;}
+    if(keep.has(node))continue;
+    if(node===method&&hasManualCardContext()){existing.push('forma de pagamento/cartão');continue;}
+    if(node===card&&hasManualInvoice()){existing.push('cartão/fatura');continue;}
+    node.value='';autoValues.delete(node);cleared.push(node);
+    if(node===cat)suggestedCategory=null;
+    if(node===method||node===card)syncManualExpenseChoices();
+   }
+   return cleared.length;
+  }
+  function rejectCorrection(message,raw){
+   // A changed phrase that cannot be understood must not leave the old
+   // inferred values silently ready to submit. Keep genuinely manual edits.
+   if(lastAppliedPhrase!==null&&raw!==lastAppliedPhrase){
+    try{filling=true;const n=clearPriorAutos(new Set());if(n)message+=' Limpei as sugestões anteriores não revisadas.';}
+    catch{message+=' Confira também os campos já preenchidos.';}
+    finally{filling=false;}
+   }
+   tell(message);
+  }
   const originalValues=()=>[amount.value,merchant.value,cat.value,method.value,card.value,$('f-data')?.value,$('f-pessoa')?.value,$('f-fatura-confirmada')?.value].join('\u0000');
   apply.addEventListener('click',async()=>{
    const initial=scope(),raw=phrase.value,initialFields=originalValues(),initialEpoch=scopeEpoch;
    if(!initial||locked()){tell('O lançamento rápido está indisponível agora. Aguarde o Finance carregar ou use o formulário normal.');return;}
-   if(!raw.trim()||raw.length>500){tell('Digite ou dite uma frase de até 500 caracteres.');return;}
+   if(!raw.trim()||raw.length>500){rejectCorrection('Digite ou dite uma frase de até 500 caracteres.',raw);return;}
    if(/\b(?:boleto|transfer[eê]ncias?|transferir)\b/iu.test(raw)){
-    tell('Boleto ou menção a transferência precisa de conferência no formulário próprio. Nenhum campo foi preenchido.');return;
+    rejectCorrection('Boleto ou menção a transferência precisa de conferência no formulário próprio. Nenhum campo foi preenchido.',raw);return;
    }
    apply.disabled=true;
    try{
-    const stable=()=>initialEpoch===scopeEpoch&&sameScope(initial,scope())&&!locked()&&raw===phrase.value&&initialFields===originalValues();
+    const stable=()=>mode==='compose'&&initialEpoch===scopeEpoch&&sameScope(initial,scope())&&!locked()&&raw===phrase.value&&initialFields===originalValues();
     // Only the native current-space policy and native list may supply account labels.
     // No alternate read path, new writer, workspace guess or account lookup by free text.
     let policy=entryCardPolicySnapshot();
@@ -611,65 +737,83 @@ function parseQuickExpense(input,options={}) {
     const spaceLabels=initial.type==='pessoal'&&personOptions.length===1
      ?[{id:'pessoal',label:'Pessoal '+personOptions[0]}]:[];
     const people=personOptions.map(label=>({id:label,label}));
-    const result=parseQuickExpense(raw,{categories,accounts,spaceLabels,people,suggestCategories:true});const f=result.fields;
+    const result=parseQuickExpense(raw,{categories,accounts,spaceLabels,people,suggestCategories:true,currentSpace:initial.type});const f=result.fields;
     if(result.issues.some(i=>i.field==='input')||f.method==='boleto'){
-     tell('Datas, parcelas, despesas programadas e boleto precisam do formulário próprio. Nenhum campo foi preenchido.');return;
+     rejectCorrection('Datas, parcelas, despesas programadas e boleto precisam do formulário próprio. Nenhum campo foi preenchido.',raw);return;
     }
     // Explicitly requested different destination: require the native space switch and reparse there.
     // This avoids looking up other-space accounts or carrying suggestions across a scope switch.
-    if(f.space&&f.space!==initial.type){tell('A frase indica '+SPACE_LABEL[f.space]+'. Troque para esse espaço no seletor do Finance, se disponível, e pressione Preencher novamente. Nenhum campo foi preenchido.');return;}
+    if(f.space&&f.space!==initial.type){rejectCorrection('A frase indica '+SPACE_LABEL[f.space]+'. Troque para esse espaço no seletor do Finance, se disponível, e envie novamente. Nenhum campo foi preenchido.',raw);return;}
     const conflicts=result.issues.filter(i=>BLOCK.has(i.code));
     if(conflicts.length){
      const advice=conflicts.some(i=>i.field==='amountCents')?' Informe o valor com números (ex.: 1,50) ou reais e centavos.':'';
      const personAdvice=conflicts.some(i=>i.field==='personId')?' Informe quem gastou entre as opções deste espaço.':'';
-     tell('Revise na frase: '+[...new Set(conflicts.map(i=>FIELD_LABEL[i.field]||'informações'))].join(', ')+'.'+advice+personAdvice+' Nenhum campo foi preenchido.');return;
+     rejectCorrection('Revise na frase: '+[...new Set(conflicts.map(i=>FIELD_LABEL[i.field]||'informações'))].join(', ')+'.'+advice+personAdvice+' Nenhum campo foi preenchido.',raw);return;
     }
-    if(mustReview()&&f.space!==initial.type){tell('Indique explicitamente o espaço atual na frase ou confirme o destino pelo botão. Nenhum campo foi preenchido.');return;}
+    if(mustReview()&&f.space!==initial.type){rejectCorrection('Indique explicitamente o espaço atual na frase ou confirme o destino no formulário. Nenhum campo foi preenchido.',raw);return;}
     const saved=[],existing=[];
+    filling=true;
+    const intended=new Set();
+    if(Number.isSafeInteger(f.amountCents)&&f.amountCents>0)intended.add(amount);
+    if(typeof f.merchant==='string'&&f.merchant.trim().length<=80)intended.add(merchant);
+    if(choices(cat).includes(f.categoryId))intended.add(cat);
+    if(choices(person).includes(f.personId))intended.add(person);
+    if(choices(method).includes(METHOD_LABEL[f.method]))intended.add(method);
+    if(f.accountId)intended.add(card);
+    const removed=lastAppliedPhrase!==null&&raw!==lastAppliedPhrase?clearPriorAutos(intended,existing):0;
+    lastAppliedPhrase=raw;
+    suggestedCategory=null;
     // Bind before the first possible mutation, not at successful completion.
     // If native synchronization throws midway, partially applied fields remain scope-bound.
     // Keep an earlier stale binding/latch in place until explicit successful review.
     const bindBeforeMutation=()=>{if(!draftScope)draftScope=initial;};
     const set=(node,val,label,change=false)=>{
      if(val==null||val==='')return false;
-     if(node.value&&node.value!==val){existing.push(label);return false;}
+     if(node.value&&node.value!==val&&(!isUntouched(node)||node===card&&hasManualInvoice())){existing.push(label);return false;}
      if(node.value===val)return true;
      if(node.disabled)return false;
      bindBeforeMutation();
      node.value=val;
      if(node.value!==val)return false;
+     autoValues.set(node,val);
      if(change)node.dispatchEvent(new Event('change',{bubbles:true}));
      else node.dispatchEvent(new Event('input',{bubbles:true}));
      saved.push(label);return true;
     };
     if(Number.isSafeInteger(f.amountCents)&&f.amountCents>0)set(amount,Math.floor(f.amountCents/100)+','+String(f.amountCents%100).padStart(2,'0'),'valor');
     if(typeof f.merchant==='string'&&f.merchant.trim().length<=80)set(merchant,f.merchant.trim(),'local');
-    if(choices(cat).includes(f.categoryId))set(cat,f.categoryId,'categoria',true);
+    if(choices(cat).includes(f.categoryId)){set(cat,f.categoryId,'categoria',true);if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId)suggestedCategory=f.categoryId;}
     if(choices(person).includes(f.personId))set(person,f.personId,'quem gastou',true);
     if(choices(method).includes(METHOD_LABEL[f.method])){
      // Call the same native option synchronization, without triggering a redundant policy read.
-     if(!method.value||method.value===METHOD_LABEL[f.method]){
+     const target=METHOD_LABEL[f.method];
+     if(!method.value||method.value===target||isUntouched(method)&&!hasManualCardContext()){
       bindBeforeMutation();
-      if(!method.value){method.value=METHOD_LABEL[f.method];saved.push('forma de pagamento');}
+      if(method.value!==target){method.value=target;autoValues.set(method,target);saved.push('forma de pagamento');}
       syncManualExpenseChoices();
      }else existing.push('forma de pagamento');
     }
     const a=accounts.find(x=>x.id===f.accountId&&x.space===initial.type&&METHOD_LABEL[x.method]===method.value);
     if(a&&choices(card).includes(a.label)&&!card.disabled)set(card,a.label,'cartão/conta',true);
+    else if(intended.has(card)&&isUntouched(card)&&!hasManualInvoice()){card.value='';autoValues.delete(card);syncManualExpenseChoices();}
     const missing=[];
     if(!amount.value)missing.push('valor');if(!merchant.value.trim())missing.push('local');if(!cat.value)missing.push('categoria');if(!method.value)missing.push('forma de pagamento');
     if(method.value==='Crédito'&&!card.value)missing.push('cartão');
     if(result.issues.some(i=>i.field==='accountId')&&!card.value&&!missing.includes('cartão'))missing.push('cartão/conta (se aplicável)');
     if(saved.length||draftScope)acceptCurrentScope(initial);
+    lastAppliedPhrase=raw;
     const segments=[];if(saved.length)segments.push('Preenchi '+saved.join(', ')+'.');else segments.push('Nenhum novo campo preenchido.');
+    if(result.provenance.accountId?.confidence==='current-space'&&a&&card.value===a.label)segments.push('Cartão sugerido no espaço atual; confira.');
     if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId)segments.push('Categoria sugerida: '+cat.options[cat.selectedIndex].textContent+'. Confira.');
+    if(removed)segments.push('Atualizei as sugestões da frase anterior.');
     if(existing.length)segments.push('Mantive os campos já preenchidos; revise '+[...new Set(existing)].join(', ')+'.');
     if(missing.length)segments.push('Falta conferir: '+missing.join(', ')+'.');
-    segments.push('Destino atual: '+SPACE_LABEL[initial.type]+'. Revise abaixo e toque em Lançar gasto. Ainda não foi salvo.');
-    tell(segments.join(' '));
+    segments.push('Destino atual: '+SPACE_LABEL[initial.type]+'. Confira e confirme. Ainda não foi salvo.');
+    showMode('preview',true);tell(segments.join(' '));
    }catch{tell('Não consegui preparar a frase. Confira os dados do formulário; o lançamento rápido não salva nenhuma despesa.');}
-   finally{apply.disabled=false;if(mustReview())refreshReview(false);}
+   finally{filling=false;apply.disabled=false;if(mustReview())refreshReview(false);renderNotes();}
   });
+  goHash();root.addEventListener('hashchange',goHash);
   return true;
  }
  root.FinanceQuickEntry={init};

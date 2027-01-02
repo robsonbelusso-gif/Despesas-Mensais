@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20270102-lancamento-rapido3">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20270102-registrar-gasto1">
 </head>
 <body data-page="lancar">
 <header>
@@ -50,21 +50,33 @@
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card finance-page-head">
-    <h2>Lançar</h2><nav class="finance-launch-choices" aria-label="Tipo de lançamento"><a href="lancar.html" aria-current="page"><strong>Gasto avulso</strong><small>Mercado, combustível e outras compras do dia.</small></a><a href="despesas-fixas.html#cadastro-conta"><strong>Despesa programada</strong><small>Contas mensais, valores variáveis e parcelas.</small></a></nav>
-    <button id="quick-native-toggle" class="btn quick-native-toggle" type="button" aria-expanded="false" aria-controls="lancamento-rapido" hidden>Lançamento rápido <span aria-hidden="true">▾</span></button>
-    <section id="lancamento-rapido" class="quick-native-entry" aria-label="Lançamento rápido" hidden>
-      <label for="quick-native-phrase">Digite ou fale o gasto</label>
+    <h2 id="quick-native-title">Lançar</h2><nav id="launch-choices" class="finance-launch-choices" aria-label="Tipo de lançamento"><a href="lancar.html" aria-current="page"><strong>Gasto avulso</strong><small>Mercado, combustível e outras compras do dia.</small></a><a href="despesas-fixas.html#cadastro-conta"><strong>Despesa programada</strong><small>Contas mensais, valores variáveis e parcelas.</small></a></nav>
+    <section id="lancamento-rapido" class="quick-native-entry" aria-label="Registrar gasto" hidden>
+      <label for="quick-native-phrase">Como foi o gasto?</label>
       <div class="quick-native-composer">
-        <textarea id="quick-native-phrase" maxlength="500" rows="2" placeholder="Ex.: um real mercado Bono, crédito C6, espaço pessoal" autocomplete="off"></textarea>
+        <textarea id="quick-native-phrase" maxlength="500" rows="3" placeholder="Ex.: um real mercado Bono, crédito C6, espaço pessoal" autocomplete="off"></textarea>
         <button id="quick-native-mic" type="button" class="btn-ghost quick-native-mic" aria-label="Ditar gasto no microfone" title="Ditar gasto no microfone">
           <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"></path></svg><span>Falar</span>
         </button>
       </div>
       <p id="quick-native-mic-help" class="muted">Ditado pode usar internet e ser processado pelo provedor do navegador/aparelho. O Finance não salva áudio.</p>
-      <button id="quick-native-apply" type="button" class="btn-ghost">Preencher para conferir</button>
-      <button id="quick-native-review" type="button" class="btn-ghost" hidden>Confirmar destino atual</button>
-      <p id="quick-native-status" class="muted" role="status" aria-live="polite">Confira os dados antes de lançar. Nada é salvo automaticamente.</p>
+      <button id="quick-native-apply" type="button" class="btn">Enviar para conferir</button>
+      <p id="quick-native-status" class="muted" role="status" aria-live="polite">Envie o texto para conferir os campos. Nada é salvo automaticamente.</p>
     </section>
+    <div id="quick-native-preview-tools" hidden>
+      <p id="quick-native-preview-status" class="muted" role="status" aria-live="polite"></p>
+      <button id="quick-native-review" type="button" class="btn-ghost" hidden>Confirmar destino atual</button>
+      <button id="quick-native-toggle" type="button" class="btn-ghost" aria-controls="lancamento-rapido">Editar texto</button>
+    </div>
+    <div id="quick-native-secondary" hidden>
+      <button id="quick-native-manual" type="button" class="btn-ghost">Preencher manualmente</button>
+      <details id="quick-native-other">
+        <summary>Outras opções</summary>
+        <a href="despesas-fixas.html#cadastro-conta">Despesa programada</a>
+        <button id="quick-native-favorites" type="button" class="btn-ghost">Favoritos</button>
+        <button id="quick-native-telegram" type="button" class="btn-ghost">Telegram</button>
+      </details>
+    </div>
     <a class="launch-shortcuts-link" id="launch-shortcuts-link" href="#launch-shortcuts">Usar favorito ou Telegram ↓</a>
     <form id="gasto-form">
       <div class="row">
@@ -116,10 +128,10 @@
         <a class="btn btn-small" id="btn-tg-lancar" href="https://t.me/sodotarpfinance_bot" target="_blank" rel="noopener">Abrir o bot no Telegram</a>
       </details>
     </div>
-    <p class="muted">Data de hoje e quem gastou já vêm preenchidos; escolha a forma de pagamento e, no crédito, o cartão a cada lançamento. Escolha também a categoria a cada lançamento. O gasto aparece na hora no Dashboard e na lista de Despesas, no espaço que tu selecionar no formulário.</p>
+    <p id="launch-legacy-help" class="muted">Data de hoje e quem gastou já vêm preenchidos; escolha a forma de pagamento e, no crédito, o cartão a cada lançamento. Escolha também a categoria a cada lançamento. O gasto aparece na hora no Dashboard e na lista de Despesas, no espaço que tu selecionar no formulário.</p>
   </section>
 
-  <section class="card">
+  <section class="card" id="launch-recent">
     <h2>Últimos lançamentos neste app</h2>
     <div id="recent-list"></div>
   </section>
@@ -137,7 +149,7 @@
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261227-conferencia-lista1"></script>
 <script src="finance-tools.js?v=20261226-busca-reabrir1"></script>
-<script src="voice.js?v=20270102-lancamento-rapido4"></script>
+<script src="voice.js?v=20270102-registrar-gasto1"></script>
 <script src="experience.js?v=20261222-categoria1-form1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
