@@ -190,7 +190,7 @@ function verbalMoneyMatches(t){
     if(half){add(start,end+half[0].length,null);continue;}
     // A cents-looking clause with missing/malformed unit is never a merchant suffix.
     const suspect=tail.match(new RegExp('^[\\s,.;:]*e\\s+('+token+')(?:\\s+centavos?)?','u'));
-    if(suspect){if(/^\d+$/.test(base)&&/^\d{1,2}$/.test(suspect[1]))continue;add(start,end+suspect[0].length,null);continue;}
+    if(suspect){if(/^\d+$/.test(base)&&/^\d{1,2}$/.test(suspect[1]))continue;add(start,end+suspect[0].length,/^\d{2}$/.test(suspect[1])&&!mixedTailAmbiguous(tail.slice(suspect[0].length))?verbalCents(reais,Number(suspect[1])):null);continue;}
     // Numeric-only integer reais already covered by the original parser.
     if(!/^\d+$/.test(base))add(start,end,verbalCents(reais));
   }
@@ -247,8 +247,41 @@ function joinedAmountGuards(t,matches){
   }
   return bad;
 }
+// Keyboard/browser dictation may mix an amount in words and digits:
+// "um e 66" is R$1,66, "1 e sessenta e seis" is R$1,66. Without a
+// currency unit, only accept the mixed expression at a clear amount position,
+// not a number embedded in an establishment name or an ordinary cardinal.
+function mixedTailAmbiguous(tail){
+  return /^\s+(?:unidades?|itens?|pacotes?|pecas?|quilos?|kg|litros?|km|vezes|centavos?|e\s+(?:mais|menos|meio|meia|\d+))\b/u.test(tail)||
+    new RegExp('^\\s+(?:e|mais|menos|ou)\\s+(?:\\d+|'+NUMBER_WORD_RE+')\\b','u').test(tail)||
+    new RegExp('^\\s*[+−*/÷×-]\\s*(?:\\d+|'+NUMBER_WORD_RE+')\\b','u').test(tail);
+}
+function mixedDictationMatches(t){
+  const run=NUMBER_WORD_RE+'(?:\\s+'+NUMBER_WORD_RE+')*';
+  const wordBase=run;
+  const mixed=new RegExp('(?:(?:valor\\s*:?\\s+)?r\\$\\s*|valor\\s*:?\\s+)?(?:('+wordBase+')\\s+e\\s+(\\d+)|(\\d+)\\s+e\\s+('+run+'))(?:\\s+rea(?:l|is)\\b)?','gu');
+  const out=[];
+  for(const m of t.matchAll(mixed)){
+    const start=m.index,end=start+m[0].length;
+    if(word(t[start-1])||word(t[end])||/[.,]\d/u.test(t.slice(end,end+2)))continue;
+    const lead=t.slice(0,start);
+    const clearPosition=/^\s*(?:(?:eu\s+)?(?:gastei|paguei|comprei|foi)\s+)?$/u.test(lead)||/[,;\n]\s*$/u.test(lead);
+    const signed=/(?:[+-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)$/u.test(lead);
+    const explicitUnit=/\brea(?:l|is)$/u.test(m[0])||/^r\$/u.test(m[0]);
+    if(!clearPosition&&!explicitUnit&&!signed)continue;
+    const reais=verbalInteger(m[1]||m[3]),cents=verbalInteger(m[2]||m[4]);
+    // Two actual digit places or unambiguous 10–99 verbal cents. Bare
+    // "vinte e 5" can simply be 25; do not guess. More than two digits
+    // and units/quantities following a mixed expression are not a price.
+    const exactFraction=m[2]?/^\d{2}$/u.test(m[2]):cents!==null&&cents>=10&&cents<=99;
+    const tail=t.slice(end);
+    const quantity=mixedTailAmbiguous(tail);
+    out.push({start,end,value:exactFraction&&!quantity&&!signed?verbalCents(reais,cents):null});
+  }
+  return out;
+}
 function amountMatches(t) {
-  const out=verbalMoneyMatches(t);
+  const out=[...verbalMoneyMatches(t),...mixedDictationMatches(t)];
   const add=(re,convert) => {
     for(const m of t.matchAll(re)) {
       const start=m.index,end=start+m[0].length;
