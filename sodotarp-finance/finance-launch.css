@@ -105,3 +105,35 @@ body[data-quick-shortcut="1"] .undo-notice{bottom:calc(16px + env(safe-area-inse
 
 body[data-quick-shortcut="1"][data-quick-mode="preview"] #quick-native-manual{display:none!important}
 body[data-quick-shortcut="1"] #quick-native-open-full a[aria-disabled=true]{opacity:.6;cursor:wait}
+
+/* Optional manual step-by-step mode, only on the compact shortcut. */
+#quick-step-head[hidden],#quick-step-navigation[hidden],#quick-step-next[hidden]{display:none!important}
+body[data-quick-step] #quick-step-head{margin:8px 0 12px}
+body[data-quick-step] #quick-step-progress{font-size:.8rem;margin:0 0 6px}
+body[data-quick-step] #quick-step-question{font-size:1.12rem;margin:0 0 12px}
+body[data-quick-step] #quick-step-message:empty{display:none}
+body[data-quick-step] #quick-step-message{color:#843b13;margin:8px 0}
+body[data-quick-step] #quick-step-options{display:grid;gap:8px}
+body[data-quick-step] #quick-step-options:empty{display:none}
+body[data-quick-step] .quick-step-choice{width:100%;min-height:48px;text-align:left;font-size:1rem;white-space:normal;overflow-wrap:anywhere}
+body[data-quick-step] .quick-step-choice[aria-pressed=true]{border-color:#a94507;background:#fff1e7;color:#903906}
+body[data-quick-step] #quick-step-navigation{display:flex;gap:10px;margin:12px 0}
+body[data-quick-step] #quick-step-navigation button{flex:1;min-height:48px}
+body[data-quick-step] #quick-step-back{flex:0 1 42%}
+body[data-quick-step]:not([data-quick-step="review"]) #gasto-form>.row{grid-template-columns:1fr}
+body[data-quick-step]:not([data-quick-step="review"]) #gasto-form>.row,
+body[data-quick-step]:not([data-quick-step="review"]) #gasto-form>#gasto-cartao-field,
+body[data-quick-step]:not([data-quick-step="review"]) #gasto-form>#gasto-fatura-confirmada,
+body[data-quick-step]:not([data-quick-step="review"]) #gasto-form>#gasto-ciclo-aviso,
+body[data-quick-step]:not([data-quick-step="review"]) #gasto-form>.check,
+body[data-quick-step]:not([data-quick-step="review"]) #gasto-form>button[type=submit]{display:none!important}
+body[data-quick-step][data-quick-step="amount"] #gasto-form>.quick-step-value-local,
+body[data-quick-step][data-quick-step="merchant"] #gasto-form>.quick-step-value-local{display:grid!important}
+body[data-quick-step="amount"] .gasto-local,
+body[data-quick-step="merchant"] .gasto-valor{display:none!important}
+body[data-quick-step="amount"] #f-valor{font-size:1.75rem;min-height:60px}
+body[data-quick-step="merchant"] #f-local{min-height:50px}
+body[data-quick-step][data-quick-step="card"] #gasto-form>#gasto-ciclo-aviso{display:block!important}
+body[data-quick-step="review"] #gasto-form>button[type=submit]{min-height:48px;font-size:1rem}
+
+@media(min-width:360px){body[data-quick-step="review"] #gasto-form>.quick-step-category-method,body[data-quick-step="review"] #gasto-form>.quick-step-date-person{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-quick-step="review"] #gasto-form label{font-size:.85rem}}
