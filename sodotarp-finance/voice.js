@@ -150,7 +150,7 @@ function verbalCents(reais,centavos=0){
 // A spoken decimal after "vírgula" has one or two decimal digits, not
 // an independent amount. Reject longer/unclear forms instead of a suffix.
 function spokenDecimalFraction(text){
-  if(/^\d{1,2}$/.test(text))return text.length===1?Number(text)*10:Number(text);
+  if(/^\d+$/.test(text))return /^\d{1,2}$/.test(text)?(text.length===1?Number(text)*10:Number(text)):null;
   const parts=text.trim().split(/\s+/);
   if(parts.length===2&&parts.every(x=>Object.hasOwn(SMALL_WORDS,x)&&SMALL_WORDS[x]<10))
     return SMALL_WORDS[parts[0]]*10+SMALL_WORDS[parts[1]];
@@ -165,7 +165,7 @@ function verbalMoneyMatches(t){
   const token='(?:\\d+|'+run+')';
   const add=(start,end,value)=>{
     if(word(t[start-1])||word(t[end]))return;
-    const signed=/(?:[+-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)(?:r\$\s*)?$/u.test(t.slice(0,start));
+    const signed=/(?:[+−-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)(?:r\$\s*)?$/u.test(t.slice(0,start));
     out.push({start,end,value:signed?null:value});
   };
   // "vírgula" expresses decimal digits; "ponto" can denote a different
@@ -174,7 +174,7 @@ function verbalMoneyMatches(t){
   for(const m of t.matchAll(decimalRe)){
     let start=m.index,base=m[1];
     if(base.startsWith('e ')){start+=m[0].indexOf(base)+2;base=base.slice(2);}
-    const val=m[2]==='virgula'?verbalCents(verbalInteger(base),spokenDecimalFraction(m[3])):null;
+    const val=m[2]==='virgula'&&!mixedTailAmbiguous(t.slice(m.index+m[0].length))?verbalCents(verbalInteger(base),spokenDecimalFraction(m[3])):null;
     add(start,m.index+m[0].length,val);
   }
   const baseRe=new RegExp('(?:r\\$\\s*)?('+token+')\\s+rea(?:l|is)\\b','gu');
@@ -252,9 +252,9 @@ function joinedAmountGuards(t,matches){
 // currency unit, only accept the mixed expression at a clear amount position,
 // not a number embedded in an establishment name or an ordinary cardinal.
 function mixedTailAmbiguous(tail){
-  return /^\s+(?:unidades?|itens?|pacotes?|pecas?|quilos?|kg|litros?|km|vezes|centavos?|e\s+(?:mais|menos|meio|meia|\d+))\b/u.test(tail)||
+  return /^\s+(?:unidades?|itens?|pacotes?|pecas?|quilos?|kg|gramas?|mg|g|litros?|mililitros?|ml|km|metros?|centimetros?|cm|mm|horas?|minutos?|segundos?|pessoas?|vezes|centavos?|por cento|e\s+(?:mais|menos|meio|meia|\d+))\b/u.test(tail)||
     new RegExp('^\\s+(?:e|mais|menos|ou)\\s+(?:\\d+|'+NUMBER_WORD_RE+')\\b','u').test(tail)||
-    new RegExp('^\\s*[+−*/÷×-]\\s*(?:\\d+|'+NUMBER_WORD_RE+')\\b','u').test(tail);
+    new RegExp('^\\s*[+−*/÷×-]\\s*(?:\\d+|'+NUMBER_WORD_RE+')\\b','u').test(tail)||/^\s*%/u.test(tail);
 }
 function mixedDictationMatches(t){
   const run=NUMBER_WORD_RE+'(?:\\s+'+NUMBER_WORD_RE+')*';
@@ -266,7 +266,7 @@ function mixedDictationMatches(t){
     if(word(t[start-1])||word(t[end])||/[.,]\d/u.test(t.slice(end,end+2)))continue;
     const lead=t.slice(0,start);
     const clearPosition=/^\s*(?:(?:eu\s+)?(?:gastei|paguei|comprei|foi)\s+)?$/u.test(lead)||/[,;\n]\s*$/u.test(lead);
-    const signed=/(?:[+-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)$/u.test(lead);
+    const signed=/(?:[+−-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)$/u.test(lead);
     const explicitUnit=/\brea(?:l|is)$/u.test(m[0])||/^r\$/u.test(m[0]);
     if(!clearPosition&&!explicitUnit&&!signed)continue;
     const reais=verbalInteger(m[1]||m[3]),cents=verbalInteger(m[2]||m[4]);
@@ -280,14 +280,40 @@ function mixedDictationMatches(t){
   }
   return out;
 }
+// A spoken comma is decimal evidence even without the unit "reais", but
+// only at a clear monetary position (start, explicit label/marker, or
+// separated clause). Whole-spoken cardinal numbers remain unsupported.
+function spokenCommaMatches(t){
+  const run=NUMBER_WORD_RE+'(?:\\s+'+NUMBER_WORD_RE+')*';
+  const token='(?:\\d+|'+run+')';
+  const re=new RegExp('(?:(?:valor\\s*:?\\s+)?r\\$\\s*|valor\\s*:?\\s+)?('+token+')\\s+(virgula|ponto)\\s+('+token+')(?:\\s+rea(?:l|is)\\b)?','gu');
+  const out=[];
+  for(const m of t.matchAll(re)){
+    const start=m.index,end=start+m[0].length;
+    if(word(t[start-1])||word(t[end]))continue;
+    // The older explicit-unit grammar already handles these exactly.
+    if(/\brea(?:l|is)$/u.test(m[0]))continue;
+    const lead=t.slice(0,start);
+    const clearPosition=/^\s*(?:(?:eu\s+)?(?:gastei|paguei|comprei|foi)\s+)?$/u.test(lead)||/[,;\n]\s*$/u.test(lead)||/^(?:r\$|valor\s*:)/u.test(m[0]);
+    const signed=/(?:[+−-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)$/u.test(lead);
+    if(!clearPosition&&!signed)continue;
+    const tail=t.slice(end);
+    const bareOnly=!tail.trim()&&!lead.trim()&&!/^(?:r\$|valor\s*:)/u.test(m[0]);
+    const malformed=bareOnly||/^[.,]\d/u.test(tail)||mixedTailAmbiguous(tail);
+    const val=m[2]==='virgula'&&!signed&&!malformed?verbalCents(verbalInteger(m[1]),spokenDecimalFraction(m[3])):null;
+    out.push({start,end,value:val});
+  }
+  return out;
+}
 function amountMatches(t) {
-  const out=[...verbalMoneyMatches(t),...mixedDictationMatches(t)];
+  const out=[...verbalMoneyMatches(t),...mixedDictationMatches(t),...spokenCommaMatches(t)];
   const add=(re,convert) => {
     for(const m of t.matchAll(re)) {
       const start=m.index,end=start+m[0].length;
       if(word(t[start-1])||word(t[end])||t[start-1]==='.'||/\d/.test(t[end]??'')||t[end]==='.'&&/\d/.test(t[end+1]??'')||t[end]===','&&/\d/.test(t[end+1]??'')) continue;
-      const signed=/(?:[+-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)(?:r\$\s*)?$/u.test(t.slice(0,start));
-      out.push({start,end,value:signed?null:convert(m)});
+      const signed=/(?:[+−-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)(?:r\$\s*)?$/u.test(t.slice(0,start));
+      const percent=/^\s*(?:%|por cento\b)/u.test(t.slice(end));
+      out.push({start,end,value:signed||percent?null:convert(m)});
     }
   };
   add(/(?:r\$\s*)?(\d{1,9})\s*(?:(?:real|reais)\s+e\s+|com\s+)(\d+)(?:\s*centavos?)?/g,m=>/^\d{1,2}$/.test(m[2])?numeric(m[1]+','+m[2].padStart(2,'0')):null);
@@ -393,12 +419,12 @@ function parseQuickExpense(input,options={}) {
   const notWithinAccount=m=>!accountShield.some(a=>a.start<=m.start&&a.end>=m.end);
   const explicitSpaceLabels=Array.isArray(spaceLabels)?choiceMatches(t,spaceLabels.filter(x=>x&&['pessoal','casal'].includes(x.id))):[];
   const spaceRaw=chooseNonNested([...fixedMatches(t,SPACE),...explicitSpaceLabels]).filter(notWithinAccount);
-  const allMethodRaw=fixedMatches(t,METHOD);
+  const allMethodRaw=chooseNonNested([...fixedMatches(t,METHOD),...scans(t,'dinheiro vivo').filter(m=>isolatedSegment(t,m)).map(m=>({...m,value:'dinheiro'}))]);
   const methodRaw=allMethodRaw.filter(notWithinAccount);
   const embeddedMethods=allowAccountSelection?allMethodRaw.filter(m=>['credito','debito'].includes(m.value)&&accountShield.some(a=>a.start===m.start&&a.end>m.end&&(/^(?:cartao de )(?:credito|debito)$/u.test(t.slice(m.start,m.end))||/^(?:credito|debito)\s+c6(?:$|\s)/u.test(t.slice(a.start,a.end))))&&/^(?:cartao de )?(?:credito|debito)$/u.test(t.slice(m.start,m.end))):[];
   const spaceCue='no espaco|na area|espaco|destino|lancamento';
   const strongMethodCue='forma de pagamento|pagamento|forma|no cartao';
-  const bareMethodCue='paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|no|na|via|por';
+  const bareMethodCue='forma de pagamento em|pagamento em|pago em|pago via|paguei por|paguei em|pagando com|pagando via|paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|via transferencia|foi|no|na|via|por|em';
   const methodCue=strongMethodCue+'|'+bareMethodCue;
   const genitive=m=>/\b(?:do|da|dos|das|de)\s+$/u.test(t.slice(0,m.start));
   const adjacent=(m,n)=>{
@@ -407,14 +433,37 @@ function parseQuickExpense(input,options={}) {
     return /^\s+$/u.test(gap);
   };
   function negative(m) {
-    const lead=t.slice(0,m.start).match(/\b(?:nao|sem)(?:\s+(?:e|foi|no|na|em|com|de|do|da|sera|seria|use|usar|escolha|para|espaco|pagamento))*\s+$/u);
+    const lead=t.slice(0,m.start).match(/\b(?:nao|sem)(?:\s+(?:e|foi|era|no|na|em|com|de|do|da|por|via|sera|seria|use|usar|usei|utilizei|paguei|pago|gastei|comprei|pagando|escolha|para|espaco|pagamento|cartao|conta|banco|credito|debito))*\s+$/u);
     return lead?{...m,start:m.start-lead[0].length}:null;
   }
   const accountAdjacent=(m,n)=>adjacent(m,n)||Boolean(allowAccountSelection&&m.end<=n.start&&/^\s+(?:no|na|via|por)\s+$/u.test(t.slice(m.end,n.start)));
   function collectField(key,rawMatches,otherMatches,cue) {
-    const negatives=rawMatches.map(m=>negative(m)).filter(Boolean);
+    const postNegative=m=>{
+      const tail=t.slice(m.end).match(/^\s+nao(?:\s+(?:foi|era|e))?\s*(?=$|[,;\n.!?])/u);
+      return tail?{...extendCue(t,m,cue),end:m.end+tail[0].length}:null;
+    };
+    const conflictMatches=key==='method'?[...rawMatches,...embeddedMethods]:rawMatches;
+    // A known authorized account can complete an explicit method phrase
+    // before the conjunction (including a full label like Cartão de Crédito C6).
+    // Extend only recognized spans; never scan arbitrary merchant words.
+    const conflictSpan=m=>{
+      if(key!=='method')return m;
+      const attached=matchedAccounts.filter(n=>(n.start<=m.start&&n.end>=m.end&&embeddedMethods.some(x=>x.start===m.start&&x.end===m.end))||(m.end<=n.start&&accountAdjacent(m,n)));
+      return attached.length?{...m,end:Math.max(m.end,...attached.map(n=>n.end))}:m;
+    };
+    const negatives=conflictMatches.map(m=>negative(m)||postNegative(conflictSpan(m))).filter(Boolean);
+    // Explicit same-field alternatives are not independent words in a merchant.
+    // A terminal/delimited pair or a pair introduced by a field cue is a conflict.
+    // If the second word continues into a merchant name, leave the name intact.
+    const alternatives=[];
+    for(const rawA of conflictMatches)for(const rawB of conflictMatches){
+      const a=conflictSpan(rawA),b=conflictSpan(rawB);
+      if(a.end>b.start||a.value===b.value||!/^\s+(?:ou|e)\s+$/u.test(t.slice(a.end,b.start)))continue;
+      const explicit=extendCue(t,a,cue),terminal=/^\s*(?:$|[,;\n.!?])/u.test(t.slice(b.end));
+      if(terminal||explicit.start!==a.start||b.end>rawB.end||matchedAccounts.some(n=>accountAdjacent(b,n))||otherMatches.some(n=>adjacent(b,n))||/^\s+(?:espaco|destino|categoria|pagamento|quem gastou|pessoa|responsavel)\s*[: ]/u.test(t.slice(b.end)))alternatives.push({...explicit,end:b.end});
+    }
     const accepted=rawMatches.filter(m=>{
-      if(negative(m))return false;
+      if(negative(m)||postNegative(m))return false;
       if(key==='method'){
         if(extendCue(t,m,strongMethodCue).start!==m.start)return true;
         if(extendCue(t,m,bareMethodCue).start!==m.start){
@@ -435,16 +484,17 @@ function parseQuickExpense(input,options={}) {
       if(neighbor)return true;
       return matchedAccounts.some(n=>accountAdjacent(m,n));
     }).map(m=>extendCue(t,m,cue));
-    if(negatives.length) {
-      issue(key,'negated_mention');
-      [...negatives,...accepted].forEach(m=>used.push(m));
+    if(negatives.length||alternatives.length) {
+      if(negatives.length)issue(key,'negated_mention');
+      if(alternatives.length)issue(key,'ambiguous');
+      [...negatives,...alternatives,...accepted].forEach(m=>used.push(m));
       return [];
     }
     return accepted;
   }
   const spaces=collectField('space',spaceRaw,methodRaw,spaceCue);
   const methods=collectField('method',methodRaw,spaceRaw,methodCue);
-  for(const m of embeddedMethods)if(!negative(m))methods.push(m);
+  for(const m of embeddedMethods)if(!negative(m)&&!issues.some(i=>i.field==='method'))methods.push(m);
   // Explicitly named card metadata after a separator may remain unresolved.
   // Never search outside the current authorization list or absorb an ambiguous
   // free-text merchant. This only supplies a visible native selection prompt.
@@ -465,8 +515,8 @@ function parseQuickExpense(input,options={}) {
       }
     }
   }
-  resolve('space',spaces);
-  resolve('method',methods);
+  if(!issues.some(i=>i.field==='space'&&['negated_mention','ambiguous'].includes(i.code)))resolve('space',spaces);
+  if(!issues.some(i=>i.field==='method'&&['negated_mention','ambiguous'].includes(i.code)))resolve('method',methods);
   // Full authorized display names can contain explicit method wording.
   // Keep the whole name available to account selection; no implicit method
   // from unrelated names and no consumption of a different merchant.
@@ -484,7 +534,7 @@ function parseQuickExpense(input,options={}) {
   // Identical exact spans are alternative interpretations of one mention (e.g. one bank label on two cards).
   // A separate mention cannot disappear just because a different one is compatible.
   const mentionSpans=[...new Set(available(matchedAccounts).map(m=>m.start+':'+m.end))];
-  const negatedAccounts=allowAccountSelection?available(matchedAccounts).filter(m=>negative(m)||/^[\s]+nao\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))):[];
+  const negatedAccounts=allowAccountSelection?available(matchedAccounts).filter(m=>negative(m)||/^\s+nao(?:\s+(?:foi|era|e))?\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))):[];
   if(negatedAccounts.length){issue('accountId','negated_mention');negatedAccounts.forEach(m=>used.push(negative(m)||m));}
   else if(allowAccountSelection&&explicitUnknownCard&&effectiveSpace&&fields.method===explicitUnknownCard.value&&!issues.some(i=>i.field==='method'||i.field==='space')&&available(matchedAccounts).every(a=>a.start>=explicitUnknownCard.methodStart&&a.end<=explicitUnknownCard.end)){
     issue('accountId','unknown_choice');
@@ -520,6 +570,13 @@ function parseQuickExpense(input,options={}) {
     if(denied.length){issue('personId','negated_mention');denied.forEach(m=>used.push(extendCue(t,m,personCue)));}
     else resolve('personId',personal.map(m=>extendCue(t,m,personCue)));
   }
+  // A literal Valor: label attached to a recognized amount is metadata.
+  // Do not strip an arbitrary merchant word 'Valor'.
+  const price=provenance.amountCents;
+  if(price&&Number.isInteger(price.start)){
+    const marker=t.slice(0,price.start).match(/\bvalor\s*:\s*$/u);
+    if(marker)used.push({start:price.start-marker[0].length,end:price.start});
+  }
   // Check unresolved explicit metadata even if a known choice was already selected.
   // An unknown second mention invalidates the affected field rather than becoming merchant text.
   const chars=raw.split('');
@@ -531,6 +588,16 @@ function parseQuickExpense(input,options={}) {
   if(fields.amountCents&&/^(?:eu\s+)?(?:gastei|paguei|comprei|foi)\b/u.test(t))
     merchant=merchant.replace(/^(?:eu\s+)?(?:gastei|paguei|comprei|foi)\b[\s,;:.-]*/iu,'');
   merchant=merchant.replace(/^(?:foi no|foi na|paguei no|paguei na|no|na|nos|nas|em|gastei em)\b[\s,;:.-]+/iu,'').replace(/^[\s,;:.-]+|[\s,;:.-]+$/g,'').trim();
+  if(price&&Number.isInteger(price.start)){
+    const prefix=t.slice(0,price.start).trim();
+    // Spoken action immediately adjacent to the *recognized* price, not
+    // a similar word elsewhere in the establishment.
+    const action=prefix.match(/\b(paguei|gastei|comprei|foi)\s*$/u);
+    if(action&&fields.method&&merchant.toLowerCase().endsWith(action[1]))merchant=merchant.replace(new RegExp('\\s+'+action[1]+'$','iu'),'').trim();
+    if(/^(?:despesa|compra)\s+(?:no|na|em)\s+.+\s+(?:de|por)$/u.test(prefix)){
+      merchant=merchant.replace(/^(?:despesa|compra)\s+(?:no|na|em)\s+/iu,'').replace(/\s+(?:de|por)$/iu,'').trim();
+    }
+  }
   const leftover=norm(merchant);
   const unknown=(field,re)=>{
     if(re.test(leftover)&&(!issues.some(x=>x.field===field&&['ambiguous','incompatible_choice'].includes(x.code))||field==='accountId'&&provenance.accountId?.confidence==='selection-required')) {
