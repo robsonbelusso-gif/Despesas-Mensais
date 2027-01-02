@@ -35,6 +35,17 @@
 .quick-icon-dialog .quick-icon-dialog-links{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
 .quick-icon-dialog .quick-icon-dialog-links a{display:inline-flex;align-items:center;min-height:44px;font-size:.86rem;overflow-wrap:anywhere}
 .quick-icon-dialog .quick-icon-close{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:44px;min-width:76px;padding:6px 12px;text-align:center}
+</style><style>
+/* Explicit shortcut URL copy; no automatic clipboard access. */
+.quick-copy-link{margin:6px 0 10px;min-width:0}
+.quick-copy-link button{min-height:44px;max-width:100%;white-space:normal;font-size:.88rem;font-weight:650}
+.quick-copy-link button:focus-visible,.quick-copy-link input:focus-visible{outline:2px solid #a84608;outline-offset:2px}
+.quick-copy-link [hidden]{display:none!important}
+.quick-copy-link-status:empty{margin:0}
+.quick-copy-link-status{font-size:.82rem;line-height:1.4;color:var(--muted);margin:5px 0}
+.quick-copy-link-fallback{margin:6px 0}
+.quick-copy-link-fallback label{display:block;font-size:.82rem;margin:0 0 4px}
+.quick-copy-link-fallback input{box-sizing:border-box;min-width:0;width:100%;max-width:100%;min-height:44px;font-size:16px;user-select:text;-webkit-user-select:text}
 </style></head>
 <body data-page="lancar">
 <header>
@@ -82,8 +93,17 @@
           <button id="quick-icon-open" class="quick-icon-open" type="button" aria-haspopup="dialog" aria-controls="quick-icon-dialog" hidden>Baixar ícone</button>
           <a id="quick-icon-fallback" class="quick-icon-fallback" href="icons/registrar-gasto-recibo-mais.png" download="Registrar-Gasto.png" target="_blank" rel="noopener">Baixar ícone em nova aba</a>
         </div>
-        <details><summary>Como usar no iPhone</summary>
-          <p>Salve a imagem em Fotos. No app Atalhos, abra seu atalho Registrar gasto, escolha Adicionar à Tela de Início e selecione a foto do ícone. Baixar a imagem não instala o atalho.</p>
+        <details><summary>Como criar o atalho no iPhone</summary>
+      <div class="quick-copy-link" id="quick-copy-link">
+        <button type="button" class="btn-ghost" id="quick-copy-link-button">Copiar link do atalho</button>
+        <p id="quick-copy-link-status" class="quick-copy-link-status" role="status" aria-live="polite"></p>
+        <div id="quick-copy-link-fallback" class="quick-copy-link-fallback" hidden>
+          <label for="quick-copy-link-value">Link para copiar manualmente</label>
+          <input id="quick-copy-link-value" type="text" inputmode="url" readonly value="https://finance.sodotarp.com.br/lancar.html?atalho=1" autocapitalize="off" spellcheck="false">
+        </div>
+      </div>
+
+          <p>Copie o link e salve a imagem em Fotos. No app Atalhos, crie um atalho com a ação Abrir URLs e cole o link. Depois, escolha Adicionar à Tela de Início e selecione a foto do ícone. Baixar a imagem não instala o atalho.</p>
         </details>
       <dialog id="quick-icon-dialog" class="quick-icon-dialog" aria-labelledby="quick-icon-dialog-title" aria-describedby="quick-icon-dialog-help">
         <div class="quick-icon-dialog-head"><h2 id="quick-icon-dialog-title">Ícone Registrar gasto</h2><button id="quick-icon-close" class="btn quick-icon-close" type="button">Fechar</button></div>
@@ -257,6 +277,36 @@
  const observer=new MutationObserver(()=>{if(dialog.open&&!available())dialog.close();});
  observer.observe(owner,{attributes:true,attributeFilter:["hidden"]});
  observer.observe(document.body,{attributes:true,attributeFilter:["inert"]});
+})();
+</script>
+
+<script>
+/* A fixed, public shortcut URL. Clipboard write only from the user's click. */
+(function(){
+ "use strict";
+ const button=document.getElementById("quick-copy-link-button");
+ const status=document.getElementById("quick-copy-link-status");
+ const fallback=document.getElementById("quick-copy-link-fallback");
+ const input=document.getElementById("quick-copy-link-value");
+ const owner=button?.closest("details");
+ if(!button||!status||!fallback||!input||!owner)return;
+ const url="https://finance.sodotarp.com.br/lancar.html?atalho=1";
+ const visible=()=>button.isConnected&&owner.open&&!button.closest("[hidden]")&&!document.body.inert;
+ button.addEventListener("click",async()=>{
+  if(!visible()||button.disabled)return;
+  button.disabled=true;status.textContent="";fallback.hidden=true;
+  try{
+   const clipboard=navigator.clipboard;
+   if(!clipboard||typeof clipboard.writeText!=="function")throw new Error("Clipboard indisponível");
+   await clipboard.writeText(url);
+   if(visible())status.textContent="Link copiado";
+  }catch{
+   if(visible()){
+    fallback.hidden=false;status.textContent="Não foi possível copiar automaticamente. Selecione ou toque e segure no link abaixo e escolha Copiar.";
+    try{input.focus({preventScroll:false});input.select();input.setSelectionRange?.(0,input.value.length);}catch{}
+   }
+  }finally{button.disabled=false;}
+ });
 })();
 </script>
 </body>
