@@ -187,3 +187,9 @@ body[data-quick-summary="receipt"] #quick-step-navigation,
 body[data-quick-summary="receipt"] #quick-native-open-full,
 body[data-quick-summary="adjust"] #gasto-form>button[type=submit]{display:none!important}
 body[data-quick-summary="receipt"] #quick-native-preview-tools:not(:has(#quick-native-review:not([hidden]))){display:none!important}
+
+/* Compact shortcut starts with two choices; reveal text/voice only by a gesture. */
+#quick-voice-open[hidden],#quick-voice-content[hidden],#quick-native-status[hidden]{display:none!important}
+body[data-quick-shortcut="1"] #quick-voice-open{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:72px;font-size:1.06rem;font-weight:700;border:1px solid #b94708;border-radius:12px;color:#9a3d09;background:#fff7f0}
+body[data-quick-shortcut="1"] #quick-voice-open svg{flex:none}
+body[data-quick-shortcut="1"] #quick-voice-open:focus-visible{outline:2px solid #98420c;outline-offset:3px}
