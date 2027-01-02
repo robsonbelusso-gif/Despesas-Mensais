@@ -102,8 +102,7 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
 .quick-icon-dialog h2{margin:0;font-size:1.12rem;min-width:0}
 .quick-icon-dialog p{font-size:.88rem;line-height:1.45;margin:8px 0;overflow-wrap:anywhere}
 .quick-icon-dialog img{display:block;width:min(100%,224px);height:auto;aspect-ratio:1;margin:12px auto;border-radius:18px;-webkit-touch-callout:default;user-select:auto}
-.quick-icon-dialog .quick-icon-dialog-links{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
-.quick-icon-dialog .quick-icon-dialog-links a{display:inline-flex;align-items:center;min-height:44px;font-size:.86rem;overflow-wrap:anywhere}
+.quick-icon-fallback img{display:block;width:min(100%,224px);height:auto;-webkit-touch-callout:default;user-select:auto}
 .quick-icon-dialog .quick-icon-close{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:44px;min-width:76px;padding:6px 12px;text-align:center}
 
 /* Explicit shortcut URL copy; no automatic clipboard access. */
@@ -161,7 +160,7 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
     <div class="quick-announcement-links">
       <a href="lancar.html?atalho=1">Abrir lançamento rápido</a>
       <button id="quick-icon-open" class="quick-icon-open" type="button" aria-haspopup="dialog" aria-controls="quick-icon-dialog" hidden>Baixar ícone</button>
-          <a id="quick-icon-fallback" class="quick-icon-fallback" href="icons/registrar-gasto-recibo-mais.png" download="Registrar-Gasto.png" target="_blank" rel="noopener">Baixar ícone em nova aba</a>
+          <details id="quick-icon-fallback" class="quick-icon-fallback"><summary>Salvar ícone</summary><p>Toque e segure na imagem e escolha salvar em Fotos/Galeria; no computador, use o menu da imagem.</p><img loading="lazy" src="icons/registrar-gasto-recibo-mais.png" alt="Ícone Registrar gasto" width="224" height="224"></details>
     </div>
     <details>
       <summary>Como criar o atalho no celular</summary>
@@ -180,14 +179,11 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
     </details>
       <dialog id="quick-icon-dialog" class="quick-icon-dialog" aria-labelledby="quick-icon-dialog-title" aria-describedby="quick-icon-dialog-help">
         <div class="quick-icon-dialog-head"><h2 id="quick-icon-dialog-title">Ícone Registrar gasto</h2><button id="quick-icon-close" class="btn quick-icon-close" type="button">Fechar</button></div>
-        <p id="quick-icon-dialog-help">No iPhone, toque e segure na imagem e escolha salvar em Fotos, se essa opção aparecer. Depois, feche esta janela para voltar ao Finance.</p>
+        <p id="quick-icon-dialog-help">Toque em Salvar ícone para escolher onde guardar a imagem. No iPhone, escolha Salvar imagem/Fotos se disponível, ou toque e segure na imagem abaixo. Você continua no Finance.</p>
         <img id="quick-icon-dialog-image" data-src="icons/registrar-gasto-recibo-mais.png" alt="Ícone laranja Registrar gasto, com recibo e sinal de mais" width="1024" height="1024">
-        <p id="quick-icon-dialog-error" role="status" hidden>Não consegui mostrar a imagem aqui. Use Abrir PNG em nova aba.</p>
-        <div class="quick-icon-dialog-links">
-          <a href="icons/registrar-gasto-recibo-mais.png" download="Registrar-Gasto.png" target="_blank" rel="noopener">Baixar PNG em nova aba</a>
-          <a href="icons/registrar-gasto-recibo-mais.png" target="_blank" rel="noopener">Abrir PNG em nova aba</a>
-        </div>
-        <p>Se o navegador abrir outra aba, feche essa aba para retornar ao Finance.</p>
+        <p id="quick-icon-dialog-error" role="status" hidden>Não consegui mostrar a imagem. Feche e abra novamente para tentar.</p>
+        <button id="quick-icon-save" class="btn" type="button" disabled>Preparando ícone…</button>
+        <p id="quick-icon-save-status" role="status" aria-live="polite"></p>
       </dialog>
   </aside>
 
@@ -496,39 +492,19 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
 
 <script>
 /* Local, progressively enhanced static icon viewer. No popup script or storage. */
-(function(){
- "use strict";
- const opener=document.getElementById("quick-icon-open");
- const fallback=document.getElementById("quick-icon-fallback");
- const dialog=document.getElementById("quick-icon-dialog");
- const image=document.getElementById("quick-icon-dialog-image");
- const close=document.getElementById("quick-icon-close");
- const error=document.getElementById("quick-icon-dialog-error");
- const owner=opener?.closest("#quick-entry-announcement,#lancamento-rapido");
- if(!opener||!fallback||!dialog||!image||!close||!owner||typeof dialog.showModal!=="function"||typeof dialog.close!=="function")return;
- const available=()=>!owner.hidden&&!document.body.inert&&opener.isConnected&&!opener.closest("[hidden]");
- opener.hidden=false;fallback.hidden=true;
- opener.addEventListener("click",()=>{
-  if(!available()||dialog.open)return;
-  try{
-   dialog.showModal();
-   if(!image.getAttribute("src"))image.src=image.dataset.src;
-   try{close.focus({preventScroll:true});}catch{close.focus();}
-  }catch{
-   // Direct same-origin, explicitly new-tab fallback if this browser cannot show the panel.
-   if(dialog.open)dialog.close();
-   opener.hidden=true;fallback.hidden=false;
-   if(!owner.hidden&&!document.body.inert)fallback.focus();
-  }
- });
- image.addEventListener("error",()=>{if(error)error.hidden=false;});
- close.addEventListener("click",()=>{if(dialog.open)dialog.close();});
- dialog.addEventListener("cancel",event=>{event.preventDefault();if(dialog.open)dialog.close();});
- dialog.addEventListener("close",()=>{if(available())try{opener.focus({preventScroll:true});}catch{opener.focus();}});
- const observer=new MutationObserver(()=>{if(dialog.open&&!available())dialog.close();});
- observer.observe(owner,{attributes:true,attributeFilter:["hidden"]});
- observer.observe(document.body,{attributes:true,attributeFilter:["inert"]});
-})();
+(function(){'use strict';
+const by=id=>document.getElementById(id), opener=by('quick-icon-open'), fallback=by('quick-icon-fallback'),dialog=by('quick-icon-dialog'),image=by('quick-icon-dialog-image'),close=by('quick-icon-close'),error=by('quick-icon-dialog-error'),save=by('quick-icon-save'),status=by('quick-icon-save-status'),owner=opener?.closest('#quick-entry-announcement,#lancamento-rapido');
+if(!opener||!fallback||!dialog||!image||!close||!error||!save||!status||!owner||typeof dialog.showModal!=='function'||typeof dialog.close!=='function')return;
+const available=()=>!owner.hidden&&!document.body.inert&&opener.isConnected&&!opener.closest('[hidden]'),visible=()=>dialog.open&&available();let generation=0,file=null,mode='',controller=null;
+const safeDownload=()=>{const ua=navigator.userAgent||'',appleMobile=/iPhone|iPad|iPod/i.test(ua)||(/Mac/i.test(navigator.platform||'')&&navigator.maxTouchPoints>1);return !appleMobile&&/Android|Windows NT|CrOS|X11|Macintosh/i.test(ua)&&('download' in document.createElement('a'))&&typeof URL.createObjectURL==='function';};
+const manual=(msg='Toque e segure na imagem para salvar, se o aparelho oferecer essa opção.')=>{mode='';save.disabled=true;save.textContent='Salvar ícone';status.textContent=msg;};
+const reset=()=>{generation++;controller?.abort();controller=null;file=null;mode='';save.disabled=true;save.textContent='Preparando ícone…';status.textContent='';error.hidden=true;};
+async function prepare(){reset();const token=generation;try{const url=new URL('icons/registrar-gasto-recibo-mais.png',location.href);if(url.origin!==location.origin)throw Error();controller=new AbortController();const r=await fetch(url,{credentials:'omit',redirect:'error',signal:controller.signal});if(!r.ok||r.url&&new URL(r.url).origin!==location.origin)throw Error();const blob=await r.blob(),bytes=new Uint8Array(await blob.slice(0,8).arrayBuffer());if(blob.type!=='image/png'||blob.size<8||blob.size>5*1024*1024||![137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n))throw Error();if(token!==generation||!visible())return;file=new File([blob],'Registrar-Gasto.png',{type:'image/png'});let shareable=false;try{shareable=typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]});}catch{}mode=shareable?'share':safeDownload()?'download':'';if(mode){save.textContent='Salvar ícone';save.disabled=false;}else manual();}catch{if(token===generation&&visible())manual('Não consegui preparar o arquivo. Toque e segure na imagem para salvar, se disponível, ou reabra esta janela.');}}
+opener.hidden=false;fallback.hidden=true;
+opener.addEventListener('click',()=>{if(!available()||dialog.open)return;try{dialog.showModal();if(!image.getAttribute('src')||image.complete&&image.naturalWidth===0){image.removeAttribute('src');image.src=image.dataset.src;}prepare();try{close.focus({preventScroll:true});}catch{close.focus();}}catch{if(dialog.open)dialog.close();opener.hidden=true;fallback.hidden=false;fallback.open=true;if(!owner.hidden&&!document.body.inert)fallback.querySelector('summary')?.focus();}});
+save.addEventListener('click',()=>{if(!visible()||save.disabled||!file)return;const token=generation;save.disabled=true;status.textContent='';const finish=(msg='')=>{if(token===generation&&visible()){status.textContent=msg;save.disabled=false;}};if(mode==='share'){try{Promise.resolve(navigator.share({files:[file]})).then(()=>finish('Conclua a opção escolhida no aparelho, se necessário.'),err=>finish(err?.name==='AbortError'?'':'Não foi possível abrir o compartilhamento. Toque e segure na imagem para salvar.'));}catch{finish('Não foi possível abrir o compartilhamento. Toque e segure na imagem para salvar.');}}else if(mode==='download'){let url=null,a=null;try{url=URL.createObjectURL(file);a=document.createElement('a');a.href=url;a.download=file.name;a.hidden=true;document.body.append(a);a.click();finish('Confira os downloads do aparelho.');}catch{finish('Não foi possível baixar. Use o menu da imagem para salvar.');}finally{a?.remove();if(url)setTimeout(()=>URL.revokeObjectURL(url),30000);}}else manual();});
+image.addEventListener('error',()=>{if(visible())error.hidden=false;});image.addEventListener('load',()=>{if(visible())error.hidden=true;});close.addEventListener('click',()=>{if(dialog.open)dialog.close();});dialog.addEventListener('cancel',event=>{event.preventDefault();if(dialog.open)dialog.close();});dialog.addEventListener('close',()=>{if(dialog.open)return;reset();if(available())try{opener.focus({preventScroll:true});}catch{opener.focus();}});const observer=new MutationObserver(()=>{if(dialog.open&&!available())dialog.close();});observer.observe(owner,{attributes:true,attributeFilter:['hidden']});observer.observe(document.body,{attributes:true,attributeFilter:['inert']});})();
+
 </script>
 
 <script>
