@@ -641,7 +641,10 @@ function parseQuickExpense(input,options={}) {
       return (selected&&(accounts.some(uncertainSuffix)||(!accounts.length&&uncertainSuffix(m))))?'ambiguous':null;
     }).filter(Boolean);
     const accountQualifiers=matchedAccounts.map(m=>{
-      const prefix=qualificationPrefix(m);
+      // A separated denial of an explicitly named card/account must not
+      // leave its qualifier words in the merchant or select the denied account.
+      const accountDenial=/(?:^|[,;\n])\s*nao\s+(?:foi|era|e|usei|utilizei)\s+(?:o\s+cartao|a\s+conta|o\s+banco)\s+$/u.test(t.slice(0,m.start));
+      const prefix=qualificationPrefix(m)||(accountDenial?'negated_mention':null);
       return prefix&&qualifiedEnd(m)?prefix:fields.accountId===m.value&&uncertainSuffix(m)?'ambiguous':null;
     }).filter(Boolean);
     const guardField=(key,qualifiers)=>{
