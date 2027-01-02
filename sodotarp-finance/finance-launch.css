@@ -137,3 +137,17 @@ body[data-quick-step][data-quick-step="card"] #gasto-form>#gasto-ciclo-aviso{dis
 body[data-quick-step="review"] #gasto-form>button[type=submit]{min-height:48px;font-size:1rem}
 
 @media(min-width:360px){body[data-quick-step="review"] #gasto-form>.quick-step-category-method,body[data-quick-step="review"] #gasto-form>.quick-step-date-person{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-quick-step="review"] #gasto-form label{font-size:.85rem}}
+
+/* Native mobile dates can have a wider intrinsic minimum (especially WebKit).
+   Stack date/person in all new expense views without changing the controls. */
+#quick-account-confirm[hidden]{display:none!important}
+#quick-account-confirm{display:block;width:100%;min-height:44px;margin:8px 0}
+body[data-quick-shortcut="1"][data-quick-mode="compose"] #quick-native-manual{display:block;width:100%;min-height:48px;margin:0 0 14px;background:var(--green);color:#fff;border-color:var(--green);font-weight:700}
+@media(max-width:650px){
+ body[data-page="lancar"] #gasto-form>.quick-step-date-person,
+ body[data-page="lancar"][data-quick-step="review"] #gasto-form>.quick-step-date-person{grid-template-columns:minmax(0,1fr)!important}
+ body[data-page="lancar"] #gasto-form>.quick-step-date-person>div{min-width:0;width:100%}
+ body[data-page="lancar"] #f-data,body[data-page="lancar"] #f-pessoa{box-sizing:border-box;min-width:0;width:100%;max-width:100%}
+}
+
+body[data-quick-shortcut="1"] #quick-native-secondary{display:none!important}

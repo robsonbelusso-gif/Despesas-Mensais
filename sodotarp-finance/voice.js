@@ -307,7 +307,7 @@ function amountMatches(t) {
   if(/^\s*\d+\s*$/.test(t)) { const m=t.match(/\d+/); out.push({start:m.index,end:m.index+m[0].length,value:numeric(m[0])}); }
   return chooseNonNested([...out,...joinedAmountGuards(t,out)]);
 }
-function choiceMatches(t, choices) {
+function choiceMatches(t, choices,keepNested=false) {
   const out=[];
   if(!Array.isArray(choices)) return out;
   for(const c of choices.slice(0,250)) {
@@ -317,7 +317,7 @@ function choiceMatches(t, choices) {
       for(const m of scans(t,label))out.push({...m,value:c.id,choice:c});
     }
   }
-  return chooseNonNested(out);
+  return keepNested?out:chooseNonNested(out);
 }
 const fixedMatches=(t, map)=>chooseNonNested(Object.entries(map).flatMap(([value,p])=>p.flatMap(v=>scans(t,v).map(m=>({...m,value})))));
 function extendCue(t,m,words) {
@@ -337,7 +337,7 @@ function isExplicitField(t,m,cue) {
   return extendCue(t,m,cue).start!==m.start || isolatedSegment(t,m);
 }
 function parseQuickExpense(input,options={}) {
-  const {categories=[],accounts=[],spaceLabels=[],people=[],suggestCategories=false,currentSpace=null}=options&&typeof options==='object'?options:{};
+  const {categories=[],accounts=[],spaceLabels=[],people=[],suggestCategories=false,currentSpace=null,allowAccountSelection=false}=options&&typeof options==='object'?options:{};
   const keys=options&&Object.hasOwn(options,'people')&&Array.isArray(people)?[...KEYS,'personId']:KEYS;
   const fields=Object.fromEntries(keys.map(k=>[k,null])), provenance={},issues=[], used=[];
   const result=()=>({fields,unresolved:keys.filter(k=>fields[k]===null),issues,provenance});
@@ -374,12 +374,28 @@ function parseQuickExpense(input,options={}) {
     if(bareJoined.test(t))issue('amountCents','invalid_value');
   }
   // Account strings may themselves contain a payment/space word; shield recognized multiword names against accidental inference.
-  const matchedAccounts=available(choiceMatches(t,accounts));
+  const rawAccounts=available(choiceMatches(t,accounts,allowAccountSelection)).map(a=>{
+    if(!allowAccountSelection)return a;
+    const start=t.slice(0,a.start).match(/\bcartao de\s+$/u);
+    return start&&/^(?:credito|debito)\s+c6(?:$|\s)/u.test(t.slice(a.start,a.end))?{...a,start:a.start-start[0].length}:a;
+  });
+  // A generic native label "Cartão de Crédito C6" is not more specific
+  // than another authorized C6 card. Preserve nested bank aliases at the
+  // same generic span; distinctive full labels still dominate their alias.
+  const rawGenericSpans=allowAccountSelection?rawAccounts.filter(a=>/^(?:cartao de )?(?:credito|debito)\s+c6(?:\s+bank)?$/u.test(t.slice(a.start,a.end))):[];
+  const distinctive=g=>rawAccounts.some(a=>a.start>g.start&&a.start<g.end&&a.end>g.end&&norm(a.choice.label).replace(/\s+/g,' ')===t.slice(a.start,a.end).replace(/\s+/g,' '));
+  const genericAccountSpans=rawGenericSpans.filter(g=>!distinctive(g));
+  const matchedAccounts=chooseNonNested(rawAccounts.filter(a=>!rawGenericSpans.includes(a)||!distinctive(a)).map(a=>{
+    const generic=genericAccountSpans.find(g=>g.start<=a.start&&g.end>=a.end&&/^c6(?:\s+bank)?$/u.test(t.slice(a.start,a.end)));
+    return generic?{...a,start:generic.start,end:generic.end}:a;
+  }));
   const accountShield=matchedAccounts.filter(m=>t.slice(m.start,m.end).includes(' '));
   const notWithinAccount=m=>!accountShield.some(a=>a.start<=m.start&&a.end>=m.end);
   const explicitSpaceLabels=Array.isArray(spaceLabels)?choiceMatches(t,spaceLabels.filter(x=>x&&['pessoal','casal'].includes(x.id))):[];
   const spaceRaw=chooseNonNested([...fixedMatches(t,SPACE),...explicitSpaceLabels]).filter(notWithinAccount);
-  const methodRaw=fixedMatches(t,METHOD).filter(notWithinAccount);
+  const allMethodRaw=fixedMatches(t,METHOD);
+  const methodRaw=allMethodRaw.filter(notWithinAccount);
+  const embeddedMethods=allowAccountSelection?allMethodRaw.filter(m=>['credito','debito'].includes(m.value)&&accountShield.some(a=>a.start===m.start&&a.end>m.end&&(/^(?:cartao de )(?:credito|debito)$/u.test(t.slice(m.start,m.end))||/^(?:credito|debito)\s+c6(?:$|\s)/u.test(t.slice(a.start,a.end))))&&/^(?:cartao de )?(?:credito|debito)$/u.test(t.slice(m.start,m.end))):[];
   const spaceCue='no espaco|na area|espaco|destino|lancamento';
   const strongMethodCue='forma de pagamento|pagamento|forma|no cartao';
   const bareMethodCue='paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|no|na|via|por';
@@ -394,6 +410,7 @@ function parseQuickExpense(input,options={}) {
     const lead=t.slice(0,m.start).match(/\b(?:nao|sem)(?:\s+(?:e|foi|no|na|em|com|de|do|da|sera|seria|use|usar|escolha|para|espaco|pagamento))*\s+$/u);
     return lead?{...m,start:m.start-lead[0].length}:null;
   }
+  const accountAdjacent=(m,n)=>adjacent(m,n)||Boolean(allowAccountSelection&&m.end<=n.start&&/^\s+(?:no|na|via|por)\s+$/u.test(t.slice(m.end,n.start)));
   function collectField(key,rawMatches,otherMatches,cue) {
     const negatives=rawMatches.map(m=>negative(m)).filter(Boolean);
     const accepted=rawMatches.filter(m=>{
@@ -404,7 +421,7 @@ function parseQuickExpense(input,options={}) {
           // A bare preposition can introduce a shop name (e.g. no Pix Market).
           // Consume it as payment only when the mention ends a segment or has
           // an authorized account immediately beside it.
-          return /^\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))||matchedAccounts.some(n=>adjacent(m,n))||spaceRaw.some(n=>{const explicit=extendCue(t,n,spaceCue);return explicit.start!==n.start&&adjacent(m,explicit);})||/^\s+(?:categoria|tipo de gasto|quem gastou|pessoa|responsavel)\s*[: ]/u.test(t.slice(m.end));
+          return /^\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))||matchedAccounts.some(n=>accountAdjacent(m,n))||spaceRaw.some(n=>{const explicit=extendCue(t,n,spaceCue);return explicit.start!==n.start&&adjacent(m,explicit);})||/^\s+(?:categoria|tipo de gasto|quem gastou|pessoa|responsavel)\s*[: ]/u.test(t.slice(m.end));
         }
       }
       const explicit=extendCue(t,m,cue).start!==m.start;
@@ -416,7 +433,7 @@ function parseQuickExpense(input,options={}) {
       // Exclude genitive usages and generic "conjunto" from neighboring evidence, too.
       const neighbor=[...otherMatches,...rawMatches].find(n=>!genitive(n)&&(!negative(n)||otherMatches.includes(n))&&!(t.slice(n.start,n.end)==='conjunto')&&adjacent(m,n));
       if(neighbor)return true;
-      return matchedAccounts.some(n=>adjacent(m,n));
+      return matchedAccounts.some(n=>accountAdjacent(m,n));
     }).map(m=>extendCue(t,m,cue));
     if(negatives.length) {
       issue(key,'negated_mention');
@@ -427,8 +444,35 @@ function parseQuickExpense(input,options={}) {
   }
   const spaces=collectField('space',spaceRaw,methodRaw,spaceCue);
   const methods=collectField('method',methodRaw,spaceRaw,methodCue);
+  for(const m of embeddedMethods)if(!negative(m))methods.push(m);
+  // Explicitly named card metadata after a separator may remain unresolved.
+  // Never search outside the current authorization list or absorb an ambiguous
+  // free-text merchant. This only supplies a visible native selection prompt.
+  let explicitUnknownCard=null;
+  if(allowAccountSelection&&['pessoal','casal'].includes(currentSpace)){
+    const matches=[...t.matchAll(/(?:^|[,;\n])\s*(cartao de credito|cartao de debito)\s+([^,;\n]{1,80})(?=$|[,;\n])/gu)];
+    if(matches.length===1){
+      const m=matches[0],methodStart=m.index+m[0].indexOf(m[1]),methodEnd=methodStart+m[1].length,end=m.index+m[0].trimEnd().length;
+      const tail=t.slice(methodEnd,end).trim();
+      const segmentAccounts=matchedAccounts.filter(a=>a.start>=methodStart&&a.end<=end);
+      const complete=segmentAccounts.some(a=>a.end===end);
+      const partial=segmentAccounts.length>0&&!complete;
+      const safeTail=tail&&/^[\p{L}\p{N} ._-]+$/u.test(tail)&&tail.split(/\s+/).length<=5&&!/\b(?:espaco|destino|categoria|responsavel|pessoa|pagamento|credito|debito|pix|dinheiro|real|reais|centavos|cartao|conta|banco|nao|sem)\b/u.test(tail);
+      if(!complete&&safeTail&&!negative({start:methodStart,end:methodEnd})&&!/\bnao\b/u.test(tail)){
+        const value=m[1].endsWith('credito')?'credito':'debito';
+        const found=allMethodRaw.find(x=>x.start===methodStart&&x.end===methodEnd&&x.value===value);
+        if(found){if(!methods.some(x=>x.start<=methodStart&&x.end>=methodEnd))methods.push(found);explicitUnknownCard={start:methodEnd,end,value,tail,partial,methodStart};}
+      }
+    }
+  }
   resolve('space',spaces);
   resolve('method',methods);
+  // Full authorized display names can contain explicit method wording.
+  // Keep the whole name available to account selection; no implicit method
+  // from unrelated names and no consumption of a different merchant.
+  if(fields.method&&embeddedMethods.some(m=>provenance.method?.start===m.start&&provenance.method?.end===m.end)){
+    for(let i=used.length-1;i>=0;i--)if(used[i].start===provenance.method.start&&used[i].end===provenance.method.end)used.splice(i,1);
+  }
   // Choice lists are supplied by the caller, not learned from utterances. This function cannot validate entitlement.
   const availAccounts=available(matchedAccounts).filter(m=>typeof m.choice.space==='string'&&typeof m.choice.method==='string');
   // The native selected workspace can supply context for an editable card
@@ -440,12 +484,24 @@ function parseQuickExpense(input,options={}) {
   // Identical exact spans are alternative interpretations of one mention (e.g. one bank label on two cards).
   // A separate mention cannot disappear just because a different one is compatible.
   const mentionSpans=[...new Set(available(matchedAccounts).map(m=>m.start+':'+m.end))];
-  if(mentionSpans.some(span=>!compatible.some(m=>m.start+':'+m.end===span)))issue('accountId','incompatible_choice');
+  const negatedAccounts=allowAccountSelection?available(matchedAccounts).filter(m=>negative(m)||/^[\s]+nao\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))):[];
+  if(negatedAccounts.length){issue('accountId','negated_mention');negatedAccounts.forEach(m=>used.push(negative(m)||m));}
+  else if(allowAccountSelection&&explicitUnknownCard&&effectiveSpace&&fields.method===explicitUnknownCard.value&&!issues.some(i=>i.field==='method'||i.field==='space')&&available(matchedAccounts).every(a=>a.start>=explicitUnknownCard.methodStart&&a.end<=explicitUnknownCard.end)){
+    issue('accountId','unknown_choice');
+    provenance.accountId={confidence:'selection-required',text:raw.slice(explicitUnknownCard.start,explicitUnknownCard.end).trim(),start:explicitUnknownCard.start,end:explicitUnknownCard.end,candidateIds:[]};
+    used.push({...explicitUnknownCard,start:explicitUnknownCard.methodStart});
+  }
+  else if(mentionSpans.some(span=>!compatible.some(m=>m.start+':'+m.end===span)))issue('accountId','incompatible_choice');
   else if(compatible.length&&(!effectiveSpace||!fields.method)) {
     // Retain the label as a candidate but never assign an account ID without explicit workspace and method.
     issue('accountId','needs_space_and_method');
     provenance.accountId={confidence:'candidate',text:raw.slice(compatible[0].start,compatible[0].end),start:compatible[0].start,end:compatible[0].end,candidateIds:onlyUnique(compatible).slice(0,10)};
     compatible.forEach(m=>used.push(extendCue(t,m,'paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|banco|conta|cartao|no|na|via')));
+  } else if(allowAccountSelection&&effectiveSpace&&fields.method&&compatible.length&&mentionSpans.length===1&&onlyUnique(compatible).length>1){
+    issue('accountId','ambiguous');
+    const m=compatible[0];
+    provenance.accountId={confidence:'selection-required',text:raw.slice(m.start,m.end),start:m.start,end:m.end,candidateIds:onlyUnique(compatible).slice(0,10)};
+    compatible.forEach(x=>used.push(extendCue(t,x,'paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|banco|conta|cartao|no|na|via')));
   } else resolve('accountId',compatible.map(m=>extendCue(t,m,'paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|banco|conta|cartao|no|na|via')),contextSpace?'current-space':'explicit');
   // Category words may also be part of a merchant. Require an explicit label or an isolated phrase segment.
   const catMatches=available(choiceMatches(t,categories));
@@ -477,7 +533,7 @@ function parseQuickExpense(input,options={}) {
   merchant=merchant.replace(/^(?:foi no|foi na|paguei no|paguei na|no|na|nos|nas|em|gastei em)\b[\s,;:.-]+/iu,'').replace(/^[\s,;:.-]+|[\s,;:.-]+$/g,'').trim();
   const leftover=norm(merchant);
   const unknown=(field,re)=>{
-    if(re.test(leftover)&&!issues.some(x=>x.field===field&&['ambiguous','incompatible_choice'].includes(x.code))) {
+    if(re.test(leftover)&&(!issues.some(x=>x.field===field&&['ambiguous','incompatible_choice'].includes(x.code))||field==='accountId'&&provenance.accountId?.confidence==='selection-required')) {
       fields[field]=null;delete provenance[field];issue(field,'unknown_choice');
     }
   };
@@ -494,7 +550,7 @@ function parseQuickExpense(input,options={}) {
     if(orphanCue||/\bquem gastou\s*:?\s*$/u.test(leftover)){fields.personId=null;delete provenance.personId;issue('personId','unknown_choice');}
   }
   if(fields.accountId&&(!(fields.space||contextSpace)||!fields.method||issues.some(i=>i.field==='space'))){fields.accountId=null;delete provenance.accountId;issue('accountId','needs_space_and_method');}
-  const conflict=issues.some(i=>['ambiguous','incompatible_choice','invalid_value','unknown_choice'].includes(i.code));
+  const conflict=issues.some(i=>['ambiguous','incompatible_choice','invalid_value','unknown_choice'].includes(i.code)&&!(i.field==='accountId'&&provenance.accountId?.confidence==='selection-required'));
   if(merchant&&merchant.length<=120&&!/^\d+$/.test(merchant)&&/[\p{L}]/u.test(merchant)&&!conflict) {
     fields.merchant=merchant;provenance.merchant={confidence:'candidate',text:merchant,start:null,end:null};
     if(suggestCategories&&!fields.categoryId&&!issues.some(i=>i.field==='categoryId'&&i.code!=='unconfirmed_merchant_overlap')){
@@ -519,6 +575,15 @@ function parseQuickExpense(input,options={}) {
  const BLOCK=new Set(['ambiguous','invalid_value','incompatible_choice','unknown_choice','negated_mention']);
  const $=id=>document.getElementById(id);
  const choices=select=>Array.from(select?.options||[]).filter(o=>o.value&&!o.disabled).map(o=>o.value);
+ function nativeCardAliases(card){
+  const bank=typeof card.banco==='string'?card.banco.trim():'';
+  const aliases=bank?[bank,...(/\s+bank$/i.test(bank)?[bank.replace(/\s+bank$/i,'')]:[])]:[];
+  // Only the actual authorized option's bank/label can supply this brand.
+  // No fuzzy matching, person inference, cross-workspace lookup or arbitrary names.
+  if(/^c6(?:\s*bank)?(?:$|\s)/iu.test(bank)||/^(?:(?:cartao de )?(?:credito|debito)\s+)?c6(?:\s*bank)?(?:$|\s)/u.test(norm(String(card.nome||''))))aliases.push('C6','C6 Bank');
+  return [...new Set(aliases)];
+ }
+
  function scope(){
   if(typeof appPronto==='undefined'||!appPronto||typeof atualizando==='undefined'||atualizando||typeof HAS_STORE==='undefined'||!HAS_STORE||typeof Store==='undefined')return null;
   const type=Store.space?.tipo,workspace=Store.space?.workspaceId;
@@ -546,8 +611,9 @@ function parseQuickExpense(input,options={}) {
   const manualWizard=shortcut&&stepHead&&stepProgress&&stepQuestion&&stepMessage&&stepOptions&&stepNavigation&&stepBack&&stepNext;
   let wizardStep=null;
   const full=$('quick-native-open-full');
-  if(shortcut&&full){document.body.dataset.quickShortcut='1';full.hidden=false;if(manualWizard)manual.textContent='Preencher passo a passo';}
-  let mode='compose',nativeSubmission=false,lastAppliedPhrase=null,filling=false,suggestedCategory=null;
+  if(shortcut&&full){document.body.dataset.quickShortcut='1';full.hidden=false;if(manualWizard){manual.textContent='Lançar passo a passo';title.after(manual);}}
+  let mode='compose',nativeSubmission=false,lastAppliedPhrase=null,filling=false,suggestedCategory=null,pendingAccountSelection=false;
+  const confirmAccount=$('quick-account-confirm');
   const autoValues=new Map(),notes=new Map();
   const normalOnly=['launch-choices','launch-shortcuts-link','launch-shortcuts','launch-recent','launch-legacy-help','favorite-save'].map($).filter(Boolean);
   const showText=message=>{status.textContent=message;previewStatus.textContent=message;};
@@ -559,14 +625,24 @@ function parseQuickExpense(input,options={}) {
    }
    notes.clear();
   }
+  function renderAccountSelection(){
+   if(!confirmAccount)return;
+   const visible=pendingAccountSelection&&mode!=='compose'&&(!wizardStep||wizardStep==='review');
+   confirmAccount.hidden=!visible;
+   if(visible){
+    const value=card.value,withoutCard=['Pix','Dinheiro'].includes(method.value),policy=withoutCard?{mode:'legacy'}:entryCardPolicySnapshot();
+    confirmAccount.disabled=Boolean(!scope()||submit.disabled||!withoutCard&&(!['legacy','restricted'].includes(policy.mode)||!wizardCardAllowed(value,policy)));
+    confirmAccount.textContent=withoutCard?'Confirmar forma sem cartão':method.value==='Débito'&&!value?'Confirmar sem conta indicada':'Confirmar cartão/conta escolhido';
+   }
+  }
   function renderNotes(){
-   clearNotes();if(mode!=='preview')return;
+   renderAccountSelection();clearNotes();if(mode!=='preview')return;
    const requirements=[
     [amount,!Number.isFinite(manualEntryAmount(amount.value)),'Informe o valor.'],
     [merchant,!merchant.value.trim(),'Informe o estabelecimento.'],
     [cat,!choices(cat).includes(cat.value),'Escolha a categoria.'],
     [method,!choices(method).includes(method.value),'Escolha a forma de pagamento.'],
-    [card,method.value==='Crédito'&&!choices(card).includes(card.value),'Escolha um cartão deste espaço.'],
+    [card,pendingAccountSelection||method.value==='Crédito'&&!choices(card).includes(card.value),'Escolha ou confirme um cartão/conta deste espaço.'],
     [date,!manualEntryDate(date.value),'Confira a data do gasto.'],
     [person,!choices(person).includes(person.value),'Escolha quem gastou.']
    ];
@@ -600,7 +676,7 @@ function parseQuickExpense(input,options={}) {
   const nativeSaving=()=>nativeSubmission&&submit.disabled;
   const fullLink=full?.querySelector('a');
   fullLink?.addEventListener('click',event=>{if(nativeSaving())event.preventDefault();});
-  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram'),stepBack,stepNext])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));if(wizardStep)renderWizard();};
+  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram'),stepBack,stepNext])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));if(wizardStep)renderWizard();renderAccountSelection();};
   new MutationObserver(updateModeControls).observe(submit,{attributes:true,attributeFilter:['disabled']});
   const lockedBase=()=>form._readOnlyManualExpense||form._manualExpenseEdit||form.dataset.repeatSource||submit.disabled;
   const locked=()=>lockedBase()||$('f-interna')?.checked;
@@ -647,7 +723,7 @@ function parseQuickExpense(input,options={}) {
    return '';
   }
   function showWizardStep(step,focus=false){
-   wizardStep=step;stepError('');renderWizard();refreshReview(false);
+   wizardStep=step;stepError('');renderWizard();refreshReview(false);renderAccountSelection();
    if(focus){const input=step==='amount'?amount:step==='merchant'?merchant:null;
     if(input){try{input.focus({preventScroll:true});}catch{input.focus();}}
     else if(step==='review')submit.focus({preventScroll:true});
@@ -775,7 +851,7 @@ function parseQuickExpense(input,options={}) {
   form.addEventListener('reset',()=>{
    const receipt=nativeSubmission?$('form-msg')?.textContent:'';
    const wasManual=mode==='manual'&&!draftScope;
-   nativeSubmission=false;updateModeControls();draftScope=null;reviewRequired=false;scopeEpoch++;lastAppliedPhrase=null;autoValues.clear();suggestedCategory=null;clearGuardMessage();review.hidden=true;review.disabled=false;
+   nativeSubmission=false;pendingAccountSelection=false;updateModeControls();draftScope=null;reviewRequired=false;scopeEpoch++;lastAppliedPhrase=null;autoValues.clear();suggestedCategory=null;clearGuardMessage();review.hidden=true;review.disabled=false;
    stopSpeech(true);phrase.value='';showText(/^(?:Gasto lançado:|Transferência interna registrada)/u.test(receipt||'')?receipt:'');showMode(wasManual?'manual':'compose',!wasManual);
   });
   // Native header and native expense-space selector both use this existing button.
@@ -799,6 +875,12 @@ function parseQuickExpense(input,options={}) {
    if(mode==='compose'){
     event.preventDefault();event.stopImmediatePropagation();tell('Envie o texto para conferir ou abra Preencher manualmente. Nenhum gasto foi lançado.');return;
    }
+   if(pendingAccountSelection){
+    event.preventDefault();event.stopImmediatePropagation();
+    tell('Escolha ou confirme o cartão/conta autorizado antes de lançar. Nenhum gasto foi salvo.');
+    const output=$('form-msg');if(output)output.textContent='Confirme o cartão/conta selecionado antes de lançar.';
+    renderAccountSelection();return;
+   }
    if(!mustReview()){nativeSubmission=true;return;}
    event.preventDefault();event.stopImmediatePropagation();
    refreshReview();
@@ -813,8 +895,17 @@ function parseQuickExpense(input,options={}) {
    showText('Destino revisado: '+SPACE_LABEL[current.type]+'. Confira os campos e use o botão de confirmar. Ainda não foi salvo.');renderNotes();
   });
   phrase.addEventListener('input',()=>{if(!apply.disabled)tell('Texto alterado. Toque em Enviar para conferir.');});
+  const confirmAccountChoice=()=>{
+   if(!pendingAccountSelection||!scope()||submit.disabled)return;
+   if(['Pix','Dinheiro'].includes(method.value)||['Crédito','Débito'].includes(method.value)&&wizardCardAllowed(card.value)){
+    pendingAccountSelection=false;renderNotes();tell('Cartão/conta conferido manualmente. Revise os demais campos e confirme. Ainda não foi salvo.');
+    const output=$('form-msg');if(output?.textContent==='Confirme o cartão/conta selecionado antes de lançar.')output.textContent='';
+   }
+  };
+  confirmAccount?.addEventListener('click',confirmAccountChoice);
   const markEdited=event=>{
    if(!filling){
+    if(event.target===card||event.target===method&&['Pix','Dinheiro'].includes(method.value))confirmAccountChoice();
     autoValues.delete(event.target);if(event.target===cat)suggestedCategory=null;
     if(mustReview())refreshReview();else if(!apply.disabled&&phrase.value.trim())tell('Confira as alterações antes de confirmar.');
    }
@@ -872,20 +963,21 @@ function parseQuickExpense(input,options={}) {
     if(!stable()){tell('O formulário mudou. Confira e pressione Preencher novamente.');return;}
     if(!['legacy','restricted'].includes(policy.mode)){tell('Ainda não consegui conferir os cartões deste espaço. Tente novamente pela forma de pagamento do formulário normal. Nenhum campo foi preenchido.');return;}
     const nativeCards=entryCardsInCurrentSpace().filter(c=>entryCardByLabel(c.nome)===c&&entryCardForPolicy(policy,c));
-    const accounts=nativeCards.flatMap(c=>['credito','debito'].map(m=>({id:m+'|'+String(c.id||c.nome),label:c.nome,space:initial.type,method:m,aliases:typeof c.banco==='string'&&c.banco.trim()?[c.banco,...(/\s+bank$/i.test(c.banco)?[c.banco.replace(/\s+bank$/i,'')]:[])]:[]})));
+    const accounts=nativeCards.flatMap(c=>['credito','debito'].map(m=>({id:m+'|'+String(c.id||c.nome),label:c.nome,space:initial.type,method:m,aliases:nativeCardAliases(c)})));
     const categories=choices(cat).map(label=>({id:label,label,aliases:[...(label.includes('/')?label.split('/').map(x=>x.trim()).filter(Boolean):[]),...(norm(label)==='mercado'?['supermercado']:[])]}));
     const personOptions=choices($('f-pessoa'));
     const spaceLabels=initial.type==='pessoal'&&personOptions.length===1
      ?[{id:'pessoal',label:'Pessoal '+personOptions[0]}]:[];
     const people=personOptions.map(label=>({id:label,label}));
-    const result=parseQuickExpense(raw,{categories,accounts,spaceLabels,people,suggestCategories:true,currentSpace:initial.type});const f=result.fields;
+    const result=parseQuickExpense(raw,{categories,accounts,spaceLabels,people,suggestCategories:true,currentSpace:initial.type,allowAccountSelection:true});const f=result.fields;
     if(result.issues.some(i=>i.field==='input')||f.method==='boleto'){
      rejectCorrection('Datas, parcelas, despesas programadas e boleto precisam do formulário próprio. Nenhum campo foi preenchido.',raw);return;
     }
     // Explicitly requested different destination: require the native space switch and reparse there.
     // This avoids looking up other-space accounts or carrying suggestions across a scope switch.
     if(f.space&&f.space!==initial.type){rejectCorrection('A frase indica '+SPACE_LABEL[f.space]+'. Troque para esse espaço no seletor do Finance, se disponível, e envie novamente. Nenhum campo foi preenchido.',raw);return;}
-    const conflicts=result.issues.filter(i=>BLOCK.has(i.code));
+    const accountSelection=result.provenance.accountId?.confidence==='selection-required';
+    const conflicts=result.issues.filter(i=>BLOCK.has(i.code)&&!(accountSelection&&i.field==='accountId'&&['ambiguous','unknown_choice'].includes(i.code)));
     if(conflicts.length){
      const advice=conflicts.some(i=>i.field==='amountCents')?' Informe o valor com números (ex.: 1,50) ou reais e centavos.':'';
      const personAdvice=conflicts.some(i=>i.field==='personId')?' Informe quem gastou entre as opções deste espaço.':'';
@@ -936,15 +1028,18 @@ function parseQuickExpense(input,options={}) {
     }
     const a=accounts.find(x=>x.id===f.accountId&&x.space===initial.type&&METHOD_LABEL[x.method]===method.value);
     if(a&&choices(card).includes(a.label)&&!card.disabled)set(card,a.label,'cartão/conta',true);
-    else if(intended.has(card)&&isUntouched(card)&&!hasManualInvoice()){card.value='';autoValues.delete(card);syncManualExpenseChoices();}
+    else if((intended.has(card)||accountSelection)&&isUntouched(card)&&!hasManualInvoice()){card.value='';autoValues.delete(card);syncManualExpenseChoices();}
     const missing=[];
     if(!amount.value)missing.push('valor');if(!merchant.value.trim())missing.push('local');if(!cat.value)missing.push('categoria');if(!method.value)missing.push('forma de pagamento');
     if(method.value==='Crédito'&&!card.value)missing.push('cartão');
     if(result.issues.some(i=>i.field==='accountId')&&!card.value&&!missing.includes('cartão'))missing.push('cartão/conta (se aplicável)');
+    if(accountSelection&&!draftScope)draftScope=initial;
+    pendingAccountSelection=accountSelection;
     if(saved.length||draftScope)acceptCurrentScope(initial);
     lastAppliedPhrase=raw;
     const segments=[];if(saved.length)segments.push('Preenchi '+saved.join(', ')+'.');else segments.push('Nenhum novo campo preenchido.');
     if(result.provenance.accountId?.confidence==='current-space'&&a&&card.value===a.label)segments.push('Cartão sugerido no espaço atual; confira.');
+    if(accountSelection)segments.push('Não escolhi o cartão/conta. Selecione uma opção autorizada do espaço atual.');
     if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId)segments.push('Categoria sugerida: '+cat.options[cat.selectedIndex].textContent+'. Confira.');
     if(removed)segments.push('Atualizei as sugestões da frase anterior.');
     if(existing.length)segments.push('Mantive os campos já preenchidos; revise '+[...new Set(existing)].join(', ')+'.');
