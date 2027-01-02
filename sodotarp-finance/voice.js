@@ -798,7 +798,7 @@ function parseQuickExpense(input,options={}) {
   const summaryEnabled=Boolean(shortcut&&summary&&summaryFields&&summaryWarnings&&summaryNativeMessage&&summaryConfirm&&summaryAdjust&&summaryEditor&&summaryEditorFields&&summaryReturn);
   const full=$('quick-native-open-full');
   if(shortcut&&full){document.body.dataset.quickShortcut='1';full.hidden=false;if(manualWizard){manual.textContent='Lançar manualmente';title.after(manual);}}
-  let mode='compose',nativeSubmission=false,lastAppliedPhrase=null,filling=false,suggestedCategory=null,pendingAccountSelection=false;
+  let mode='compose',nativeSubmission=false,lastAppliedPhrase=null,filling=false,suggestedCategory=null,suggestedMerchantPrefix=null,pendingAccountSelection=false;
   const confirmAccount=$('quick-account-confirm');
   const autoValues=new Map(),notes=new Map();
   const normalOnly=['launch-choices','launch-shortcuts-link','launch-shortcuts','launch-recent','launch-legacy-help','favorite-save'].map($).filter(Boolean);
@@ -928,6 +928,13 @@ function parseQuickExpense(input,options={}) {
   }
   const optionLabel=node=>node.selectedOptions?.[0]?.textContent?.trim()||node.value||'A conferir';
   const dateLabel=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('/'):value||'A conferir';
+  function merchantTrimChoice(){
+   if(!summaryActive()||summaryAdjusting||mode!=='preview'||locked()||nativeSaving()||apply.disabled||!scope()||!draftScope||summaryProblems().length||mustReview()||phrase.value!==lastAppliedPhrase||!suggestedCategory||cat.value!==suggestedCategory||typeof suggestedMerchantPrefix!=='string'||!suggestedMerchantPrefix.trim()||!isUntouched(merchant)||merchant.disabled)return null;
+   const from=merchant.value.trim(),m=scans(norm(from),suggestedMerchantPrefix).find(x=>x.start===0&&/^\s/u.test(from.slice(x.end)));
+   if(!m)return null;
+   const to=from.slice(m.end).trim();
+   return to&&to.length<=80&&/[\p{L}]/u.test(to)?{from,to,category:suggestedCategory,epoch:scopeEpoch}:null;
+  }
   function renderSummary(){
    if(!summaryEnabled)return;
    const active=summaryActive();
@@ -955,10 +962,23 @@ function parseQuickExpense(input,options={}) {
    const cycle=$('gasto-ciclo-aviso')?.textContent?.trim();if(cycle)warnings.push(cycle);
    if(suggestedCategory&&cat.value===suggestedCategory)warnings.push('Categoria sugerida; confira.');
    const interpretation=previewStatus.textContent||'';
-   for(const part of interpretation.split(/(?<=\.)\s+/u))if(/^(?:Mantive|Não escolhi|Revise|Falta conferir|Cartão sugerido|Categoria sugerida)/u.test(part))warnings.push(part);
-   const warningTexts=[...new Set(warnings.filter(Boolean))],warningSignature=JSON.stringify(warningTexts);
-   if(summaryWarnings.dataset.signature!==warningSignature){summaryWarnings.dataset.signature=warningSignature;summaryWarnings.replaceChildren();if(warningTexts.length){const list=document.createElement('ul');for(const msg of warningTexts){const item=document.createElement('li');item.textContent=msg;list.append(item);}summaryWarnings.append(list);}}
-   summaryWarnings.hidden=!warningTexts.length;
+   for(const part of interpretation.split(/(?<=\.)\s+/u))if(/^(?:Mantive|Não escolhi|Revise|Falta conferir|Cartão sugerido)/u.test(part))warnings.push(part);
+   const warningTexts=[...new Set(warnings.filter(Boolean))],choice=merchantTrimChoice(),warningSignature=JSON.stringify([warningTexts,choice]);
+   if(summaryWarnings.dataset.signature!==warningSignature){
+    summaryWarnings.dataset.signature=warningSignature;summaryWarnings.replaceChildren();
+    if(warningTexts.length){const list=document.createElement('ul');for(const msg of warningTexts){const item=document.createElement('li');item.textContent=msg;list.append(item);}summaryWarnings.append(list);}
+    if(choice){
+     const button=document.createElement('button');button.type='button';button.className='btn-ghost';button.textContent='Usar só “'+choice.to+'” no local';
+     button.addEventListener('click',()=>{
+      const now=merchantTrimChoice();
+      if(!button.isConnected||!now||JSON.stringify(now)!==JSON.stringify(choice))return;
+      merchant.value=choice.to;autoValues.delete(merchant);suggestedMerchantPrefix=null;
+      try{filling=true;merchant.dispatchEvent(new Event('input',{bubbles:true}));}finally{filling=false;}
+      renderNotes();summaryAdjust.focus({preventScroll:false});
+     });summaryWarnings.append(button);
+    }
+   }
+   summaryWarnings.hidden=!warningTexts.length&&!choice;
    const nativeMessage=$('form-msg')?.textContent?.trim()||'';
    if(summaryNativeMessage.textContent!==nativeMessage)summaryNativeMessage.textContent=nativeMessage;
    summaryNativeMessage.hidden=!nativeMessage;
@@ -1206,7 +1226,7 @@ function parseQuickExpense(input,options={}) {
   form.addEventListener('reset',()=>{
    const receipt=nativeSubmission?$('form-msg')?.textContent:'';
    const wasManual=mode==='manual'&&!draftScope;
-   nativeSubmission=false;pendingAccountSelection=false;updateModeControls();draftScope=null;reviewRequired=false;scopeEpoch++;lastAppliedPhrase=null;autoValues.clear();suggestedCategory=null;clearGuardMessage();review.hidden=true;review.disabled=false;
+   nativeSubmission=false;pendingAccountSelection=false;updateModeControls();draftScope=null;reviewRequired=false;scopeEpoch++;lastAppliedPhrase=null;autoValues.clear();suggestedCategory=null;suggestedMerchantPrefix=null;clearGuardMessage();review.hidden=true;review.disabled=false;
    stopSpeech(true);phrase.value='';showText(/^(?:Gasto lançado:|Transferência interna registrada)/u.test(receipt||'')?receipt:'');showMode(wasManual?'manual':'compose',!wasManual);
   });
   // Native header and native expense-space selector both use this existing button.
@@ -1215,13 +1235,14 @@ function parseQuickExpense(input,options={}) {
    const target=event.target instanceof Element?event.target.closest('button[data-espaco]'):null;
    const current=scope();
    if(!target||target.disabled||target.hidden||!current||!SPACE_LABEL[target.dataset.espaco]||target.dataset.espaco===current.type)return;
-   scopeEpoch++;const interrupted=speechActive;stopSpeech(true);if(interrupted)tell('Ditado interrompido ao trocar de espaço. Confira o texto ou tente novamente.');
+   scopeEpoch++;suggestedMerchantPrefix=null;const interrupted=speechActive;stopSpeech(true);if(interrupted)tell('Ditado interrompido ao trocar de espaço. Confira o texto ou tente novamente.');
    if(draftScope){reviewRequired=true;refreshReview();review.disabled=true;}
   },true);
   const main=document.querySelector('main');
   if(main)new MutationObserver(()=>{
    if(speechActive){stopSpeech(true);tell('Ditado interrompido enquanto o Finance atualiza. Confira o texto ou tente novamente.');}
    const current=scope();
+   if(draftScope&&(!current||!sameScope(draftScope,current)))suggestedMerchantPrefix=null;
    if(draftScope&&current&&!sameScope(draftScope,current))reviewRequired=true;
    if(draftScope)refreshReview();if(wizardStep)renderWizard();renderSummary();
   }).observe(main,{attributes:true,attributeFilter:['aria-busy']});
@@ -1266,7 +1287,7 @@ function parseQuickExpense(input,options={}) {
   const markEdited=event=>{
    if(!filling){
     if(event.target===card||event.target===method&&['Pix','Dinheiro'].includes(method.value))confirmAccountChoice();
-    autoValues.delete(event.target);if(event.target===cat)suggestedCategory=null;
+    autoValues.delete(event.target);if(event.target===cat){suggestedCategory=null;suggestedMerchantPrefix=null;}
     if(mustReview())refreshReview();else if(!apply.disabled&&phrase.value.trim())tell('Confira as alterações antes de confirmar.');
    }
    queueMicrotask(renderNotes);
@@ -1288,7 +1309,7 @@ function parseQuickExpense(input,options={}) {
     if(node===method&&hasManualCardContext()){existing.push('forma de pagamento/cartão');continue;}
     if(node===card&&hasManualInvoice()){existing.push('cartão/fatura');continue;}
     node.value='';autoValues.delete(node);cleared.push(node);
-    if(node===cat)suggestedCategory=null;
+    if(node===cat){suggestedCategory=null;suggestedMerchantPrefix=null;}
     if(node===method||node===card)syncManualExpenseChoices();
    }
    return cleared.length;
@@ -1361,6 +1382,7 @@ function parseQuickExpense(input,options={}) {
     const removed=lastAppliedPhrase!==null&&raw!==lastAppliedPhrase?clearPriorAutos(intended,existing):0;
     lastAppliedPhrase=raw;
     suggestedCategory=null;
+    suggestedMerchantPrefix=null;
     // Bind before the first possible mutation, not at successful completion.
     // If native synchronization throws midway, partially applied fields remain scope-bound.
     // Keep an earlier stale binding/latch in place until explicit successful review.
@@ -1380,7 +1402,7 @@ function parseQuickExpense(input,options={}) {
     };
     if(Number.isSafeInteger(f.amountCents)&&f.amountCents>0)set(amount,Math.floor(f.amountCents/100)+','+String(f.amountCents%100).padStart(2,'0'),'valor');
     if(typeof f.merchant==='string'&&f.merchant.trim().length<=80)set(merchant,f.merchant.trim(),'local');
-    if(choices(cat).includes(f.categoryId)){set(cat,f.categoryId,'categoria',true);if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId)suggestedCategory=f.categoryId;}
+    if(choices(cat).includes(f.categoryId)){set(cat,f.categoryId,'categoria',true);if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId){suggestedCategory=f.categoryId;suggestedMerchantPrefix=result.provenance.categoryId.text;}}
     if(choices(person).includes(f.personId))set(person,f.personId,'quem gastou',true);
     if(choices(method).includes(METHOD_LABEL[f.method])){
      // Call the same native option synchronization, without triggering a redundant policy read.
