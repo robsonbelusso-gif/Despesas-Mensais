@@ -779,7 +779,7 @@ function parseQuickExpense(input,options={}) {
   const tell=message=>{if(mustReview()){refreshReview(false);showText(message+' '+guardText());}else showText(message);};
   const clearGuardMessage=()=>{const output=$('form-msg');if(output&&guardMessage&&output.textContent===guardMessage)output.textContent='';guardMessage='';};
   const acceptCurrentScope=current=>{draftScope=current;reviewRequired=false;clearGuardMessage();review.hidden=true;review.disabled=false;};
-  const wizardQuestions={amount:'Qual o valor do gasto?',merchant:'Onde foi o gasto?',method:'Qual foi a forma de pagamento?',card:'Qual cartão ou conta foi utilizado?',category:'Qual a categoria?',review:'Confira antes de lançar'};
+  const wizardQuestions={amount:'Qual o valor do gasto?',merchant:'Qual foi o estabelecimento?',method:'Qual foi a forma de pagamento?',card:'Qual cartão ou conta foi utilizado?',category:'Qual a categoria?',review:'Confira antes de lançar'};
   function steps(){
    const list=['amount','merchant','method'];
    if(['Crédito','Débito'].includes(method.value))list.push('card');
@@ -907,7 +907,7 @@ function parseQuickExpense(input,options={}) {
   function showWizardStep(step,focus=false){
    wizardStep=step;summaryAdjusting=false;summarySubmitArmed=false;stepError('');renderWizard();refreshReview(false);renderAccountSelection();renderSummary();
    if(focus){const input=step==='amount'?amount:step==='merchant'?merchant:null;
-    if(input){try{input.focus({preventScroll:true});}catch{input.focus();}}
+    if(input){if(root.matchMedia('(max-width:650px)').matches)input.focus();else try{input.focus({preventScroll:true});}catch{input.focus();}}
     else if(step==='review'){const target=summaryActive()?(summaryConfirm.disabled?summaryAdjust:summaryConfirm):submit;target.focus({preventScroll:true});}
     else stepOptions.querySelector('button')?.focus({preventScroll:true});
    }
@@ -923,6 +923,7 @@ function parseQuickExpense(input,options={}) {
    if(!manualWizard)return;
    const active=mode==='manual'&&wizardStep!==null;
    stepHead.hidden=!active;stepNavigation.hidden=!active;
+   for(const [input,step] of [[amount,'amount'],[merchant,'merchant']]){if(active&&wizardStep===step)input.setAttribute('enterkeyhint','next');else input.removeAttribute('enterkeyhint');}
    if(!active){delete document.body.dataset.quickStep;renderSummary();return;}
    const list=steps(),index=list.indexOf(wizardStep);
    if(index<0){wizardStep='method';}
@@ -973,8 +974,32 @@ function parseQuickExpense(input,options={}) {
    const cycle=$('gasto-ciclo-aviso');if(cycle)new MutationObserver(renderWizard).observe(cycle,{childList:true,characterData:true,subtree:true});
    form.addEventListener('keydown',event=>{
     if(!wizardStep||event.key!=='Enter'||event.target===submit||event.target instanceof HTMLButtonElement)return;
-    event.preventDefault();if(['amount','merchant'].includes(wizardStep))advanceWizard();
+    // Enter from composition is not a request to advance. The native submit guard
+    // still blocks every incomplete wizard step and unarmed compact receipt.
+    if(event.isComposing||event.keyCode===229)return;
+    event.preventDefault();
+    const expected=wizardStep==='amount'?amount:wizardStep==='merchant'?merchant:null;
+    if(expected&&event.target===expected&&!event.repeat)advanceWizard();
    });
+   // Safari may shrink only the visual viewport when the keyboard appears.
+   // If the input and its two buttons fit together, reveal them on resize.
+   // Otherwise leave normal scrolling intact; never move the keyboard or blur.
+   const viewport=root.visualViewport;
+   let keyboardFrame=0;
+   const keepWizardControlsVisible=()=>{
+    if(keyboardFrame)return;
+    keyboardFrame=root.requestAnimationFrame(()=>{
+     keyboardFrame=0;
+     const input=wizardStep==='amount'?amount:wizardStep==='merchant'?merchant:null;
+     if(!input||mode!=='manual'||document.activeElement!==input||!root.matchMedia('(max-width:650px)').matches||!viewport||root.innerHeight-viewport.height<100||viewport.scale!==1||stepNavigation.hidden)return;
+     const field=input.getBoundingClientRect(),buttons=stepNavigation.getBoundingClientRect();
+     const top=viewport.offsetTop,bottom=top+viewport.height,padding=12;
+     if(buttons.bottom-field.top>viewport.height-2*padding)return;
+     const delta=buttons.bottom+padding-bottom;
+     if(delta>0&&field.top-delta>=top+padding)root.scrollBy(0,Math.ceil(delta));
+    });
+   };
+   viewport?.addEventListener('resize',keepWizardControlsVisible,{passive:true});
   }
   const Speech=root.SpeechRecognition||root.webkitSpeechRecognition;
   let recognition=null,speechActive=false,speechGeneration=0;
