@@ -390,6 +390,24 @@ function isolatedSegment(t,m) {
 function isExplicitField(t,m,cue) {
   return extendCue(t,m,cue).start!==m.start || isolatedSegment(t,m);
 }
+function leadingTimeAmount(t){
+  return /^(\s*(?:(?:(?:eu\s+)?(?:gastei|paguei|comprei|foi)|(?:gasto|despesa|compra)\s+de)\s+)?)([01]?\d|2[0-3])\s*(?:h|:)\s*([0-5]\d)(?=$|[,;.!?]|\s+)/u.exec(t);
+}
+function timeCorrectionCandidate(raw){
+  if(typeof raw!=='string'||raw.length>500||raw!==raw.normalize('NFC'))return null;
+  const t=norm(raw),m=leadingTimeAmount(t);
+  if(!m||t.length!==raw.length||amountMatches(t).length)return null;
+  const rest=t.slice(m[0].length);
+  if(!/^\s*[,;]?\s*\p{L}/u.test(rest))return null;
+  if(/(?:^|[^\p{L}\p{N}_])\p{N}+(?![\p{L}\p{N}_])|\d\s*(?:h|:)\s*\d/u.test(rest))return null;
+  const numberWords=new RegExp('(?:^|[^\\p{L}\\p{N}_])('+NUMBER_WORD_RE+')(?=$|[^\\p{L}\\p{N}_])','gu');
+  if([...rest.matchAll(numberWords)].some(x=>x[1]!=='e')||/\b(?:reais|real|centavos?|valor|preco|troco|desconto|total|mais|menos|horas?|horario|manha|tarde|noite|min|minutos?|segundos?|duracao|nao|sem|recebi|ganhei|reembolso|estorno|devolucao|estornar|estornei|cancelar|cancelei|reembolsar|dividir|ratear)\b/u.test(rest))return null;
+  const shown=String(Number(m[2]))+','+m[3];
+  if(!numeric(shown))return null;
+  const rewritten=raw.slice(0,m[1].length)+shown+raw.slice(m[0].length);
+  if(parseQuickExpense(rewritten).fields.amountCents!==numeric(shown))return null;
+  return {rewritten,shown};
+}
 function parseQuickExpense(input,options={}) {
   const {categories=[],accounts=[],spaceLabels=[],people=[],suggestCategories=false,currentSpace=null,allowAccountSelection=false}=options&&typeof options==='object'?options:{};
   const keys=options&&Object.hasOwn(options,'people')&&Array.isArray(people)?[...KEYS,'personId']:KEYS;
@@ -441,6 +459,8 @@ function parseQuickExpense(input,options={}) {
   }
   // Amounts with explicit monetary punctuation or words only; bare numbers embedded in phrases are intentionally unresolved.
   const monetary=amountMatches(t);
+  const timeLead=leadingTimeAmount(t);
+  if(timeLead&&(!monetary.length||monetary.some(m=>m.start<timeLead[0].length))){issue('amountCents','invalid_value');issue('amountCents','time_like_amount');return result();}
   if(monetary.some(m=>m.ambiguousWith)){issue('amountCents','invalid_value');return result();}
   resolve('amountCents',monetary);
   // A bare joined spoken number at the amount position is ambiguous without
@@ -802,7 +822,9 @@ function parseQuickExpense(input,options={}) {
   const confirmAccount=$('quick-account-confirm');
   const autoValues=new Map(),notes=new Map();
   const normalOnly=['launch-choices','launch-shortcuts-link','launch-shortcuts','launch-recent','launch-legacy-help','favorite-save'].map($).filter(Boolean);
-  const showText=message=>{status.textContent=message;previewStatus.textContent=message;renderSummary();renderVoiceEntry();};
+  let timeChoiceButton=null;
+  const clearTimeChoice=()=>{timeChoiceButton?.remove();timeChoiceButton=null;};
+  const showText=message=>{clearTimeChoice();status.textContent=message;previewStatus.textContent=message;renderSummary();renderVoiceEntry();};
   function renderVoiceEntry(){
    if(!compactVoice)return;
    voiceLaunch.hidden=mode!=='compose'||voiceExpanded;
@@ -853,6 +875,7 @@ function parseQuickExpense(input,options={}) {
    renderSummary();
   }
   function showMode(next,scroll=false,expandVoice=false){
+   clearTimeChoice();
    mode=next;voiceExpanded=!compactVoice||next==='compose'&&expandVoice;document.body.dataset.quickMode=next;summaryAdjusting=false;summarySubmitArmed=false;if(next!=='manual')wizardStep=null;
    panel.hidden=next!=='compose';form.hidden=next==='compose';
    previewTools.hidden=next==='compose';secondary.hidden=next==='manual';
@@ -871,7 +894,7 @@ function parseQuickExpense(input,options={}) {
   const nativeSaving=()=>nativeSubmission&&submit.disabled;
   const fullLink=full?.querySelector('a');
   fullLink?.addEventListener('click',event=>{if(nativeSaving())event.preventDefault();});
-  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-telegram'),stepBack,stepNext])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));if(wizardStep)renderWizard();renderAccountSelection();renderSummary();};
+  const updateModeControls=()=>{const busy=nativeSaving();if(busy||submit.disabled)clearTimeChoice();for(const node of [toggle,manual,$('quick-native-telegram'),stepBack,stepNext])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));if(wizardStep)renderWizard();renderAccountSelection();renderSummary();};
   new MutationObserver(updateModeControls).observe(submit,{attributes:true,attributeFilter:['disabled']});
   const lockedBase=()=>form._readOnlyManualExpense||form._manualExpenseEdit||form.dataset.repeatSource||submit.disabled;
   const locked=()=>lockedBase()||$('f-interna')?.checked;
@@ -1246,10 +1269,11 @@ function parseQuickExpense(input,options={}) {
    if(Speech){toggleSpeech();const focusTarget=speechActive?mic:phrase;try{focusTarget.focus({preventScroll:false});}catch{focusTarget.focus();}}
    else{tell('Digite ou use o microfone do teclado do celular.');try{phrase.focus({preventScroll:false});}catch{phrase.focus();}}
   });
-  const suspendSpeech=()=>{if(speechActive){stopSpeech(true);tell('Ditado interrompido. Confira o texto captado ou toque em Falar para continuar.');}};
+  const suspendSpeech=()=>{clearTimeChoice();if(speechActive){stopSpeech(true);tell('Ditado interrompido. Confira o texto captado ou toque em Falar para continuar.');}};
   root.addEventListener('pagehide',suspendSpeech);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSpeech();});
   form.addEventListener('reset',()=>{
+   clearTimeChoice();
    const receipt=nativeSubmission?$('form-msg')?.textContent:'';
    const wasManual=mode==='manual'&&!draftScope;
    nativeSubmission=false;pendingAccountSelection=false;updateModeControls();draftScope=null;reviewRequired=false;scopeEpoch++;lastAppliedPhrase=null;autoValues.clear();suggestedCategory=null;suggestedMerchantPrefix=null;clearGuardMessage();review.hidden=true;review.disabled=false;
@@ -1261,11 +1285,12 @@ function parseQuickExpense(input,options={}) {
    const target=event.target instanceof Element?event.target.closest('button[data-espaco]'):null;
    const current=scope();
    if(!target||target.disabled||target.hidden||!current||!SPACE_LABEL[target.dataset.espaco]||target.dataset.espaco===current.type)return;
-   scopeEpoch++;suggestedMerchantPrefix=null;const interrupted=speechActive;stopSpeech(true);if(interrupted)tell('Ditado interrompido ao trocar de espaço. Confira o texto ou tente novamente.');
+   scopeEpoch++;clearTimeChoice();suggestedMerchantPrefix=null;const interrupted=speechActive;stopSpeech(true);if(interrupted)tell('Ditado interrompido ao trocar de espaço. Confira o texto ou tente novamente.');
    if(draftScope){reviewRequired=true;refreshReview();review.disabled=true;}
   },true);
   const main=document.querySelector('main');
   if(main)new MutationObserver(()=>{
+   clearTimeChoice();
    if(speechActive){stopSpeech(true);tell('Ditado interrompido enquanto o Finance atualiza. Confira o texto ou tente novamente.');}
    const current=scope();
    if(draftScope&&(!current||!sameScope(draftScope,current)))suggestedMerchantPrefix=null;
@@ -1351,7 +1376,20 @@ function parseQuickExpense(input,options={}) {
    tell(message);
   }
   const originalValues=()=>[amount.value,merchant.value,cat.value,method.value,card.value,$('f-data')?.value,$('f-pessoa')?.value,$('f-fatura-confirmada')?.value].join('\u0000');
+  function offerTimeChoice(raw,initial,epoch){
+   const correction=timeCorrectionCandidate(raw);
+   if(!correction||mode!=='compose'||compactVoice&&!voiceExpanded||nativeSaving()||speechActive||locked()||mustReview()||amount.value.trim()||epoch!==scopeEpoch||!sameScope(initial,scope())||raw!==phrase.value)return;
+   const fields=originalValues(),button=document.createElement('button');
+   button.type='button';button.className='btn-ghost';button.id='quick-native-time-choice';button.textContent='Era R$ '+correction.shown+'? Usar valor';timeChoiceButton=button;
+   button.addEventListener('click',()=>{
+    if(timeChoiceButton!==button||!button.isConnected||mode!=='compose'||compactVoice&&!voiceExpanded||nativeSaving()||speechActive||locked()||apply.disabled||mustReview()||amount.value.trim()||epoch!==scopeEpoch||!sameScope(initial,scope())||raw!==phrase.value||fields!==originalValues()){if(timeChoiceButton===button)clearTimeChoice();return;}
+    const current=timeCorrectionCandidate(phrase.value);
+    if(!current||current.rewritten!==correction.rewritten||current.shown!==correction.shown){clearTimeChoice();return;}
+    clearTimeChoice();phrase.value=current.rewritten;phrase.dispatchEvent(new Event('input',{bubbles:true}));apply.click();
+   });status.after(button);
+  }
   apply.addEventListener('click',async()=>{
+   clearTimeChoice();
    if(compactVoice&&!voiceExpanded)return;
    const initial=scope(),raw=phrase.value,initialFields=originalValues(),initialEpoch=scopeEpoch;
    if(!initial||locked()){tell('O lançamento rápido está indisponível agora. Aguarde o Finance carregar ou use o formulário normal.');return;}
@@ -1390,6 +1428,7 @@ function parseQuickExpense(input,options={}) {
     const accountSelection=result.provenance.accountId?.confidence==='selection-required';
     const conflicts=result.issues.filter(i=>BLOCK.has(i.code)&&!(accountSelection&&i.field==='accountId'&&['ambiguous','unknown_choice'].includes(i.code)));
     if(conflicts.length){
+     if(result.issues.some(i=>i.code==='time_like_amount')){rejectCorrection('O ditado trouxe um horário no início da frase. Se era o valor do gasto, informe o valor exato em reais (ex.: 10,55). Nenhum campo foi preenchido.',raw);offerTimeChoice(raw,initial,initialEpoch);return;}
      const advice=conflicts.some(i=>i.field==='amountCents')?' Informe o valor exato com números (ex.: 1,50) ou por extenso (ex.: um real e cinquenta centavos).':'';
      const paymentAdvice=conflicts.some(i=>i.field==='method'||i.field==='accountId')?' Na mesma frase, corrija a forma de pagamento e, se for o caso, o cartão/conta que realmente usou.':'';
      const personAdvice=conflicts.some(i=>i.field==='personId')?' Informe quem gastou entre as opções deste espaço.':'';
