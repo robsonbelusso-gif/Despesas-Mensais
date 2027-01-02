@@ -608,6 +608,45 @@ function parseQuickExpense(input,options={}) {
     provenance.accountId={confidence:'selection-required',text:raw.slice(m.start,m.end),start:m.start,end:m.end,candidateIds:onlyUnique(compatible).slice(0,10)};
     compatible.forEach(x=>used.push(extendCue(t,x,'paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|banco|conta|cartao|no|na|via')));
   } else resolve('accountId',compatible.map(m=>extendCue(t,m,'paguei no|paguei com|paguei via|foi no|foi na|foi com|foi via|banco|conta|cartao|no|na|via')),contextSpace?'current-space':'explicit');
+  // A qualified payment mention is not affirmative evidence. Guard only
+  // complete recognized method/account phrases, never assign a choice here.
+  if(allowAccountSelection){
+    const qualificationPrefix=m=>{
+      const lead=t.slice(0,m.start);
+      const denial=/(?:^|[^\p{L}\p{N}_])(?:nao\s+(?:foi|e|era|utilizei|usei|paguei)(?:\s+(?:o|a|usando|exatamente))|nao\s+quero(?:\s+usar)?|sem\s+utilizar)\s+$/u;
+      const delimitedDenial=/(?:^|[,;\n])\s*(?:jamais|nunca|evitar)\s+$/u;
+      if(denial.test(lead)||delimitedDenial.test(lead))return 'negated_mention';
+      const clause=/(?:^|[,;\n])\s*(?:acho\s+que|talvez|provavelmente|possivelmente|nao\s+(?:sei(?:\s+se)?|lembro(?:\s+se)?|tenho\s+certeza\s+se)|pode\s+ter\s+sido)(?:\s+(?:foi|era|paguei|pago|usando|usei|no|na|em|com|por|via|o|a|cartao|conta|banco))*\s+$/u;
+      const continuous=/(?:^|[^\p{L}\p{N}_])(?:acho\s+que\s+(?:foi|era|paguei|pago)|nao\s+(?:sei\s+se|lembro\s+se|tenho\s+certeza\s+se)|pode\s+ter\s+sido)(?:\s+(?:foi|era|paguei|pago|usando|usei|no|na|em|com|por|via|o|a|cartao|conta|banco))*\s+$/u;
+      return clause.test(lead)||continuous.test(lead)?'ambiguous':null;
+    };
+    const qualifiedEnd=m=>/^\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))||spaceRaw.some(n=>m.end<=n.start&&/^\s+$/u.test(t.slice(m.end,n.start))&&/^\s*(?:$|[,;\n.!?])/u.test(t.slice(n.end)));
+    // A separated clause may be the actual merchant ("Talvez"). Do not
+    // infer uncertainty from a separated suffix.
+    const uncertainSuffix=m=>/^\s+(?:talvez|acho(?:\s+que\s+sim)?|provavelmente|possivelmente|nao\s+(?:sei|lembro|tenho\s+certeza))\s*(?=$|[,;\n.!?])/u.test(t.slice(m.end))||
+      /^\s*\?\s*(?=$|[,;\n])/u.test(t.slice(m.end));
+    const relatedAccount=m=>matchedAccounts.filter(a=>(m.end<=a.start&&accountAdjacent(m,a))||(a.start===m.start&&a.end>m.end));
+    const methodQualifiers=[...methodRaw,...embeddedMethods].map(m=>{
+      const accounts=relatedAccount(m),prefix=qualificationPrefix(m);
+      const selected=fields.method===m.value&&provenance.method?.start<=m.start&&provenance.method?.end>=m.end;
+      if(prefix&&(accounts.some(qualifiedEnd)||(selected&&qualifiedEnd(m))))return prefix;
+      return (selected&&(accounts.some(uncertainSuffix)||(!accounts.length&&uncertainSuffix(m))))?'ambiguous':null;
+    }).filter(Boolean);
+    const accountQualifiers=matchedAccounts.map(m=>{
+      const prefix=qualificationPrefix(m);
+      return prefix&&qualifiedEnd(m)?prefix:fields.accountId===m.value&&uncertainSuffix(m)?'ambiguous':null;
+    }).filter(Boolean);
+    const guardField=(key,qualifiers)=>{
+      if(!qualifiers.length)return;
+      fields[key]=null;delete provenance[key];
+      if(qualifiers.includes('negated_mention'))issue(key,'negated_mention');
+      // Existing conflict type prevents leftover qualifier words from
+      // becoming an establishment.
+      issue(key,'ambiguous');
+    };
+    guardField('method',methodQualifiers);
+    guardField('accountId',[...methodQualifiers,...accountQualifiers]);
+  }
   // Category words may also be part of a merchant. Require an explicit label or an isolated phrase segment.
   const catMatches=available(choiceMatches(t,categories));
   const explicitCats=catMatches.filter(m=>isExplicitField(t,m,'categoria|tipo de gasto')).map(m=>extendCue(t,m,'categoria|tipo de gasto'));
