@@ -196,6 +196,12 @@ function verbalMoneyMatches(t){
     const reais=verbalInteger(base),tail=t.slice(end);
     const extra=tail.match(new RegExp('^[\\s,.;:]*e\\s+('+token+')\\s+centavos?\\b','u'));
     if(extra){add(start,end+extra[0].length,mixedTailAmbiguous(tail.slice(extra[0].length))?null:verbalCents(reais,verbalInteger(extra[1])));continue;}
+    // Without an explicit centavos unit, "25 reais com cinquenta no
+    // mercado" may be a dictated decimal or another meaning. Do not
+    // silently use the whole-real prefix or put the number in the merchant.
+    const unclearWith=tail.match(new RegExp('^\\s+com\\s+('+token+')(?=\\s+(?:no|na|nos|nas|em)\\s+\\S)','u'));
+    const clearAmountStart=/^\s*(?:(?:(?:eu\s+)?(?:gastei|paguei|comprei|foi)|(?:gasto|despesa|compra)\s+de)\s+)?$/u.test(t.slice(0,start));
+    if(unclearWith&&clearAmountStart){out.push({start,end:end+unclearWith[0].length,value:null,ambiguousWith:true});continue;}
     const half=tail.match(/^[\s,.;:]*e\s+(?:meio|meia|metade)(?:\s+(?:de\s+)?(?:centavos?|rea(?:l|is)))?\b/u);
     if(half){add(start,end+half[0].length,null);continue;}
     // A cents-looking clause with missing/malformed unit is never a merchant suffix.
@@ -435,6 +441,7 @@ function parseQuickExpense(input,options={}) {
   }
   // Amounts with explicit monetary punctuation or words only; bare numbers embedded in phrases are intentionally unresolved.
   const monetary=amountMatches(t);
+  if(monetary.some(m=>m.ambiguousWith)){issue('amountCents','invalid_value');return result();}
   resolve('amountCents',monetary);
   // A bare joined spoken number at the amount position is ambiguous without
   // a currency unit. Do not treat it as the establishment or guess its cents.
