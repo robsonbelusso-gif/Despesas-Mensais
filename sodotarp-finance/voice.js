@@ -683,7 +683,7 @@ function parseQuickExpense(input,options={}) {
   const summary=$('quick-summary'),summaryFields=$('quick-summary-fields'),summaryWarnings=$('quick-summary-warnings'),summaryNativeMessage=$('quick-summary-native-message'),summaryConfirm=$('quick-summary-confirm'),summaryAdjust=$('quick-summary-adjust'),summaryEditor=$('quick-summary-editor'),summaryEditorFields=$('quick-summary-editor-fields'),summaryReturn=$('quick-summary-return');
   const summaryEnabled=Boolean(shortcut&&summary&&summaryFields&&summaryWarnings&&summaryNativeMessage&&summaryConfirm&&summaryAdjust&&summaryEditor&&summaryEditorFields&&summaryReturn);
   const full=$('quick-native-open-full');
-  if(shortcut&&full){document.body.dataset.quickShortcut='1';full.hidden=false;if(manualWizard){manual.textContent='Lançar passo a passo';title.after(manual);}}
+  if(shortcut&&full){document.body.dataset.quickShortcut='1';full.hidden=false;if(manualWizard){manual.textContent='Lançar manualmente';title.after(manual);}}
   let mode='compose',nativeSubmission=false,lastAppliedPhrase=null,filling=false,suggestedCategory=null,pendingAccountSelection=false;
   const confirmAccount=$('quick-account-confirm');
   const autoValues=new Map(),notes=new Map();
@@ -757,7 +757,7 @@ function parseQuickExpense(input,options={}) {
   const nativeSaving=()=>nativeSubmission&&submit.disabled;
   const fullLink=full?.querySelector('a');
   fullLink?.addEventListener('click',event=>{if(nativeSaving())event.preventDefault();});
-  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram'),stepBack,stepNext])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));if(wizardStep)renderWizard();renderAccountSelection();renderSummary();};
+  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-telegram'),stepBack,stepNext])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));if(wizardStep)renderWizard();renderAccountSelection();renderSummary();};
   new MutationObserver(updateModeControls).observe(submit,{attributes:true,attributeFilter:['disabled']});
   const lockedBase=()=>form._readOnlyManualExpense||form._manualExpenseEdit||form.dataset.repeatSource||submit.disabled;
   const locked=()=>lockedBase()||$('f-interna')?.checked;
@@ -1006,7 +1006,7 @@ function parseQuickExpense(input,options={}) {
    if(manualWizard)showWizardStep('amount',true);
   }
   manual.addEventListener('click',()=>manualMode());
-  for(const [id,selector] of [['quick-native-favorites','.favorite-panel'],['quick-native-telegram','.launch-telegram']]){
+  for(const [id,selector] of [['quick-native-telegram','.launch-telegram']]){
    $(id)?.addEventListener('click',()=>{manualMode(false);const item=document.querySelector(selector);if(item){item.open=true;item.scrollIntoView({block:'start'});}});
   }
   function toggleSpeech(){
