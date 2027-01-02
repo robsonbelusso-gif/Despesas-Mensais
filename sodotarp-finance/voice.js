@@ -607,6 +607,9 @@ function parseQuickExpense(input,options={}) {
   // Presentation only, activated after the existing login/terms guard.
   // No storage or propagation of this flag; reopening the ordinary page restores its menu.
   const shortcut=params.getAll('atalho').join(',')==='1';
+  const voiceLaunch=$('quick-voice-open'),voiceContent=$('quick-voice-content');
+  const compactVoice=Boolean(shortcut&&voiceLaunch&&voiceContent);
+  let voiceExpanded=!compactVoice;
   const stepHead=$('quick-step-head'),stepProgress=$('quick-step-progress'),stepQuestion=$('quick-step-question'),stepMessage=$('quick-step-message'),stepOptions=$('quick-step-options'),stepNavigation=$('quick-step-navigation'),stepBack=$('quick-step-back'),stepNext=$('quick-step-next');
   const manualWizard=shortcut&&stepHead&&stepProgress&&stepQuestion&&stepMessage&&stepOptions&&stepNavigation&&stepBack&&stepNext;
   let wizardStep=null,summaryAdjusting=false,summarySubmitArmed=false;
@@ -618,7 +621,15 @@ function parseQuickExpense(input,options={}) {
   const confirmAccount=$('quick-account-confirm');
   const autoValues=new Map(),notes=new Map();
   const normalOnly=['launch-choices','launch-shortcuts-link','launch-shortcuts','launch-recent','launch-legacy-help','favorite-save'].map($).filter(Boolean);
-  const showText=message=>{status.textContent=message;previewStatus.textContent=message;renderSummary();};
+  const showText=message=>{status.textContent=message;previewStatus.textContent=message;renderSummary();renderVoiceEntry();};
+  function renderVoiceEntry(){
+   if(!compactVoice)return;
+   voiceLaunch.hidden=mode!=='compose'||voiceExpanded;
+   voiceLaunch.setAttribute('aria-expanded',String(voiceExpanded));
+   voiceContent.hidden=!voiceExpanded;
+   const message=status.textContent.trim();
+   status.hidden=mode==='compose'&&!voiceExpanded&&(!message||message==='Envie o texto para conferir os campos. Nada é salvo automaticamente.');
+  }
   function clearNotes(){
    for(const [node,entry] of notes){
     entry.note.remove();node.classList.remove('quick-needs-review');
@@ -660,8 +671,8 @@ function parseQuickExpense(input,options={}) {
    }
    renderSummary();
   }
-  function showMode(next,scroll=false){
-   mode=next;document.body.dataset.quickMode=next;summaryAdjusting=false;summarySubmitArmed=false;if(next!=='manual')wizardStep=null;
+  function showMode(next,scroll=false,expandVoice=false){
+   mode=next;voiceExpanded=!compactVoice||next==='compose'&&expandVoice;document.body.dataset.quickMode=next;summaryAdjusting=false;summarySubmitArmed=false;if(next!=='manual')wizardStep=null;
    panel.hidden=next!=='compose';form.hidden=next==='compose';
    previewTools.hidden=next==='compose';secondary.hidden=next==='manual';
    manual.hidden=next==='manual';other.hidden=next!=='compose';
@@ -670,12 +681,12 @@ function parseQuickExpense(input,options={}) {
    title.textContent=next==='compose'?'Registrar gasto':next==='preview'?'Conferir gasto':'Lançar gasto';
    submit.textContent=next==='preview'?'Confirmar gasto':'Lançar gasto';
    if(next==='compose')other.open=false;
-   renderNotes();renderWizard();
+   renderNotes();renderWizard();renderVoiceEntry();
    if(scroll)requestAnimationFrame(()=>{title.scrollIntoView({block:'start',behavior:'auto'});});
   }
   // Canonical route opens this dedicated state after the native authentication guard.
   showMode('compose');
-  const goHash=()=>{if(nativeSaving())return;if(location.hash==='#lancamento-rapido')showMode('compose');else if(location.hash==='#launch-shortcuts'){manualMode(false);$('launch-shortcuts')?.scrollIntoView({block:'start'});}};
+  const goHash=()=>{if(nativeSaving())return;if(location.hash==='#lancamento-rapido')showMode('compose',false,true);else if(location.hash==='#launch-shortcuts'){manualMode(false);$('launch-shortcuts')?.scrollIntoView({block:'start'});}};
   const nativeSaving=()=>nativeSubmission&&submit.disabled;
   const fullLink=full?.querySelector('a');
   fullLink?.addEventListener('click',event=>{if(nativeSaving())event.preventDefault();});
@@ -887,7 +898,7 @@ function parseQuickExpense(input,options={}) {
    stepBack.addEventListener('click',()=>{
     if(!wizardStep||nativeSaving())return;
     const list=steps(),i=list.indexOf(wizardStep);
-    if(i<=0){showMode('compose',true);return;}showWizardStep(list[i-1],true);
+    if(i<=0){showMode('compose',true,true);return;}showWizardStep(list[i-1],true);
    });
    for(const node of [method,card,cat,person,date])node.addEventListener('change',()=>queueMicrotask(renderWizard));
    new MutationObserver(renderWizard).observe(card,{childList:true,attributes:true,attributeFilter:['disabled','required']});
@@ -915,7 +926,7 @@ function parseQuickExpense(input,options={}) {
    if(abort){speechGeneration++;speechActive=false;recognition=null;micState(false);apply.disabled=false;if(mustReview())refreshReview(false);}
    try{if(abort)activeRecognition?.abort();else activeRecognition?.stop();}catch{if(!abort)finishSpeech(speechGeneration);}
   }
-  toggle.addEventListener('click',()=>{if(nativeSaving())return;stopSpeech(true);showMode('compose',true);});
+  toggle.addEventListener('click',()=>{if(nativeSaving())return;stopSpeech(true);showMode('compose',true,true);});
   function manualMode(scroll=true){
    if(nativeSaving())return;
    stopSpeech(true);
@@ -931,7 +942,8 @@ function parseQuickExpense(input,options={}) {
   for(const [id,selector] of [['quick-native-favorites','.favorite-panel'],['quick-native-telegram','.launch-telegram']]){
    $(id)?.addEventListener('click',()=>{manualMode(false);const item=document.querySelector(selector);if(item){item.open=true;item.scrollIntoView({block:'start'});}});
   }
-  mic.addEventListener('click',()=>{
+  function toggleSpeech(){
+   if(mode!=='compose'||compactVoice&&!voiceExpanded)return;
    if(speechActive){stopSpeech(false);return;}
    const initial=scope(),epoch=scopeEpoch,initialText=phrase.value;
    if(!Speech||!initial||lockedBase()||apply.disabled){tell('Aguarde o Finance ou use o microfone do teclado.');return;}
@@ -945,11 +957,18 @@ function parseQuickExpense(input,options={}) {
      if(!transcript||next.length>500){tell('Ditado vazio ou muito longo. Digite ou ajuste o texto.');return;}
      phrase.value=next;tell('Confira o texto e toque em Enviar para conferir.');
     };
-    recognition.onerror=e=>{if(generation!==speechGeneration)return;tell(e.error==='not-allowed'?'Microfone não autorizado. Digite ou use o microfone do teclado.':'Ditado indisponível. Digite ou use o microfone do teclado.');finishSpeech(generation);};
+    recognition.onerror=e=>{if(generation!==speechGeneration)return;tell(e.error==='not-allowed'?'Microfone não autorizado. Digite ou use o microfone do teclado.':'Ditado indisponível. Digite ou use o microfone do teclado.');finishSpeech(generation);if(compactVoice&&mode==='compose'&&voiceExpanded&&document.activeElement===mic)try{phrase.focus({preventScroll:false});}catch{phrase.focus();}};
     recognition.onend=()=>finishSpeech(generation);
     speechActive=true;apply.disabled=true;micState(true);tell('Ouvindo… toque em Parar para terminar.');
     recognition.start();
    }catch{finishSpeech(generation);tell('Não foi possível iniciar o microfone. Digite ou use o microfone do teclado.');}
+  }
+  mic.addEventListener('click',toggleSpeech);
+  if(compactVoice)voiceLaunch.addEventListener('click',()=>{
+   if(mode!=='compose'||voiceExpanded||nativeSaving())return;
+   voiceExpanded=true;renderVoiceEntry();
+   if(Speech){toggleSpeech();const focusTarget=speechActive?mic:phrase;try{focusTarget.focus({preventScroll:false});}catch{focusTarget.focus();}}
+   else{tell('Digite ou use o microfone do teclado do celular.');try{phrase.focus({preventScroll:false});}catch{phrase.focus();}}
   });
   root.addEventListener('pagehide',()=>stopSpeech(true));
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSpeech(true);});
@@ -1054,6 +1073,7 @@ function parseQuickExpense(input,options={}) {
   }
   const originalValues=()=>[amount.value,merchant.value,cat.value,method.value,card.value,$('f-data')?.value,$('f-pessoa')?.value,$('f-fatura-confirmada')?.value].join('\u0000');
   apply.addEventListener('click',async()=>{
+   if(compactVoice&&!voiceExpanded)return;
    const initial=scope(),raw=phrase.value,initialFields=originalValues(),initialEpoch=scopeEpoch;
    if(!initial||locked()){tell('O lançamento rápido está indisponível agora. Aguarde o Finance carregar ou use o formulário normal.');return;}
    if(!raw.trim()||raw.length>500){rejectCorrection('Digite ou dite uma frase de até 500 caracteres.',raw);return;}
