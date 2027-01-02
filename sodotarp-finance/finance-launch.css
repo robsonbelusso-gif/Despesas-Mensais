@@ -32,3 +32,14 @@ body[data-page="lancar"] .launch-shortcuts-link{display:inline-flex;align-items:
  body[data-page="lancar"] .finance-launch-choices a small{display:none}
  body[data-page="lancar"] .finance-launch-choices a{min-height:44px;align-content:center}
 }
+
+/* Compact optional native quick entry; leave the usual form in its established order. */
+#lancamento-rapido[hidden]{display:none!important}
+#lancamento-rapido{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 12px;scroll-margin-top:90px}
+#lancamento-rapido summary{min-height:36px;padding:6px 0;cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+#lancamento-rapido textarea{display:block;box-sizing:border-box;width:100%;min-height:64px;font-size:16px;margin:6px 0 8px;resize:vertical}
+#lancamento-rapido button{min-height:44px;max-width:100%;white-space:normal}
+#quick-native-status{overflow-wrap:anywhere;margin:8px 0 2px}
+
+#quick-native-review[hidden]{display:none!important}
+#quick-native-review{margin:6px 0 0}

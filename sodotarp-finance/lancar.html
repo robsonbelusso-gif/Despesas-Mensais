@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20261222-form1">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20270102-lancamento-rapido2">
 </head>
 <body data-page="lancar">
 <header>
@@ -52,6 +52,14 @@
   <section class="card finance-page-head">
     <h2>Lançar</h2><nav class="finance-launch-choices" aria-label="Tipo de lançamento"><a href="lancar.html" aria-current="page"><strong>Gasto avulso</strong><small>Mercado, combustível e outras compras do dia.</small></a><a href="despesas-fixas.html#cadastro-conta"><strong>Despesa programada</strong><small>Contas mensais, valores variáveis e parcelas.</small></a></nav>
     <a class="launch-shortcuts-link" id="launch-shortcuts-link" href="#launch-shortcuts">Usar favorito, voz ou Telegram ↓</a>
+    <details id="lancamento-rapido" class="quick-native-entry" hidden>
+      <summary>Lançamento rápido por texto ou ditado</summary>
+      <label for="quick-native-phrase">Escreva ou use o microfone do teclado</label>
+      <textarea id="quick-native-phrase" maxlength="500" rows="2" placeholder="Ex.: 79,81 Casa do Poke, categoria Restaurante, crédito C6, espaço pessoal" autocomplete="off"></textarea>
+      <button id="quick-native-apply" type="button" class="btn-ghost">Preencher lançamento</button>
+      <button id="quick-native-review" type="button" class="btn-ghost" hidden>Confirmar destino atual</button>
+      <p id="quick-native-status" class="muted" role="status" aria-live="polite">A frase só preenche o formulário; tu confere antes de lançar.</p>
+    </details>
     <form id="gasto-form">
       <div class="row">
         <div class="gasto-valor"><label for="f-valor">Valor (R$) — ex.: 45,90</label>
@@ -124,7 +132,7 @@
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261227-conferencia-lista1"></script>
 <script src="finance-tools.js?v=20261226-busca-reabrir1"></script>
-<script src="voice.js?v=20261227-validacao-voz1"></script>
+<script src="voice.js?v=20270102-lancamento-rapido2"></script>
 <script src="experience.js?v=20261222-categoria1-form1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
