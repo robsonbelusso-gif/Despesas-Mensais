@@ -159,6 +159,16 @@ function spokenDecimalFraction(text){
 }
 // Money units delimit spelled amounts; bare number words in merchant names stay untouched.
 // Explicit cents clauses are consumed with their amount (or rejected as malformed).
+// Do not let a match that starts inside a word consume the following real
+// price. In "gasto de dez reais", the trailing e in de is not a number word.
+// Restart the global search at the next character after rejecting that start.
+function* monetaryWordMatches(t,re){
+  let m;
+  while((m=re.exec(t))!==null){
+    if(word(t[m.index-1])){re.lastIndex=m.index+1;continue;}
+    yield m;
+  }
+}
 function verbalMoneyMatches(t){
   const out=[];
   const run=NUMBER_WORD_RE+'(?:\\s+'+NUMBER_WORD_RE+')*';
@@ -171,21 +181,21 @@ function verbalMoneyMatches(t){
   // "vírgula" expresses decimal digits; "ponto" can denote a different
   // convention and stays unresolved. Consume the *whole* expression either way.
   const decimalRe=new RegExp('(?:r\\$\\s*)?('+token+')\\s+(virgula|ponto)\\s+('+token+')\\s+rea(?:l|is)\\b','gu');
-  for(const m of t.matchAll(decimalRe)){
+  for(const m of monetaryWordMatches(t,decimalRe)){
     let start=m.index,base=m[1];
     if(base.startsWith('e ')){start+=m[0].indexOf(base)+2;base=base.slice(2);}
     const val=m[2]==='virgula'&&!mixedTailAmbiguous(t.slice(m.index+m[0].length))?verbalCents(verbalInteger(base),spokenDecimalFraction(m[3])):null;
     add(start,m.index+m[0].length,val);
   }
   const baseRe=new RegExp('(?:r\\$\\s*)?('+token+')\\s+rea(?:l|is)\\b','gu');
-  for(const m of t.matchAll(baseRe)){
+  for(const m of monetaryWordMatches(t,baseRe)){
     let start=m.index,end=start+m[0].length,base=m[1];
     if(word(t[start-1]))continue;
     // Conjunction before an otherwise complete amount (e.g. "loja e um real").
     if(base.startsWith('e ')){start+=m[0].indexOf(base)+2;base=base.slice(2);}
     const reais=verbalInteger(base),tail=t.slice(end);
     const extra=tail.match(new RegExp('^[\\s,.;:]*e\\s+('+token+')\\s+centavos?\\b','u'));
-    if(extra){add(start,end+extra[0].length,verbalCents(reais,verbalInteger(extra[1])));continue;}
+    if(extra){add(start,end+extra[0].length,mixedTailAmbiguous(tail.slice(extra[0].length))?null:verbalCents(reais,verbalInteger(extra[1])));continue;}
     const half=tail.match(/^[\s,.;:]*e\s+(?:meio|meia|metade)(?:\s+(?:de\s+)?(?:centavos?|rea(?:l|is)))?\b/u);
     if(half){add(start,end+half[0].length,null);continue;}
     // A cents-looking clause with missing/malformed unit is never a merchant suffix.
@@ -195,14 +205,14 @@ function verbalMoneyMatches(t){
     if(!/^\d+$/.test(base))add(start,end,verbalCents(reais));
   }
   const centsRe=new RegExp('(?:r\\$\\s*)?('+token+')\\s+centavos?\\b','gu');
-  for(const m of t.matchAll(centsRe)){
+  for(const m of monetaryWordMatches(t,centsRe)){
     let start=m.index,end=start+m[0].length,base=m[1];
     if(base.startsWith('e ')){start+=m[0].indexOf(base)+2;base=base.slice(2);}
     add(start,end,verbalCents(0,verbalInteger(base)));
   }
   // "setenta e nove com oitenta e um" and mixed digits/words. Existing digit-only pattern remains authoritative.
   const comRe=new RegExp('(?:r\\$\\s*)?('+token+')\\s+com\\s+('+token+')(?:\\s+centavos?)?','gu');
-  for(const m of t.matchAll(comRe)){
+  for(const m of monetaryWordMatches(t,comRe)){
     if(/^\d+$/.test(m[1])&&/^\d+$/.test(m[2]))continue;
     let start=m.index,base=m[1];
     if(base.startsWith('e ')){start+=m[0].indexOf(base)+2;base=base.slice(2);}
@@ -223,6 +233,8 @@ function joinedAmountGuards(t,matches){
   for(const m of matches){
     if(matches.some(other=>other!==m&&other.start<=m.start&&other.end>=m.end&&(other.end-other.start>m.end-m.start)))continue;
     const prefix=t.slice(0,m.start);
+    const orphanCents=prefix.match(/\b(?:rea(?:l|is)|reis)[\s,.;:]*e\s*$/u);
+    if(orphanCents&&/centavos?$/u.test(t.slice(m.start,m.end))){bad.push({start:orphanCents.index,end:m.end,value:null});continue;}
     const j=prefix.match(joined),d=prefix.match(bareDecimal),adjacent=prefix.match(adjacentNumber);
     if(j){
       const start=j.index+j[1].length,tokenEnd=start+j[2].length;
@@ -261,11 +273,11 @@ function mixedDictationMatches(t){
   const wordBase=run;
   const mixed=new RegExp('(?:(?:valor\\s*:?\\s+)?r\\$\\s*|valor\\s*:?\\s+)?(?:('+wordBase+')\\s+e\\s+(\\d+)|(\\d+)\\s+e\\s+('+run+'))(?:\\s+rea(?:l|is)\\b)?','gu');
   const out=[];
-  for(const m of t.matchAll(mixed)){
+  for(const m of monetaryWordMatches(t,mixed)){
     const start=m.index,end=start+m[0].length;
     if(word(t[start-1])||word(t[end])||/[.,]\d/u.test(t.slice(end,end+2)))continue;
     const lead=t.slice(0,start);
-    const clearPosition=/^\s*(?:(?:eu\s+)?(?:gastei|paguei|comprei|foi)\s+)?$/u.test(lead)||/[,;\n]\s*$/u.test(lead);
+    const clearPosition=/^\s*(?:(?:(?:eu\s+)?(?:gastei|paguei|comprei|foi)|(?:gasto|despesa|compra)\s+de)\s+)?$/u.test(lead)||/[,;\n]\s*$/u.test(lead);
     const signed=/(?:[+−-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)$/u.test(lead);
     const explicitUnit=/\brea(?:l|is)$/u.test(m[0])||/^r\$/u.test(m[0]);
     if(!clearPosition&&!explicitUnit&&!signed)continue;
@@ -288,13 +300,13 @@ function spokenCommaMatches(t){
   const token='(?:\\d+|'+run+')';
   const re=new RegExp('(?:(?:valor\\s*:?\\s+)?r\\$\\s*|valor\\s*:?\\s+)?('+token+')\\s+(virgula|ponto)\\s+('+token+')(?:\\s+rea(?:l|is)\\b)?','gu');
   const out=[];
-  for(const m of t.matchAll(re)){
+  for(const m of monetaryWordMatches(t,re)){
     const start=m.index,end=start+m[0].length;
     if(word(t[start-1])||word(t[end]))continue;
     // The older explicit-unit grammar already handles these exactly.
     if(/\brea(?:l|is)$/u.test(m[0]))continue;
     const lead=t.slice(0,start);
-    const clearPosition=/^\s*(?:(?:eu\s+)?(?:gastei|paguei|comprei|foi)\s+)?$/u.test(lead)||/[,;\n]\s*$/u.test(lead)||/^(?:r\$|valor\s*:)/u.test(m[0]);
+    const clearPosition=/^\s*(?:(?:(?:eu\s+)?(?:gastei|paguei|comprei|foi)|(?:gasto|despesa|compra)\s+de)\s+)?$/u.test(lead)||/[,;\n]\s*$/u.test(lead)||/^(?:r\$|valor\s*:)/u.test(m[0]);
     const signed=/(?:[+−-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)$/u.test(lead);
     if(!clearPosition&&!signed)continue;
     const tail=t.slice(end);
@@ -370,6 +382,27 @@ function parseQuickExpense(input,options={}) {
   if(typeof input!=='string'||input.length>500) {issues.push({field:'input',code:'invalid_input'});return result();}
   const raw=input.normalize('NFC'),t=norm(raw);
   const issue=(field,code)=>{if(!issues.some(x=>x.field===field&&x.code===code))issues.push({field,code});};
+  // Do not offer a debit for explicit reversal/income or a command
+  // combining several purchases or requesting a split. A merchant called
+  // Loja Estorno, Reembolso Café, Duas Compras, etc. stays a merchant.
+  let intentPrices;
+  const pricesForIntent=()=>intentPrices??(intentPrices=amountMatches(t));
+  const priceAfter=(m,allowIntervening=false)=>pricesForIntent().some(p=>allowIntervening?p.start>=m.index+m[0].length:p.start===m.index+m[0].length);
+  const incomeActions=[...t.matchAll(/\b(?:recebi|ganhei)\s+/gu)];
+  const incomeAmount=incomeActions.some(m=>priceAfter(m,/^(?:\s*|[\s\S]*[,;\n]\s*)(?:eu\s+)?$/u.test(t.slice(0,m.index))));
+  const negationActions=[...t.matchAll(/\bnao\s+(?:gastei|paguei|comprei|fiz|foi)\s+/gu)];
+  const explicitNegation=negationActions.some(m=>priceAfter(m,/^(?:\s*|[\s\S]*[,;\n]\s*)(?:eu\s+)?$/u.test(t.slice(0,m.index))));
+  const explicitReversal=/(?:^|[,;\n])\s*(?:cancelar|cancelei|estornar|reembolsar)\s+(?:(?:o|a|um|uma)\s+)?(?:gasto|despesa|compra|lancamento)\b/u.test(t)||
+    /\b(?:cancelar|cancelei|estornar|reembolsar)\s+(?:(?:o|a|um|uma)\s+)?(?:gasto|despesa|compra|lancamento)\s*(?=$|[,;\n.!?])/u.test(t)||
+    /\bfoi\s+(?:estornad[oa]|reembolsad[oa]|cancelad[oa])\s*(?=$|[,;\n.!?])/u.test(t);
+  const nonExpense=/\b(?:recebi\s+(?:(?:um|uma|o|a)\s+)?(?:reembolso|estorno|devolucao)|recebi\s+de\s+volta|(?:reembolso|estorno|devolucao)\s+recebid[oa]|estornei\b|reembolsaram\b)\b/u.test(t)||
+    /\b(?:estorno|reembolso|devolucao)\s+(?:(?:no|na|via|em|por)\s+)?(?:pix|credito|debito|dinheiro)\s*(?=$|[,;\n.!?])/u.test(t);
+  const multiplePrefix=/(?:^|[,;\n])\s*(?:(?:eu\s+)?fiz\s+)?(?:[2-9]\d*|1\d+|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:compras|gastos|despesas)\s+de\s+/u.exec(t);
+  const hasPriceAfterMultiple=multiplePrefix&&priceAfter(multiplePrefix);
+  const multiAction=/(?:^|[,;\n])\s*(?:[2-9]\d*|1\d+|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:compras|gastos|despesas)\s+(?:da|do|de|na|no|em)\s+[^,;\n]{1,100}\b(?:passaram|foram|custaram|totalizaram|deram)\s+/u.exec(t);
+  const multiPurchase=hasPriceAfterMultiple||multiAction&&priceAfter(multiAction)||/(?:^|[,;\n])\s*(?:eu\s+)?fiz\s+(?:[2-9]\d*|1\d+|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:compras|gastos|despesas)\b/u.test(t);
+  const split=/\b(?:dividir|dividi|divida|ratear|rateei)\s+(?:em|por|entre)\s+(?:\d+|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\b(?:\s+(?:partes|pessoas|vezes))?\s*(?=$|[,;\n.!?]|(?:com|para)\s)/u.test(t);
+  if(incomeAmount||explicitNegation||explicitReversal||nonExpense||multiPurchase||split){issue('input','unsupported_expense_intent');return result();}
   // This module supports ordinary expense drafts only. Route timing/recurrence/installments to a separate native form.
   const recurrenceSegment=/(?:^|[,;\n])\s*(?:mensal|semanal|anual|diari[oa]|quinzenal|bimestral|trimestral|semestral)\s*(?=$|[,;\n])/u.test(t);
   const recurrencePhrase=/\b(?:tod[oa]\s+(?:mes|dia|semana|ano)|a cada\s+(?:mes|dia|semana|ano)|(?:recorrencia|periodicidade|repetir)\s*:?\s*(?:mensal|semanal|anual|diari[oa]|quinzenal|bimestral|trimestral|semestral))\b/u.test(t);
@@ -419,7 +452,18 @@ function parseQuickExpense(input,options={}) {
   const notWithinAccount=m=>!accountShield.some(a=>a.start<=m.start&&a.end>=m.end);
   const explicitSpaceLabels=Array.isArray(spaceLabels)?choiceMatches(t,spaceLabels.filter(x=>x&&['pessoal','casal'].includes(x.id))):[];
   const spaceRaw=chooseNonNested([...fixedMatches(t,SPACE),...explicitSpaceLabels]).filter(notWithinAccount);
-  const allMethodRaw=chooseNonNested([...fixedMatches(t,METHOD),...scans(t,'dinheiro vivo').filter(m=>isolatedSegment(t,m)).map(m=>({...m,value:'dinheiro'}))]);
+  const knownMethodMatches=fixedMatches(t,METHOD);
+  const speciesMatches=scans(t,'especie').filter(m=>{
+    const before=t.slice(0,m.start),em=before.match(/\bem\s+$/u);
+    if(!em)return false;
+    const full={...m,start:m.start-em[0].length};
+    const explicit=/\b(?:pagamento|pago|paguei|pagando|foi|nao|sem)\s+em\s+$/u.test(before)||isolatedSegment(t,full);
+    // A shop ending in "Em Espécie" followed by a separately stated payment
+    // can be a literal establishment. Do not strip it without a payment cue.
+    const otherMethod=knownMethodMatches.some(n=>n.value!=='dinheiro'&&n.start>m.end&&/^[\s]*[,;]/u.test(t.slice(m.end,n.start))&&(isolatedSegment(t,n)||/\b(?:pagamento|pago|paguei)\s+(?:em|no|na|por|via)?\s*$/u.test(t.slice(0,n.start))));
+    return explicit||!otherMethod;
+  }).map(m=>({...m,value:'dinheiro'}));
+  const allMethodRaw=chooseNonNested([...knownMethodMatches,...scans(t,'dinheiro vivo').filter(m=>isolatedSegment(t,m)).map(m=>({...m,value:'dinheiro'})),...speciesMatches,...scans(t,'dinheiro em especie').filter(m=>/^\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))).map(m=>({...m,value:'dinheiro'}))]);
   const methodRaw=allMethodRaw.filter(notWithinAccount);
   const embeddedMethods=allowAccountSelection?allMethodRaw.filter(m=>['credito','debito'].includes(m.value)&&accountShield.some(a=>a.start===m.start&&a.end>m.end&&(/^(?:cartao de )(?:credito|debito)$/u.test(t.slice(m.start,m.end))||/^(?:credito|debito)\s+c6(?:$|\s)/u.test(t.slice(a.start,a.end))))&&/^(?:cartao de )?(?:credito|debito)$/u.test(t.slice(m.start,m.end))):[];
   const spaceCue='no espaco|na area|espaco|destino|lancamento';
@@ -465,6 +509,7 @@ function parseQuickExpense(input,options={}) {
     const accepted=rawMatches.filter(m=>{
       if(negative(m)||postNegative(m))return false;
       if(key==='method'){
+        if(t.slice(m.start,m.end)==='dinheiro em especie'&&/^\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end)))return true;
         if(extendCue(t,m,strongMethodCue).start!==m.start)return true;
         if(extendCue(t,m,bareMethodCue).start!==m.start){
           // A bare preposition can introduce a shop name (e.g. no Pix Market).
@@ -576,6 +621,8 @@ function parseQuickExpense(input,options={}) {
   if(price&&Number.isInteger(price.start)){
     const marker=t.slice(0,price.start).match(/\bvalor\s*:\s*$/u);
     if(marker)used.push({start:price.start-marker[0].length,end:price.start});
+    const spokenLabel=t.slice(0,price.start).match(/^\s*(?:gasto|despesa|compra)\s+de\s*$/u);
+    if(spokenLabel)used.push({start:0,end:price.start});
   }
   // Check unresolved explicit metadata even if a known choice was already selected.
   // An unknown second mention invalidates the affected field rather than becoming merchant text.
@@ -1217,6 +1264,9 @@ function parseQuickExpense(input,options={}) {
      ?[{id:'pessoal',label:'Pessoal '+personOptions[0]}]:[];
     const people=personOptions.map(label=>({id:label,label}));
     const result=parseQuickExpense(raw,{categories,accounts,spaceLabels,people,suggestCategories:true,currentSpace:initial.type,allowAccountSelection:true});const f=result.fields;
+    if(result.issues.some(i=>i.code==='unsupported_expense_intent')){
+     rejectCorrection('O lançamento rápido é para uma despesa avulsa. Para entradas, estornos, várias compras ou divisões, confira no Finance completo. Nenhum campo foi preenchido.',raw);return;
+    }
     if(result.issues.some(i=>i.field==='input')||f.method==='boleto'){
      rejectCorrection('Datas, parcelas, despesas programadas e boleto precisam do formulário próprio. Nenhum campo foi preenchido.',raw);return;
     }
