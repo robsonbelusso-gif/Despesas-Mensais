@@ -350,8 +350,8 @@ function amountMatches(t) {
   return matches.map(m=>{
     if(m.value===null)return m;
     const lead=t.slice(0,m.start),tail=t.slice(m.end);
-    const approxPrefix=/(?:^|[^\p{L}\p{N}_])(?:uns|umas|cerca\s+de|por\s+volta\s+de|mais\s+ou\s+menos|pouco\s+mais\s+de|pouco\s+menos\s+de|mais\s+de|menos\s+de|aproximadamente|quase)\s*$/u.test(lead);
-    const approxSuffix=/^\s+(?:e\s+(?:pouc[oa]s?|alguma\s+coisa|tant[oa]s?|uns\s+quebrados)|mais\s+ou\s+menos|aproximadamente)\b/u.test(tail);
+    const approxPrefix=/(?:^|[^\p{L}\p{N}_])(?:uns|umas|cerca\s+de|por\s+volta\s+de|mais\s+ou\s+menos|pouco\s+mais\s+de|pouco\s+menos\s+de|mais\s+de|menos\s+de|aproximadamente|quase|coisa\s+de|valor\s+aproximado\s+de|em\s+torno\s+de)\s*$/u.test(lead);
+    const approxSuffix=/^\s+(?:e\s+(?:pouc[oa]s?|alguma\s+coisa|tant[oa]s?|uns\s+quebrados)|mais\s+ou\s+menos|aproximadamente)\b/u.test(tail)|| /^\s+(?:por\s+ai|ou\s+coisa\s+assim)\s*(?=$|[,;\n.!?]|\b(?:no|na|nos|nas|em)\s)/u.test(tail)|| /^\s*[,;.!?]\s*(?:e\s+(?:pouc[oa]s?|alguma\s+coisa|tant[oa]s?|uns\s+quebrados)|mais\s+ou\s+menos|aproximadamente|por\s+ai|ou\s+coisa\s+assim)\s*(?=$|[,;\n.!?]|\b(?:no|na|nos|nas|em)\s)/u.test(tail);
     return approxPrefix||approxSuffix?{...m,value:null}:m;
   });
 }
