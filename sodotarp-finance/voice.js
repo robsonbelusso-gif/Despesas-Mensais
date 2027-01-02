@@ -436,6 +436,26 @@ function knownExactMerchantSuffix(merchant,categories,names){
  const exact=candidates.filter(n=>key(n)===suffixNorm);
  return exact.length===1?{to:exact[0],category:edge.category,prefix:edge.text}:null;
 }
+function knownOrderedPayment(merchant,categories,names,t){
+ if(typeof merchant!=='string'||merchant.length>80||!Array.isArray(names)||names.length>35||!names.length)return null;
+ if(/\b(?:estabelecimento|local|loja)\s*:/u.test(t)||/\b(?:nao|sem|nunca|jamais|nem|talvez|acho|achava|acredito|suspeito|imagino|provavelmente|possivelmente|provavel|possivel|improvavel|duvida|lembro|recordo|ou|incerto|incerta|deve|deveria|pode|poderia|sera|seria|prefiro|preferia|queria|evito|evitar|confirmar|confirma|verificar|confere|em\s+tese|se|caso|tanto\s+faz|menos|mais|quase|aproximadamente|desconto|troco|estorno|reembolso|recebi|ganhei|transferencia|cancelar|cancelei|parcelado|parcelas|vezes|saldo|limite|errado|errada|corrigir|corrija|trocar|troque|mudar|mude|retirar|remover|nenhum|nenhuma|nada|impossivel|descarto|dispenso|evite)\b|\?/u.test(t)||/\b(?:dinheiro\s+vivo|credito\s+(?:pessoal|rotativo|consignado)|debito\s+automatico|pix\s+copia\s+e\s+cola)\b/u.test(t))return null;
+ const full=norm(merchant),methods=fixedMatches(full,METHOD),rawMethods=fixedMatches(t,METHOD);
+ if(methods.length!==1||rawMethods.length!==1)return null;
+ const m=methods[0],method=m.value;
+ if(!['credito','debito','pix','dinheiro'].includes(method)||full.slice(m.start,m.end)!==method||t.slice(rawMethods[0].start,rawMethods[0].end)!==method)return null;
+ const without=span=>(merchant.slice(0,span.start)+' '+merchant.slice(span.end)).trim().replace(/\s+/g,' ');
+ const exact=knownExactMerchantSuffix(without(m),categories,names);
+ if(!exact||knownFullMerchant(merchant,names))return null;
+ const cats=choiceMatches(full,categories,true).filter(c=>c.value===exact.category),stores=scans(full,exact.to),valid=new Map();
+ for(const c of cats)for(const name of stores){
+  if(overlaps(c,m)||overlaps(name,m)||overlaps(c,name))continue;
+  const spans=[c,m,name].sort((a,b)=>a.start-b.start);
+  if(!/^\s*$/u.test(full.slice(0,spans[0].start))||!/^\s+$/u.test(full.slice(spans[0].end,spans[1].start))||!/^\s+$/u.test(full.slice(spans[1].end,spans[2].start))||!/^\s*$/u.test(full.slice(spans[2].end)))continue;
+  if(knownFullMerchant(without(c),names))continue;
+  valid.set(c.start+':'+c.end+':'+name.start+':'+name.end,{...exact,method,text:merchant.slice(m.start,m.end)});
+ }
+ return valid.size===1?[...valid.values()][0]:null;
+}
 function parseQuickExpense(input,options={}) {
   const {categories=[],accounts=[],spaceLabels=[],people=[],merchantNames=[],suggestCategories=false,currentSpace=null,allowAccountSelection=false}=options&&typeof options==='object'?options:{};
   const keys=options&&Object.hasOwn(options,'people')&&Array.isArray(people)?[...KEYS,'personId']:KEYS;
@@ -783,7 +803,12 @@ function parseQuickExpense(input,options={}) {
   if(merchant&&merchant.length<=120&&!/^\d+$/.test(merchant)&&/[\p{L}]/u.test(merchant)&&!conflict) {
     fields.merchant=merchant;provenance.merchant={confidence:'candidate',text:merchant,start:null,end:null};
     const known=suggestCategories&&!/\b(?:estabelecimento|local|loja)\s*:/u.test(t)&&!issues.some(i=>i.field==='categoryId'&&i.code!=='unconfirmed_merchant_overlap')?knownExactMerchantSuffix(merchant,categories,merchantNames):null;
-    if(known&&(!fields.categoryId||fields.categoryId===known.category)){
+    const ordered=suggestCategories&&Number.isSafeInteger(fields.amountCents)&&fields.amountCents>0&&!fields.method&&!fields.accountId&&issues.every(i=>i.field==='categoryId'&&i.code==='unconfirmed_merchant_overlap')?knownOrderedPayment(merchant,categories,merchantNames,t):null;
+    if(ordered&&(!fields.categoryId||fields.categoryId===ordered.category)){
+      if(!fields.categoryId){fields.categoryId=ordered.category;provenance.categoryId={confidence:'suggested',text:ordered.prefix,start:null,end:null};}
+      fields.merchant=ordered.to;provenance.merchant={confidence:'known-name',text:merchant,start:null,end:null};
+      fields.method=ordered.method;provenance.method={confidence:'known-name-context',text:ordered.text,start:null,end:null};
+    }else if(known&&(!fields.categoryId||fields.categoryId===known.category)){
       if(!fields.categoryId){fields.categoryId=known.category;provenance.categoryId={confidence:'suggested',text:known.prefix,start:null,end:null};}
       fields.merchant=known.to;provenance.merchant={confidence:'known-name',text:merchant,start:null,end:null};
     } else if(suggestCategories&&!fields.categoryId&&!issues.some(i=>i.field==='categoryId'&&i.code!=='unconfirmed_merchant_overlap')){
@@ -1540,6 +1565,7 @@ function parseQuickExpense(input,options={}) {
     if(result.provenance.accountId?.confidence==='current-space'&&a&&card.value===a.label)segments.push('Cartão sugerido no espaço atual; confira.');
     if(accountSelection)segments.push('Não escolhi o cartão/conta. Selecione uma opção autorizada do espaço atual.');
     if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId)segments.push('Categoria sugerida: '+cat.options[cat.selectedIndex].textContent+'. Confira.');
+    if(result.provenance.method?.confidence==='known-name-context'&&method.value===METHOD_LABEL[f.method]&&isUntouched(method))segments.push('Revise a forma de pagamento sugerida pelo contexto; escolha o cartão, se necessário.');
     if(result.provenance.merchant?.confidence==='known-name'&&merchant.value===f.merchant&&isUntouched(merchant))segments.push('Revise o estabelecimento sugerido a partir de um nome já usado; em Ajustar, pode manter o texto completo.');
     if(removed)segments.push('Atualizei as sugestões da frase anterior.');
     if(existing.length)segments.push('Mantive os campos já preenchidos; revise '+[...new Set(existing)].join(', ')+'.');
