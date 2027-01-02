@@ -928,12 +928,37 @@ function parseQuickExpense(input,options={}) {
   }
   const optionLabel=node=>node.selectedOptions?.[0]?.textContent?.trim()||node.value||'A conferir';
   const dateLabel=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('/'):value||'A conferir';
+  function knownMerchantSpelling(from,trimmed,favorites,recent){
+   const safeName=value=>typeof value==='string'&&value.trim().length>=4&&value.trim().length<=80&&!/[\p{Cc}\uFFFD]/u.test(value)&&/[\p{L}]/u.test(value);
+   const variants=[from,trimmed].filter(safeName).map(x=>norm(x.trim()));
+   if(!variants.length||!Array.isArray(favorites)||favorites.length>30||!Array.isArray(recent)||recent.length>5)return null;
+   const names=[];
+   for(const [list,source] of [[favorites,'favorito'],[recent,'lançamento recente']])for(const value of list)if(safeName(value))names.push({to:value.trim(),source});
+   if(names.some(n=>variants.includes(norm(n.to))))return null;
+   const repeatedDifference=(left,right)=>{let a=Array.from(left),b=Array.from(right);if(a.length>b.length)[a,b]=[b,a];if(b.length!==a.length+1)return false;return b.some((ch,i)=>/\p{L}/u.test(ch)&&(b[i-1]===ch||b[i+1]===ch)&&a.join('')===[...b.slice(0,i),...b.slice(i+1)].join(''));};
+   const matches=new Map();for(const entry of names)if(variants.some(from=>repeatedDifference(from,norm(entry.to)))&&!matches.has(entry.to))matches.set(entry.to,entry);
+   return matches.size===1?[...matches.values()][0]:null;
+  }
   function merchantTrimChoice(){
    if(!summaryActive()||summaryAdjusting||mode!=='preview'||locked()||nativeSaving()||apply.disabled||!scope()||!draftScope||summaryProblems().length||mustReview()||phrase.value!==lastAppliedPhrase||!suggestedCategory||cat.value!==suggestedCategory||typeof suggestedMerchantPrefix!=='string'||!suggestedMerchantPrefix.trim()||!isUntouched(merchant)||merchant.disabled)return null;
    const from=merchant.value.trim(),m=scans(norm(from),suggestedMerchantPrefix).find(x=>x.start===0&&/^\s/u.test(from.slice(x.end)));
    if(!m)return null;
    const to=from.slice(m.end).trim();
    return to&&to.length<=80&&/[\p{L}]/u.test(to)?{from,to,category:suggestedCategory,epoch:scopeEpoch}:null;
+  }
+  function merchantNameChoice(){
+   const trim=merchantTrimChoice();
+   if(!summaryActive()||summaryAdjusting||mode!=='preview'||locked()||nativeSaving()||apply.disabled||!draftScope||summaryProblems().length||mustReview()||phrase.value!==lastAppliedPhrase||!isUntouched(merchant)||merchant.disabled)return trim;
+   const current=scope();
+   if(!current?.uid||typeof Auth==='undefined'||typeof Auth.getUserId!=='function'||Auth.getUserId()!==current.uid||typeof Store==='undefined'||typeof Store._isRemote!=='function'||!Store._isRemote()||Store._readFailed!==false)return trim;
+   const favorites=typeof financePreferences!=='undefined'&&typeof preferenceContext!=='undefined'&&preferenceContext?.user_id===current.uid&&preferenceContext.workspace_id===current.workspace&&Array.isArray(financePreferences?.favoritos)?financePreferences.favoritos.length<=30?financePreferences.favoritos.map(item=>item?.local):null:[];
+   const recent=typeof financeRecentMerchantNames==='function'?financeRecentMerchantNames(current):[];
+   const from=merchant.value.trim(),found=knownMerchantSpelling(from,trim?.to,favorites,recent);
+   if(!found)return trim;
+   let to=found.to;
+   if(trim){const m=scans(norm(to),suggestedMerchantPrefix).find(x=>x.start===0&&/^\s/u.test(to.slice(x.end)));if(m)to=to.slice(m.end).trim();else if(Math.abs(Array.from(norm(to)).length-Array.from(norm(trim.to)).length)!==1)return trim;if(norm(to)===norm(trim.to))return trim;}
+   if(!to||to.length>80||!/[\p{L}]/u.test(to))return trim;
+   return {from,to,category:cat.value,epoch:scopeEpoch,source:found.source};
   }
   function renderSummary(){
    if(!summaryEnabled)return;
@@ -963,14 +988,15 @@ function parseQuickExpense(input,options={}) {
    if(suggestedCategory&&cat.value===suggestedCategory)warnings.push('Categoria sugerida; confira.');
    const interpretation=previewStatus.textContent||'';
    for(const part of interpretation.split(/(?<=\.)\s+/u))if(/^(?:Mantive|Não escolhi|Revise|Falta conferir|Cartão sugerido)/u.test(part))warnings.push(part);
-   const warningTexts=[...new Set(warnings.filter(Boolean))],choice=merchantTrimChoice(),warningSignature=JSON.stringify([warningTexts,choice]);
+   const warningTexts=[...new Set(warnings.filter(Boolean))],choice=merchantNameChoice(),warningSignature=JSON.stringify([warningTexts,choice]);
    if(summaryWarnings.dataset.signature!==warningSignature){
     summaryWarnings.dataset.signature=warningSignature;summaryWarnings.replaceChildren();
     if(warningTexts.length){const list=document.createElement('ul');for(const msg of warningTexts){const item=document.createElement('li');item.textContent=msg;list.append(item);}summaryWarnings.append(list);}
     if(choice){
-     const button=document.createElement('button');button.type='button';button.className='btn-ghost';button.textContent='Usar só “'+choice.to+'” no local';
+     const button=document.createElement('button');button.type='button';button.className='btn-ghost';button.textContent=choice.source?'Usar “'+choice.to+'” no local':'Usar só “'+choice.to+'” no local';
+     if(choice.source){button.title='Nome já usado em '+choice.source;button.setAttribute('aria-label',button.textContent+' — nome já usado em '+choice.source);}
      button.addEventListener('click',()=>{
-      const now=merchantTrimChoice();
+      const now=merchantNameChoice();
       if(!button.isConnected||!now||JSON.stringify(now)!==JSON.stringify(choice))return;
       merchant.value=choice.to;autoValues.delete(merchant);suggestedMerchantPrefix=null;
       try{filling=true;merchant.dispatchEvent(new Event('input',{bubbles:true}));}finally{filling=false;}
