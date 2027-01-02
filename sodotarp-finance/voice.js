@@ -343,7 +343,17 @@ function amountMatches(t) {
     }
   }
   if(/^\s*\d+\s*$/.test(t)) { const m=t.match(/\d+/); out.push({start:m.index,end:m.index+m[0].length,value:numeric(m[0])}); }
-  return chooseNonNested([...out,...joinedAmountGuards(t,out)]);
+  const matches=chooseNonNested([...out,...joinedAmountGuards(t,out)]);
+  // A spoken estimate is not an exact price. Restrict the prefix to the
+  // adjacent monetary span. A name touching the price without a separator
+  // may itself be ambiguous; require confirmation instead of guessing.
+  return matches.map(m=>{
+    if(m.value===null)return m;
+    const lead=t.slice(0,m.start),tail=t.slice(m.end);
+    const approxPrefix=/(?:^|[^\p{L}\p{N}_])(?:uns|umas|cerca\s+de|por\s+volta\s+de|mais\s+ou\s+menos|pouco\s+mais\s+de|pouco\s+menos\s+de|mais\s+de|menos\s+de|aproximadamente|quase)\s*$/u.test(lead);
+    const approxSuffix=/^\s+(?:e\s+(?:pouc[oa]s?|alguma\s+coisa|tant[oa]s?|uns\s+quebrados)|mais\s+ou\s+menos|aproximadamente)\b/u.test(tail);
+    return approxPrefix||approxSuffix?{...m,value:null}:m;
+  });
 }
 function choiceMatches(t, choices,keepNested=false) {
   const out=[];
