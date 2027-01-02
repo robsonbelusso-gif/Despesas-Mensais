@@ -90,6 +90,21 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
 #quick-entry-announcement summary::before{content:"▸";margin-right:6px}
 #quick-entry-announcement details[open] summary::before{content:"▾"}
 #quick-entry-announcement code{font-size:.82rem;overflow-wrap:anywhere;word-break:break-word}
+
+/* Icon-only dialog: no navigation and no interaction with expense fields. */
+.quick-icon-open[hidden],.quick-icon-fallback[hidden]{display:none!important}
+.quick-icon-open{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:#0645ad;text-decoration:underline;font:inherit;font-weight:650;cursor:pointer}
+.quick-icon-open:focus-visible,.quick-icon-dialog button:focus-visible,.quick-icon-dialog a:focus-visible{outline:2px solid #a84608;outline-offset:3px}
+.quick-icon-dialog{width:min(420px,calc(100% - 24px));max-width:100%;max-height:calc(100vh - 32px);max-height:calc(100dvh - max(16px,env(safe-area-inset-top,0px)) - max(16px,env(safe-area-inset-bottom,0px)));overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:16px;padding:16px;color:var(--ink);background:var(--card);box-sizing:border-box}
+.quick-icon-dialog:not([open]){display:none!important}
+.quick-icon-dialog::backdrop{background:rgba(24,24,24,.55)}
+.quick-icon-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;background:var(--card);z-index:1;padding-bottom:4px}
+.quick-icon-dialog h2{margin:0;font-size:1.12rem;min-width:0}
+.quick-icon-dialog p{font-size:.88rem;line-height:1.45;margin:8px 0;overflow-wrap:anywhere}
+.quick-icon-dialog img{display:block;width:min(100%,224px);height:auto;aspect-ratio:1;margin:12px auto;border-radius:18px;-webkit-touch-callout:default;user-select:auto}
+.quick-icon-dialog .quick-icon-dialog-links{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.quick-icon-dialog .quick-icon-dialog-links a{display:inline-flex;align-items:center;min-height:44px;font-size:.86rem;overflow-wrap:anywhere}
+.quick-icon-dialog .quick-icon-close{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:44px;min-width:76px;padding:6px 12px;text-align:center}
 </style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="onboarding.css?v=1"><script src="onboarding.js?v=1-context1" defer></script><link rel="stylesheet" href="design-dashboard-v4.css?v=1" media="screen">
 </head>
 <body data-page="dashboard">
@@ -134,7 +149,8 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
     <p>Lance por voz, texto ou passo a passo em uma tela rápida, sem precisar abrir o menu do Finance.</p>
     <div class="quick-announcement-links">
       <a href="lancar.html?atalho=1">Abrir lançamento rápido</a>
-      <a href="icons/registrar-gasto-recibo-mais.png" download="Registrar-Gasto.png">Baixar ícone</a>
+      <button id="quick-icon-open" class="quick-icon-open" type="button" aria-haspopup="dialog" aria-controls="quick-icon-dialog" hidden>Baixar ícone</button>
+          <a id="quick-icon-fallback" class="quick-icon-fallback" href="icons/registrar-gasto-recibo-mais.png" download="Registrar-Gasto.png" target="_blank" rel="noopener">Baixar ícone em nova aba</a>
     </div>
     <details>
       <summary>Como criar o atalho no celular</summary>
@@ -142,6 +158,17 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
       <p><strong>Android:</strong> abra o mesmo link no Chrome. No menu ⋮, procure Adicionar à tela inicial e escolha Criar atalho, se disponível (não instalar o app inteiro). Use o ícone baixado se o seu launcher permitir personalizar atalhos.</p>
       <p>Se não estiver conectado no navegador, entre normalmente no Finance e abra o atalho novamente.</p>
     </details>
+      <dialog id="quick-icon-dialog" class="quick-icon-dialog" aria-labelledby="quick-icon-dialog-title" aria-describedby="quick-icon-dialog-help">
+        <div class="quick-icon-dialog-head"><h2 id="quick-icon-dialog-title">Ícone Registrar gasto</h2><button id="quick-icon-close" class="btn quick-icon-close" type="button">Fechar</button></div>
+        <p id="quick-icon-dialog-help">No iPhone, toque e segure na imagem e escolha salvar em Fotos, se essa opção aparecer. Depois, feche esta janela para voltar ao Finance.</p>
+        <img id="quick-icon-dialog-image" data-src="icons/registrar-gasto-recibo-mais.png" alt="Ícone laranja Registrar gasto, com recibo e sinal de mais" width="1024" height="1024">
+        <p id="quick-icon-dialog-error" role="status" hidden>Não consegui mostrar a imagem aqui. Use Abrir PNG em nova aba.</p>
+        <div class="quick-icon-dialog-links">
+          <a href="icons/registrar-gasto-recibo-mais.png" download="Registrar-Gasto.png" target="_blank" rel="noopener">Baixar PNG em nova aba</a>
+          <a href="icons/registrar-gasto-recibo-mais.png" target="_blank" rel="noopener">Abrir PNG em nova aba</a>
+        </div>
+        <p>Se o navegador abrir outra aba, feche essa aba para retornar ao Finance.</p>
+      </dialog>
   </aside>
 
   <section class="card" id="casal-setup-entry" hidden>
@@ -446,5 +473,42 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
   <a href="relatorio.html" data-nav="relatorio"><span>Relatório</span></a>
   <a href="https://t.me/sodotarpfinance_bot" data-nav="telegram" target="_blank" rel="noopener"><span>Bot</span></a>
 </nav>
+
+<script>
+/* Local, progressively enhanced static icon viewer. No popup script or storage. */
+(function(){
+ "use strict";
+ const opener=document.getElementById("quick-icon-open");
+ const fallback=document.getElementById("quick-icon-fallback");
+ const dialog=document.getElementById("quick-icon-dialog");
+ const image=document.getElementById("quick-icon-dialog-image");
+ const close=document.getElementById("quick-icon-close");
+ const error=document.getElementById("quick-icon-dialog-error");
+ const owner=opener?.closest("#quick-entry-announcement,#lancamento-rapido");
+ if(!opener||!fallback||!dialog||!image||!close||!owner||typeof dialog.showModal!=="function"||typeof dialog.close!=="function")return;
+ const available=()=>!owner.hidden&&!document.body.inert&&opener.isConnected&&!opener.closest("[hidden]");
+ opener.hidden=false;fallback.hidden=true;
+ opener.addEventListener("click",()=>{
+  if(!available()||dialog.open)return;
+  try{
+   dialog.showModal();
+   if(!image.getAttribute("src"))image.src=image.dataset.src;
+   try{close.focus({preventScroll:true});}catch{close.focus();}
+  }catch{
+   // Direct same-origin, explicitly new-tab fallback if this browser cannot show the panel.
+   if(dialog.open)dialog.close();
+   opener.hidden=true;fallback.hidden=false;
+   if(!owner.hidden&&!document.body.inert)fallback.focus();
+  }
+ });
+ image.addEventListener("error",()=>{if(error)error.hidden=false;});
+ close.addEventListener("click",()=>{if(dialog.open)dialog.close();});
+ dialog.addEventListener("cancel",event=>{event.preventDefault();if(dialog.open)dialog.close();});
+ dialog.addEventListener("close",()=>{if(available())try{opener.focus({preventScroll:true});}catch{opener.focus();}});
+ const observer=new MutationObserver(()=>{if(dialog.open&&!available())dialog.close();});
+ observer.observe(owner,{attributes:true,attributeFilter:["hidden"]});
+ observer.observe(document.body,{attributes:true,attributeFilter:["inert"]});
+})();
+</script>
 </body>
 </html>
