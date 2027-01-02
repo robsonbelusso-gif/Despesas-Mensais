@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20270102-icone1">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20270102-conferencia1">
 <style>
 /* Icon-only dialog: no navigation and no interaction with expense fields. */
 .quick-icon-open[hidden],.quick-icon-fallback[hidden]{display:none!important}
@@ -119,6 +119,21 @@
       <p id="quick-step-message" class="muted" role="status"></p>
       <div id="quick-step-options" role="group" aria-labelledby="quick-step-question"></div>
     </div>
+    <section id="quick-summary" aria-labelledby="quick-summary-title" hidden>
+      <h3 id="quick-summary-title">Resumo do gasto</h3>
+      <dl id="quick-summary-fields"></dl>
+      <div id="quick-summary-warnings" role="status" aria-live="polite" hidden></div>
+      <p id="quick-summary-native-message" role="status" hidden></p>
+      <div id="quick-summary-actions">
+        <button id="quick-summary-confirm" class="btn" type="button">Confirmar gasto</button>
+        <button id="quick-summary-adjust" class="btn-ghost" type="button">Ajustar</button>
+      </div>
+    </section>
+    <section id="quick-summary-editor" aria-labelledby="quick-summary-editor-title" hidden>
+      <h3 id="quick-summary-editor-title" tabindex="-1">O que deseja ajustar?</h3>
+      <p class="muted">Escolha um campo ou edite os dados abaixo.</p>
+      <div id="quick-summary-editor-fields"></div>
+    </section>
     <form id="gasto-form">
       <div class="row quick-step-value-local">
         <div class="gasto-valor"><label for="f-valor">Valor (R$) — ex.: 45,90</label>
@@ -162,6 +177,7 @@
       <button class="login-secondary-link" id="favorite-save" type="button">Salvar como favorito</button>
       <p id="form-msg" role="status"></p>
     </form>
+    <button id="quick-summary-return" type="button" class="btn" hidden>Voltar à conferência</button>
     <div id="quick-step-navigation" hidden>
       <button id="quick-step-back" type="button" class="btn-ghost">Voltar</button>
       <button id="quick-step-next" type="button" class="btn">Avançar</button>
@@ -196,7 +212,7 @@
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261227-conferencia-lista1"></script>
 <script src="finance-tools.js?v=20261226-busca-reabrir1"></script>
-<script src="voice.js?v=20270102-cartao1"></script>
+<script src="voice.js?v=20270102-conferencia1"></script>
 <script src="experience.js?v=20261222-categoria1-form1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>

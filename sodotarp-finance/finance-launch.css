@@ -160,3 +160,30 @@ body[data-quick-shortcut="1"] #quick-native-secondary{display:none!important}
 .quick-shortcut-icon details summary::before{content:"▸";margin-right:6px}
 .quick-shortcut-icon details[open] summary::before{content:"▾"}
 .quick-shortcut-icon details p{margin:0 0 4px;font-size:.82rem;line-height:1.4}
+
+/* Shortcut confirmation is a receipt; the original native form opens only for adjustments. */
+#quick-summary[hidden],#quick-summary-editor[hidden],#quick-summary-return[hidden],#quick-summary-warnings[hidden],#quick-summary-native-message[hidden]{display:none!important}
+#quick-summary{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);min-width:0}
+#quick-summary h3,#quick-summary-editor h3{font-size:1rem;margin:0 0 8px}
+#quick-summary-fields{display:grid;grid-template-columns:minmax(84px,.8fr) minmax(0,1.25fr);gap:0;margin:0}
+#quick-summary-fields dt,#quick-summary-fields dd{margin:0;padding:5px 0;border-bottom:1px solid var(--line);font-size:.88rem;overflow-wrap:anywhere;min-width:0}
+#quick-summary-fields dt{color:var(--muted);font-weight:600}
+#quick-summary-fields dd{text-align:right;font-weight:650;padding-left:8px}
+#quick-summary-fields dd:nth-of-type(1){font-size:1.32rem;color:var(--ink)}
+#quick-summary-warnings{font-size:.82rem;line-height:1.4;color:#843b13;margin:8px 0}
+#quick-summary-warnings ul{margin:0;padding-left:18px}
+#quick-summary-native-message{font-size:.85rem;line-height:1.4;overflow-wrap:anywhere;margin:8px 0;color:var(--muted)}
+#quick-summary-actions{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.8fr);gap:8px;margin-top:10px}
+#quick-summary-actions button{min-height:48px;white-space:normal;overflow-wrap:anywhere}
+#quick-summary-confirm:disabled{opacity:.6;cursor:not-allowed}
+#quick-summary-editor{margin:8px 0 12px}
+#quick-summary-editor-fields{display:flex;flex-wrap:wrap;gap:6px}
+#quick-summary-editor-fields button{min-height:44px;padding:5px 9px;font-size:.84rem}
+#quick-summary-return{width:100%;min-height:48px;margin:12px 0}
+body[data-quick-summary="receipt"] #quick-native-toggle,
+body[data-quick-summary="receipt"] #quick-native-preview-status,
+body[data-quick-summary="receipt"] #quick-step-head,
+body[data-quick-summary="receipt"] #quick-step-navigation,
+body[data-quick-summary="receipt"] #quick-native-open-full,
+body[data-quick-summary="adjust"] #gasto-form>button[type=submit]{display:none!important}
+body[data-quick-summary="receipt"] #quick-native-preview-tools:not(:has(#quick-native-review:not([hidden]))){display:none!important}

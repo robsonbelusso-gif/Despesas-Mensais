@@ -609,14 +609,16 @@ function parseQuickExpense(input,options={}) {
   const shortcut=params.getAll('atalho').join(',')==='1';
   const stepHead=$('quick-step-head'),stepProgress=$('quick-step-progress'),stepQuestion=$('quick-step-question'),stepMessage=$('quick-step-message'),stepOptions=$('quick-step-options'),stepNavigation=$('quick-step-navigation'),stepBack=$('quick-step-back'),stepNext=$('quick-step-next');
   const manualWizard=shortcut&&stepHead&&stepProgress&&stepQuestion&&stepMessage&&stepOptions&&stepNavigation&&stepBack&&stepNext;
-  let wizardStep=null;
+  let wizardStep=null,summaryAdjusting=false,summarySubmitArmed=false;
+  const summary=$('quick-summary'),summaryFields=$('quick-summary-fields'),summaryWarnings=$('quick-summary-warnings'),summaryNativeMessage=$('quick-summary-native-message'),summaryConfirm=$('quick-summary-confirm'),summaryAdjust=$('quick-summary-adjust'),summaryEditor=$('quick-summary-editor'),summaryEditorFields=$('quick-summary-editor-fields'),summaryReturn=$('quick-summary-return');
+  const summaryEnabled=Boolean(shortcut&&summary&&summaryFields&&summaryWarnings&&summaryNativeMessage&&summaryConfirm&&summaryAdjust&&summaryEditor&&summaryEditorFields&&summaryReturn);
   const full=$('quick-native-open-full');
   if(shortcut&&full){document.body.dataset.quickShortcut='1';full.hidden=false;if(manualWizard){manual.textContent='Lançar passo a passo';title.after(manual);}}
   let mode='compose',nativeSubmission=false,lastAppliedPhrase=null,filling=false,suggestedCategory=null,pendingAccountSelection=false;
   const confirmAccount=$('quick-account-confirm');
   const autoValues=new Map(),notes=new Map();
   const normalOnly=['launch-choices','launch-shortcuts-link','launch-shortcuts','launch-recent','launch-legacy-help','favorite-save'].map($).filter(Boolean);
-  const showText=message=>{status.textContent=message;previewStatus.textContent=message;};
+  const showText=message=>{status.textContent=message;previewStatus.textContent=message;renderSummary();};
   function clearNotes(){
    for(const [node,entry] of notes){
     entry.note.remove();node.classList.remove('quick-needs-review');
@@ -636,7 +638,7 @@ function parseQuickExpense(input,options={}) {
    }
   }
   function renderNotes(){
-   renderAccountSelection();clearNotes();if(mode!=='preview')return;
+   renderAccountSelection();clearNotes();if(mode!=='preview'){renderSummary();return;}
    const requirements=[
     [amount,!Number.isFinite(manualEntryAmount(amount.value)),'Informe o valor.'],
     [merchant,!merchant.value.trim(),'Informe o estabelecimento.'],
@@ -656,9 +658,10 @@ function parseQuickExpense(input,options={}) {
     if(missing){node.classList.add('quick-needs-review');node.setAttribute('aria-invalid','true');}
     notes.set(node,{note,beforeDescription,beforeInvalid});
    }
+   renderSummary();
   }
   function showMode(next,scroll=false){
-   mode=next;document.body.dataset.quickMode=next;if(next!=='manual')wizardStep=null;
+   mode=next;document.body.dataset.quickMode=next;summaryAdjusting=false;summarySubmitArmed=false;if(next!=='manual')wizardStep=null;
    panel.hidden=next!=='compose';form.hidden=next==='compose';
    previewTools.hidden=next==='compose';secondary.hidden=next==='manual';
    manual.hidden=next==='manual';other.hidden=next!=='compose';
@@ -676,7 +679,7 @@ function parseQuickExpense(input,options={}) {
   const nativeSaving=()=>nativeSubmission&&submit.disabled;
   const fullLink=full?.querySelector('a');
   fullLink?.addEventListener('click',event=>{if(nativeSaving())event.preventDefault();});
-  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram'),stepBack,stepNext])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));if(wizardStep)renderWizard();renderAccountSelection();};
+  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram'),stepBack,stepNext])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));if(wizardStep)renderWizard();renderAccountSelection();renderSummary();};
   new MutationObserver(updateModeControls).observe(submit,{attributes:true,attributeFilter:['disabled']});
   const lockedBase=()=>form._readOnlyManualExpense||form._manualExpenseEdit||form.dataset.repeatSource||submit.disabled;
   const locked=()=>lockedBase()||$('f-interna')?.checked;
@@ -691,9 +694,9 @@ function parseQuickExpense(input,options={}) {
   const refreshReview=(updateStatus=true)=>{
    const current=scope(),pending=mustReview();
    review.hidden=!pending||Boolean(wizardStep&&wizardStep!=='review');review.disabled=!current||Boolean(lockedBase())||apply.disabled||Boolean(wizardStep&&wizardStep!=='review');
-   if(!pending)return;
+   if(!pending){renderSummary();return;}
    review.textContent=current?'Confirmar destino '+SPACE_LABEL[current.type]:'Aguardar espaço';
-   if(updateStatus)showText(wizardStep&&wizardStep!=='review'?'O espaço mudou. Confira as opções do espaço atual e confirme o destino na última etapa.':guardText());
+   if(updateStatus)showText(wizardStep&&wizardStep!=='review'?'O espaço mudou. Confira as opções do espaço atual e confirme o destino na última etapa.':guardText());else renderSummary();
   };
   const tell=message=>{if(mustReview()){refreshReview(false);showText(message+' '+guardText());}else showText(message);};
   const clearGuardMessage=()=>{const output=$('form-msg');if(output&&guardMessage&&output.textContent===guardMessage)output.textContent='';guardMessage='';};
@@ -713,6 +716,107 @@ function parseQuickExpense(input,options={}) {
    const chosen=entryCardByLabel(value);
    return Boolean(chosen&&entryCardForPolicy(policy,chosen));
   }
+  function summaryActive(){return summaryEnabled&&(mode==='preview'||mode==='manual'&&wizardStep==='review');}
+  function summaryProblems(){
+   const out=[],current=scope(),value=manualEntryAmount(amount.value),payment=method.value,invoice=$('f-fatura-confirmada');
+   if(!current)out.push('Aguarde o espaço atual carregar.');
+   if(mustReview())out.push('Confirme o destino atual antes de lançar.');
+   if(!Number.isFinite(value)||value<=0)out.push('Informe o valor.');
+   if(!merchant.value.trim())out.push('Informe o estabelecimento.');
+   if(!choices(cat).includes(cat.value)||!validExpenseCategory(cat.value))out.push('Escolha a categoria.');
+   if(!choices(method).includes(payment)||!['Pix','Débito','Crédito','Dinheiro'].includes(payment))out.push('Escolha a forma de pagamento.');
+   if(pendingAccountSelection)out.push('Escolha ou confirme o cartão/conta em Ajustar.');
+   if(current&&(payment==='Crédito'||payment==='Débito'&&card.value)&&!wizardCardAllowed(card.value))out.push('Escolha um cartão/conta autorizado ou aguarde a conferência.');
+   if(!manualEntryDate(date.value))out.push('Confira a data.');
+   if(!choices(person).includes(person.value)||!nomesDoEspaco.includes(person.value))out.push('Escolha quem gastou.');
+   if($('f-interna')?.checked)out.push('Transferência interna: em Ajustar, desmarque para lançar uma despesa ou escolha Abrir Finance completo.');
+   if(invoice&&!invoice.disabled&&invoice.value&&!confirmedInvoiceMonth({data:date.value,pagamento:payment,fatura_confirmada_mes:invoice.value}))out.push('Confira o mês da fatura.');
+   if(Array.from(form.elements).some(node=>node.willValidate&&!node.validity.valid)&&!out.length)out.push('Confira os campos obrigatórios em Ajustar.');
+   return [...new Set(out)];
+  }
+  const optionLabel=node=>node.selectedOptions?.[0]?.textContent?.trim()||node.value||'A conferir';
+  const dateLabel=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('/'):value||'A conferir';
+  function renderSummary(){
+   if(!summaryEnabled)return;
+   const active=summaryActive();
+   if(!active){summary.hidden=true;summaryEditor.hidden=true;summaryReturn.hidden=true;delete document.body.dataset.quickSummary;form.hidden=mode==='compose';return;}
+   const editing=summaryAdjusting;
+   document.body.dataset.quickSummary=editing?'adjust':'receipt';
+   summary.hidden=editing;summaryEditor.hidden=!editing;summaryReturn.hidden=!editing;form.hidden=!editing;
+   const current=scope(),payment=method.value,invoice=$('f-fatura-confirmada'),value=manualEntryAmount(amount.value);
+   const rows=[
+    ['Valor',Number.isFinite(value)&&value>0?brl(value):'A conferir'],
+    ['Local',merchant.value.trim()||'A conferir'],
+    ['Categoria',cat.value?optionLabel(cat):'A conferir'],
+    ['Pagamento',payment?optionLabel(method):'A conferir']
+   ];
+   if(payment==='Crédito'||payment==='Débito')rows.push(['Cartão / conta',card.value?optionLabel(card):payment==='Débito'?'Sem conta indicada':'A conferir']);
+   rows.push(['Espaço',current?SPACE_LABEL[current.type]:'A conferir'],['Data',dateLabel(date.value)],['Quem gastou',person.value?optionLabel(person):'A conferir']);
+   if($('f-interna')?.checked)rows.push(['Tipo','Transferência interna (não entra nas despesas)']);
+   if(invoice&&!invoice.disabled)rows.push(['Mês da fatura',invoice.value?invoice.value.split('-').reverse().join('/'):'Calculado pelo ciclo']);
+   const rowSignature=JSON.stringify(rows);
+   if(summaryFields.dataset.signature!==rowSignature){
+    summaryFields.dataset.signature=rowSignature;summaryFields.replaceChildren();
+    for(const [label,text] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=text;summaryFields.append(dt,dd);}
+   }
+   const problems=summaryProblems(),warnings=[...problems];
+   const cycle=$('gasto-ciclo-aviso')?.textContent?.trim();if(cycle)warnings.push(cycle);
+   if(suggestedCategory&&cat.value===suggestedCategory)warnings.push('Categoria sugerida; confira.');
+   const interpretation=previewStatus.textContent||'';
+   for(const part of interpretation.split(/(?<=\.)\s+/u))if(/^(?:Mantive|Não escolhi|Revise|Falta conferir|Cartão sugerido|Categoria sugerida)/u.test(part))warnings.push(part);
+   const warningTexts=[...new Set(warnings.filter(Boolean))],warningSignature=JSON.stringify(warningTexts);
+   if(summaryWarnings.dataset.signature!==warningSignature){summaryWarnings.dataset.signature=warningSignature;summaryWarnings.replaceChildren();if(warningTexts.length){const list=document.createElement('ul');for(const msg of warningTexts){const item=document.createElement('li');item.textContent=msg;list.append(item);}summaryWarnings.append(list);}}
+   summaryWarnings.hidden=!warningTexts.length;
+   const nativeMessage=$('form-msg')?.textContent?.trim()||'';
+   if(summaryNativeMessage.textContent!==nativeMessage)summaryNativeMessage.textContent=nativeMessage;
+   summaryNativeMessage.hidden=!nativeMessage;
+   const busy=nativeSaving()||submit.disabled;
+   summaryConfirm.disabled=editing||busy||problems.length>0;
+   summaryConfirm.textContent=nativeSaving()?'Salvando…':'Confirmar gasto';
+   summaryAdjust.disabled=busy;summaryReturn.disabled=busy;
+   const editorFields=[['Valor',amount],['Local',merchant],['Categoria',cat],['Pagamento',method],['Cartão / conta',card],['Data',date],['Quem gastou',person],['Mês da fatura',invoice],['Transferência interna',$('f-interna')]].filter(([,node])=>node&&!node.disabled&&!node.closest('[hidden]'));
+   // While the receipt hides the form, retain the editor list until it is opened.
+   if(editing){
+    const signature=editorFields.map(([label,node])=>label+'|'+node.id).join('\n');
+    if(summaryEditorFields.dataset.signature!==signature){
+     summaryEditorFields.dataset.signature=signature;summaryEditorFields.replaceChildren();
+     for(const [label,node] of editorFields){const button=document.createElement('button');button.type='button';button.className='btn-ghost';button.textContent=label;button.addEventListener('click',()=>{if(summaryAdjusting&&!submit.disabled&&!node.disabled&&!node.closest('[hidden]')){try{node.focus({preventScroll:false});}catch{node.focus();}}});summaryEditorFields.append(button);}
+    }
+   }
+  }
+  function openSummaryEditor(focus=true){
+   if(!summaryActive()||submit.disabled)return;
+   summaryAdjusting=true;summarySubmitArmed=false;renderSummary();
+   if(focus)$('quick-summary-editor-title')?.focus({preventScroll:false});
+  }
+  if(summaryEnabled){
+   summaryAdjust.addEventListener('click',()=>openSummaryEditor());
+   summaryReturn.addEventListener('click',()=>{
+    if(!summaryActive()||submit.disabled)return;
+    summaryAdjusting=false;summarySubmitArmed=false;renderSummary();
+    if(summaryConfirm.disabled)summaryAdjust.focus({preventScroll:false});else summaryConfirm.focus({preventScroll:false});
+   });
+   summaryConfirm.addEventListener('click',()=>{
+    if(!summaryActive()||summaryAdjusting||submit.disabled)return;
+    const problems=summaryProblems();
+    if(problems.length){renderSummary();openSummaryEditor();return;}
+    summarySubmitArmed=true;
+    try{if(typeof form.requestSubmit==='function')form.requestSubmit(submit);else submit.click();}
+    finally{summarySubmitArmed=false;renderSummary();}
+   });
+   form.addEventListener('invalid',event=>{
+    if(summaryActive()&&!summaryAdjusting){
+     // Never leave an invalid native control hidden from its browser validation.
+     summarySubmitArmed=false;openSummaryEditor(false);
+    }
+   },true);
+   form.addEventListener('keydown',event=>{
+    if(summaryActive()&&summaryAdjusting&&event.key==='Enter'&&event.target!==submit&&!(event.target instanceof HTMLButtonElement))event.preventDefault();
+   });
+   for(const id of ['gasto-ciclo-aviso','form-msg']){const node=$(id);if(node)new MutationObserver(renderSummary).observe(node,{subtree:true,childList:true,characterData:true});}
+   for(const id of ['gasto-cartao-field','gasto-fatura-confirmada']){const node=$(id);if(node)new MutationObserver(renderSummary).observe(node,{attributes:true,attributeFilter:['hidden']});}
+   const invoice=$('f-fatura-confirmada');if(invoice)new MutationObserver(renderSummary).observe(invoice,{attributes:true,attributeFilter:['disabled','min','max']});
+  }
   function validateStep(step){
    if(!scope())return 'Aguarde o espaço atual carregar.';
    if(step==='amount'&&(!Number.isFinite(manualEntryAmount(amount.value))||manualEntryAmount(amount.value)<=0))return 'Informe um valor maior que zero.';
@@ -723,10 +827,10 @@ function parseQuickExpense(input,options={}) {
    return '';
   }
   function showWizardStep(step,focus=false){
-   wizardStep=step;stepError('');renderWizard();refreshReview(false);renderAccountSelection();
+   wizardStep=step;summaryAdjusting=false;summarySubmitArmed=false;stepError('');renderWizard();refreshReview(false);renderAccountSelection();renderSummary();
    if(focus){const input=step==='amount'?amount:step==='merchant'?merchant:null;
     if(input){try{input.focus({preventScroll:true});}catch{input.focus();}}
-    else if(step==='review')submit.focus({preventScroll:true});
+    else if(step==='review'){const target=summaryActive()?(summaryConfirm.disabled?summaryAdjust:summaryConfirm):submit;target.focus({preventScroll:true});}
     else stepOptions.querySelector('button')?.focus({preventScroll:true});
    }
   }
@@ -741,7 +845,7 @@ function parseQuickExpense(input,options={}) {
    if(!manualWizard)return;
    const active=mode==='manual'&&wizardStep!==null;
    stepHead.hidden=!active;stepNavigation.hidden=!active;
-   if(!active){delete document.body.dataset.quickStep;return;}
+   if(!active){delete document.body.dataset.quickStep;renderSummary();return;}
    const list=steps(),index=list.indexOf(wizardStep);
    if(index<0){wizardStep='method';}
    document.body.dataset.quickStep=wizardStep;
@@ -776,6 +880,7 @@ function parseQuickExpense(input,options={}) {
      }
     }
    }
+   renderSummary();
   }
   if(manualWizard){
    stepNext.addEventListener('click',advanceWizard);
@@ -867,13 +972,17 @@ function parseQuickExpense(input,options={}) {
   if(main)new MutationObserver(()=>{
    const current=scope();
    if(draftScope&&current&&!sameScope(draftScope,current))reviewRequired=true;
-   if(draftScope)refreshReview();if(wizardStep)renderWizard();
+   if(draftScope)refreshReview();if(wizardStep)renderWizard();renderSummary();
   }).observe(main,{attributes:true,attributeFilter:['aria-busy']});
   // Guard the existing native submit before its writer callback. Manual-only drafts are unaffected.
   form.addEventListener('submit',event=>{
    if(wizardStep&&wizardStep!=='review'){event.preventDefault();event.stopImmediatePropagation();stepError('Avance até a conferência antes de lançar.');return;}
    if(mode==='compose'){
     event.preventDefault();event.stopImmediatePropagation();tell('Envie o texto para conferir ou abra Preencher manualmente. Nenhum gasto foi lançado.');return;
+   }
+   if(summaryActive()&&(summaryAdjusting||!summarySubmitArmed||summaryProblems().length)){
+    event.preventDefault();event.stopImmediatePropagation();renderSummary();
+    return;
    }
    if(pendingAccountSelection){
     event.preventDefault();event.stopImmediatePropagation();
