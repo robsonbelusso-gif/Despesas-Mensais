@@ -620,11 +620,19 @@ function parseQuickExpense(input,options={}) {
       const continuous=/(?:^|[^\p{L}\p{N}_])(?:acho\s+que\s+(?:foi|era|paguei|pago)|nao\s+(?:sei\s+se|lembro\s+se|tenho\s+certeza\s+se)|pode\s+ter\s+sido)(?:\s+(?:foi|era|paguei|pago|usando|usei|no|na|em|com|por|via|o|a|cartao|conta|banco))*\s+$/u;
       return clause.test(lead)||continuous.test(lead)?'ambiguous':null;
     };
-    const qualifiedEnd=m=>/^\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))||spaceRaw.some(n=>m.end<=n.start&&/^\s+$/u.test(t.slice(m.end,n.start))&&/^\s*(?:$|[,;\n.!?])/u.test(t.slice(n.end)));
+    // An explicitly labeled, known category also delimits payment metadata.
+    // An arbitrary following word may still be part of a merchant/card name.
+    const categoryBoundaries=choiceMatches(t,categories).map(n=>({start:n.start,span:extendCue(t,n,'categoria|tipo de gasto')})).filter(n=>n.span.start<n.start).map(n=>n.span);
+    const categoryAfter=end=>categoryBoundaries.some(n=>end<=n.start&&/^\s+$/u.test(t.slice(end,n.start))&&/^\s*(?:$|[,;\n.!?])/u.test(t.slice(n.end)));
+    const qualifiedEnd=m=>/^\s*(?:$|[,;\n.!?])/u.test(t.slice(m.end))||spaceRaw.some(n=>m.end<=n.start&&/^\s+$/u.test(t.slice(m.end,n.start))&&/^\s*(?:$|[,;\n.!?])/u.test(t.slice(n.end)))||categoryAfter(m.end);
     // A separated clause may be the actual merchant ("Talvez"). Do not
     // infer uncertainty from a separated suffix.
-    const uncertainSuffix=m=>/^\s+(?:talvez|acho(?:\s+que\s+sim)?|provavelmente|possivelmente|nao\s+(?:sei|lembro|tenho\s+certeza))\s*(?=$|[,;\n.!?])/u.test(t.slice(m.end))||
-      /^\s*\?\s*(?=$|[,;\n])/u.test(t.slice(m.end));
+    const uncertainSuffix=m=>{
+      const tail=t.slice(m.end);
+      const qualifier=tail.match(/^\s+(?:talvez|acho(?:\s+que\s+sim)?|provavelmente|possivelmente|nao\s+(?:sei|lembro|tenho\s+certeza))\b/u)||tail.match(/^\s*\?/u);
+      return /^\s+(?:talvez|acho(?:\s+que\s+sim)?|provavelmente|possivelmente|nao\s+(?:sei|lembro|tenho\s+certeza))\s*(?=$|[,;\n.!?])/u.test(tail)||
+        /^\s*\?\s*(?=$|[,;\n])/u.test(tail)||Boolean(qualifier&&categoryAfter(m.end+qualifier[0].length));
+    };
     const relatedAccount=m=>matchedAccounts.filter(a=>(m.end<=a.start&&accountAdjacent(m,a))||(a.start===m.start&&a.end>m.end));
     const methodQualifiers=[...methodRaw,...embeddedMethods].map(m=>{
       const accounts=relatedAccount(m),prefix=qualificationPrefix(m);
