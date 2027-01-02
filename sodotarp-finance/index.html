@@ -76,6 +76,20 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
  body[data-page="dashboard"]>main{width:100%;max-width:none;min-width:0;margin:0;padding-inline:clamp(16px,1.6vw,30px)}
 }
 
+
+/* Temporary, static announcement: only the authenticated dashboard reveals it. */
+#quick-entry-announcement[hidden]{display:none!important}
+#quick-entry-announcement{border:1px solid #e8c2a7;border-left:4px solid #b94708;background:#fff7f0;padding:12px 14px;margin:0 0 14px;min-width:0}
+#quick-entry-announcement h2{font-size:1.04rem;margin:0 0 5px;color:#71370e}
+#quick-entry-announcement p{font-size:.86rem;margin:0 0 8px;line-height:1.4;overflow-wrap:anywhere}
+#quick-entry-announcement .quick-announcement-links{display:flex;flex-wrap:wrap;gap:7px 14px;align-items:center}
+#quick-entry-announcement .quick-announcement-links a{display:inline-flex;align-items:center;min-height:44px;font-size:.86rem;overflow-wrap:anywhere}
+#quick-entry-announcement .quick-announcement-links a:first-child{font-weight:700;background:#a84006;color:#fff;padding:8px 12px;border-radius:9px;text-decoration:none}
+#quick-entry-announcement details{margin-top:4px}
+#quick-entry-announcement summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:650;font-size:.86rem;color:#71370e}
+#quick-entry-announcement summary::before{content:"▸";margin-right:6px}
+#quick-entry-announcement details[open] summary::before{content:"▾"}
+#quick-entry-announcement code{font-size:.82rem;overflow-wrap:anywhere;word-break:break-word}
 </style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="onboarding.css?v=1"><script src="onboarding.js?v=1-context1" defer></script><link rel="stylesheet" href="design-dashboard-v4.css?v=1" media="screen">
 </head>
 <body data-page="dashboard">
@@ -114,6 +128,21 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
 </nav>
 <main>
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
+
+  <aside class="card" id="quick-entry-announcement" aria-labelledby="quick-entry-announcement-title" data-start="2027-01-02T05:15:00Z" data-end="2027-01-05T05:15:00Z" hidden>
+    <h2 id="quick-entry-announcement-title">Novo: Registrar gasto</h2>
+    <p>Lance por voz, texto ou passo a passo em uma tela rápida, sem precisar abrir o menu do Finance.</p>
+    <div class="quick-announcement-links">
+      <a href="lancar.html?atalho=1">Abrir lançamento rápido</a>
+      <a href="icons/registrar-gasto-recibo-mais.png" download="Registrar-Gasto.png">Baixar ícone</a>
+    </div>
+    <details>
+      <summary>Como criar o atalho no celular</summary>
+      <p><strong>iPhone:</strong> baixe o ícone e salve em Fotos. No app Atalhos, crie um atalho com a ação Abrir URLs e informe <code>https://finance.sodotarp.com.br/lancar.html?atalho=1</code>. Escolha Adicionar à Tela de Início e selecione a imagem do ícone.</p>
+      <p><strong>Android:</strong> abra o mesmo link no Chrome. No menu ⋮, procure Adicionar à tela inicial e escolha Criar atalho, se disponível (não instalar o app inteiro). Use o ícone baixado se o seu launcher permitir personalizar atalhos.</p>
+      <p>Se não estiver conectado no navegador, entre normalmente no Finance e abra o atalho novamente.</p>
+    </details>
+  </aside>
 
   <section class="card" id="casal-setup-entry" hidden>
     <h2>Espaço Casal</h2>
@@ -378,6 +407,37 @@ body[data-page="dashboard"] #dashboard-planned-totals[data-category-view]>[data-
 <script src="reliability.js?v=20261227-conferencia-lista1"></script>
 <script src="finance-tools.js?v=20261226-busca-reabrir1"></script>
 <script src="experience.js?v=153-agenda1"></script>
+<script>
+/* Three-day presentation only. No storage, account data, new gate or backend. */
+(function(){
+ "use strict";
+ const banner=document.getElementById("quick-entry-announcement");
+ const main=document.querySelector("main");
+ if(!banner||!main||document.body.dataset.page!=="dashboard")return;
+ const start=Date.parse(banner.dataset.start),end=Date.parse(banner.dataset.end);
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end-start!==72*60*60*1000)return;
+ let timer=0;
+ function update(){
+  clearTimeout(timer);
+  const now=Date.now();
+  const ready=typeof appPronto!=="undefined"&&appPronto===true&&main.getAttribute("aria-busy")!=="true";
+  // The original application finishes login, terms, subscription and dashboard
+  // initialization before appPronto. Never call or override Auth methods here.
+  const authenticated=typeof Auth!=="undefined"&&Auth.isEnabled()&&Boolean(Auth.getUserId());
+  banner.hidden=!(ready&&authenticated&&!document.body.inert&&now>=start&&now<end);
+  const next=now<start?start:now<end?end:null;
+  if(next!==null)timer=setTimeout(update,Math.min(2147483647,Math.max(1,next-Date.now())));
+ }
+ const observer=new MutationObserver(update);
+ observer.observe(main,{attributes:true,attributeFilter:["aria-busy"]});
+ observer.observe(document.body,{attributes:true,attributeFilter:["inert"]});
+ window.addEventListener("pageshow",update);
+ document.addEventListener("visibilitychange",update);
+ document.addEventListener("DOMContentLoaded",update,{once:true});
+ update();
+})();
+</script>
+
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>
   <a href="lancar.html" data-nav="lancar"><span>Lançar</span></a>
