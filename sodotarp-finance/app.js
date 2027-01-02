@@ -2207,10 +2207,21 @@ function renderList() {
   });
 }
 
+let recentMerchantNamesSnapshot = null;
+function financeRecentMerchantNames(current) {
+  const snap=recentMerchantNamesSnapshot;
+  if(!snap||!current?.uid||typeof Auth==='undefined'||typeof Auth.getUserId!=='function'||Auth.getUserId()!==current.uid||!appPronto||atualizando||typeof Store==='undefined'||typeof Store._isRemote!=='function'||!Store._isRemote()||Store._readFailed!==false||Store.uid!==current.uid||Store.space?.workspaceId!==current.workspace||Store.space?.tipo!==current.type||spaceTipo!==current.type||snap.uid!==current.uid||snap.workspace!==current.workspace||snap.type!==current.type)return [];
+  return snap.names.slice();
+}
 function renderRecentNovos() {
+  recentMerchantNamesSnapshot=null;
   const host = el("recent-list");
   if (!host) return;
   const recent = [...novos].filter((t) => !t.historico).sort(sortTxDesc).slice(0, 5);
+  if(typeof Store!=='undefined'&&typeof Store._isRemote==='function'&&Store._isRemote()&&Store._readFailed===false&&Store.uid&&Store.space?.workspaceId&&Store.space.tipo===spaceTipo){
+    recentMerchantNamesSnapshot={uid:Store.uid,workspace:Store.space.workspaceId,type:Store.space.tipo,
+      names:recent.filter(t=>t.user_id===Store.uid&&t.workspace_id===Store.space.workspaceId&&t.espaco===Store.space.tipo&&t.kind==='expense'&&!t.historico&&typeof t.local==='string').map(t=>t.local)};
+  }
   host.innerHTML = recent.length ? recent.map((t) => `
     <div class="recent-row">
       <span>${formatISODate(t.data)} · ${fixaEscape(t.local)} · ${fixaEscape(nomeExibido(t.pessoa))} · ${brl(t.valor)}</span>
