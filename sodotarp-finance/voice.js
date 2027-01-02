@@ -1343,9 +1343,10 @@ function parseQuickExpense(input,options={}) {
     const accountSelection=result.provenance.accountId?.confidence==='selection-required';
     const conflicts=result.issues.filter(i=>BLOCK.has(i.code)&&!(accountSelection&&i.field==='accountId'&&['ambiguous','unknown_choice'].includes(i.code)));
     if(conflicts.length){
-     const advice=conflicts.some(i=>i.field==='amountCents')?' Informe o valor com números (ex.: 1,50) ou reais e centavos.':'';
+     const advice=conflicts.some(i=>i.field==='amountCents')?' Informe o valor exato com números (ex.: 1,50) ou por extenso (ex.: um real e cinquenta centavos).':'';
+     const paymentAdvice=conflicts.some(i=>i.field==='method'||i.field==='accountId')?' Na mesma frase, corrija a forma de pagamento e, se for o caso, o cartão/conta que realmente usou.':'';
      const personAdvice=conflicts.some(i=>i.field==='personId')?' Informe quem gastou entre as opções deste espaço.':'';
-     rejectCorrection('Revise na frase: '+[...new Set(conflicts.map(i=>FIELD_LABEL[i.field]||'informações'))].join(', ')+'.'+advice+personAdvice+' Nenhum campo foi preenchido.',raw);return;
+     rejectCorrection('Revise na frase: '+[...new Set(conflicts.map(i=>FIELD_LABEL[i.field]||'informações'))].join(', ')+'.'+advice+paymentAdvice+personAdvice+' Se preferir, use o lançamento manual. Nenhum campo foi preenchido.',raw);return;
     }
     if(mustReview()&&f.space!==initial.type){rejectCorrection('Indique explicitamente o espaço atual na frase ou confirme o destino no formulário. Nenhum campo foi preenchido.',raw);return;}
     const saved=[],existing=[];
