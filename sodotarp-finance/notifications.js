@@ -99,6 +99,61 @@
     if(timer)clearInterval(timer);
     timer=setInterval(()=>{if(!document.hidden)void refresh();},30000);
   }
+  // Public shortcut information in the existing authenticated settings dialog.
+  // The icon panel is inline, so only one modal owns keyboard focus.
+  function shortcutSettings(preferences,summaryStyle){
+    const url="https://finance.sodotarp.com.br/lancar.html?atalho=1",png="icons/registrar-gasto-recibo-mais.png";
+    const section=node("details","","finance-shortcut-settings");section.id="finance-shortcut-settings";
+    const summary=node("summary","Atalho Registrar gasto","btn-ghost");summary.style.cssText=summaryStyle;
+    const panel=node("section","","card");panel.style.cssText="min-width:0;box-sizing:border-box;overflow-wrap:anywhere";
+    const openLink=node("a","Abrir atalho","btn-ghost");openLink.href=url;
+    const copy=node("button","Copiar link do atalho","btn-ghost");copy.type="button";
+    const icon=node("button","Baixar ícone","btn-ghost");icon.type="button";icon.setAttribute("aria-expanded","false");icon.setAttribute("aria-controls","finance-shortcut-icon-panel");
+    const actions=node("div");actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px";
+    for(const control of [openLink,copy,icon])control.style.cssText="display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;box-sizing:border-box;white-space:normal";
+    actions.append(openLink,copy,icon);
+    const status=node("p","","muted");status.setAttribute("role","status");
+    const fallback=node("div"),label=node("label","Link para copiar manualmente"),input=node("input");fallback.hidden=true;
+    input.id="finance-shortcut-copy-value";input.type="text";input.readOnly=true;input.value=url;input.inputMode="url";input.autocapitalize="off";input.spellcheck=false;input.style.cssText="box-sizing:border-box;width:100%;min-width:0;min-height:44px;font-size:16px;user-select:text;-webkit-user-select:text";label.htmlFor=input.id;fallback.append(label,input);
+    const imagePanel=node("section","","card");imagePanel.id="finance-shortcut-icon-panel";imagePanel.hidden=true;imagePanel.style.cssText="min-width:0;overflow-wrap:anywhere";
+    const close=node("button","Fechar ícone","btn");close.type="button";close.style.cssText="min-height:44px";
+    const image=node("img");image.alt="Ícone laranja Registrar gasto, com recibo e sinal de mais";image.width=image.height=1024;image.style.cssText="display:block;width:min(100%,224px);height:auto;aspect-ratio:1;margin:12px auto;border-radius:18px;-webkit-touch-callout:default;user-select:auto";
+    const error=node("p","Não consegui mostrar a imagem aqui. Use Abrir PNG em nova aba.","muted");error.hidden=true;error.setAttribute("role","status");
+    const download=node("a","Baixar PNG em nova aba");download.href=png;download.download="Registrar-Gasto.png";download.target="_blank";download.rel="noopener";
+    const view=node("a","Abrir PNG em nova aba");view.href=png;view.target="_blank";view.rel="noopener";
+    const imageLinks=node("div");imageLinks.style.cssText="display:flex;flex-wrap:wrap;gap:8px";
+    for(const link of [download,view])link.style.cssText="display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere";
+    imageLinks.append(download,view);
+    imagePanel.append(close,node("p","No iPhone, toque e segure na imagem e escolha salvar em Fotos, se essa opção aparecer. Depois, feche o painel para voltar às configurações."),image,error,imageLinks,node("p","Se abrir outra aba, feche essa aba para retornar ao Finance.","muted"));
+    panel.append(actions,status,fallback,imagePanel,node("h3","Como criar o atalho no celular"),
+      node("p","iPhone: copie o link. No app Atalhos, crie um atalho com a ação Abrir URLs e cole o link. Depois, escolha Adicionar à Tela de Início e selecione o ícone salvo em Fotos."),
+      node("p","Android: abra o link no Chrome, toque no menu ⋮ e escolha Adicionar à tela inicial ou Criar atalho (não instale o Finance completo). Use o ícone salvo se seu iniciador permitir personalizar."),
+      node("p","Baixar a imagem não instala o atalho. O Finance pode solicitar login nesse navegador.","muted"));
+    section.append(summary,panel);
+    let generation=0;
+    const available=()=>preferences.open&&section.open&&section.isConnected&&!section.hidden&&!document.body.inert&&currentUser()===state.uid;
+    const focus=el=>{try{el.focus({preventScroll:true});}catch{el.focus();}};
+    const closeImage=(restore=false)=>{imagePanel.hidden=true;icon.setAttribute("aria-expanded","false");if(restore&&available())focus(icon);};
+    const reset=()=>{generation++;status.textContent="";fallback.hidden=true;copy.disabled=false;closeImage();};
+    copy.addEventListener("click",async()=>{
+      if(!available()||copy.disabled)return;
+      const step=++generation;copy.disabled=true;status.textContent="";fallback.hidden=true;
+      try{
+        const clipboard=navigator.clipboard;if(!clipboard||typeof clipboard.writeText!=="function")throw Error("Clipboard indisponível");
+        await clipboard.writeText(url);if(step===generation&&available())status.textContent="Link copiado";
+      }catch{
+        if(step===generation&&available()){fallback.hidden=false;status.textContent="Não foi possível copiar automaticamente. Selecione ou toque e segure no link abaixo e escolha Copiar.";try{input.focus({preventScroll:false});input.select();input.setSelectionRange?.(0,input.value.length);}catch{}}
+      }finally{if(step===generation)copy.disabled=false;}
+    });
+    icon.addEventListener("click",()=>{if(!available())return;if(!imagePanel.hidden){closeImage(true);return;}imagePanel.hidden=false;icon.setAttribute("aria-expanded","true");if(!image.getAttribute("src"))image.src=png;try{close.focus();close.scrollIntoView({block:"nearest"});}catch{}});
+    close.addEventListener("click",()=>closeImage(true));image.addEventListener("error",()=>{error.hidden=false;});
+    preferences.addEventListener("cancel",event=>{if(!imagePanel.hidden&&available()){event.preventDefault();closeImage(true);}});
+    preferences.addEventListener("close",()=>{section.open=false;reset();});
+    section.addEventListener("toggle",()=>{if(!section.open)reset();});
+    const observer=new MutationObserver(()=>{if(document.body.inert){section.open=false;reset();}});
+    observer.observe(document.body,{attributes:true,attributeFilter:["inert"]});
+    return section;
+  }
   function init(){
     if(bell||typeof Auth==="undefined"||!Auth.isEnabled()||!currentUser())return;
     const header=document.querySelector("header");if(!header)return;
@@ -116,6 +171,7 @@
     const links=node("div","","finance-notifications-body");links.style.cssText="display:grid;gap:12px;margin-top:16px";
     for(const [label,href] of [["Minha conta, assinatura e privacidade","ajuda.html#conta-ajuda"],["Integração com Telegram","ajuda.html#bot-ajuda"],["Exportação de dados","ajuda.html#finance-export-panel"],["Termos e privacidade","termos.html"],["Ajuda e Tour","ajuda.html"]]){const link=node("a",label,"btn-ghost");link.href=href;links.append(link);}
     const sharingDetails=node("details");const sharingSummary=node("summary","Compartilhamento Pessoal/Casal","btn-ghost");sharingSummary.style.cssText="cursor:pointer;width:100%;box-sizing:border-box;list-style-position:inside";const sharing=node("section","","card");sharingDetails.style.width="100%";sharingDetails.append(sharingSummary,sharing);links.prepend(sharingDetails);sharingDetails.addEventListener("toggle",()=>{if(sharingDetails.open)void loadSharing();else{sharingGeneration++;sharing.replaceChildren();}});
+    links.prepend(shortcutSettings(preferences,sharingSummary.style.cssText));
     const reminders=node("details"),reminderSummary=node("summary","Preferências e lembretes de vencimento","btn-ghost"),reminderBody=node("section","","card");reminderSummary.style.cssText=sharingSummary.style.cssText;reminders.append(reminderSummary,reminderBody);sharingDetails.after(reminders);
     let reminderGeneration=0;
     reminders.addEventListener("toggle",async()=>{const generation=++reminderGeneration;reminderBody.replaceChildren();if(!reminders.open)return;
