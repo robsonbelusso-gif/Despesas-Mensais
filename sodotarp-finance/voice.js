@@ -408,8 +408,36 @@ function timeCorrectionCandidate(raw){
   if(parseQuickExpense(rewritten).fields.amountCents!==numeric(shown))return null;
   return {rewritten,shown};
 }
+function knownFullMerchant(merchant,names){
+ if(!Array.isArray(names)||names.length>35)return true;
+ const key=s=>norm(s.trim()).replace(/\s+/g,' '),full=key(merchant);
+ const repeated=(left,right)=>{let a=Array.from(left),b=Array.from(right);if(a.length>b.length)[a,b]=[b,a];if(b.length!==a.length+1)return false;return b.some((ch,i)=>/\p{L}/u.test(ch)&&(b[i-1]===ch||b[i+1]===ch)&&a.join('')===[...b.slice(0,i),...b.slice(i+1)].join(''));};
+ return names.some(n=>typeof n==='string'&&n.trim().length<=80&&(key(n)===full||repeated(key(n),full)));
+}
+function merchantCategoryBoundary(merchant,categories){
+ if(typeof merchant!=='string'||merchant.trim().length<2||merchant.length>80)return null;
+ const full=norm(merchant),matches=choiceMatches(full,categories,true);
+ if(/^mercado\s+pago\b/u.test(full)||onlyUnique(matches).length!==1)return null;
+ const edges=new Map();for(const m of matches){
+  if(m.start===0&&/^\s/u.test(merchant.slice(m.end)))edges.set('start:'+m.end,{to:merchant.slice(m.end).trim(),category:m.value,text:merchant.slice(0,m.end),side:'start'});
+  if(m.end===merchant.length&&/\s$/u.test(merchant.slice(0,m.start)))edges.set('end:'+m.start,{to:merchant.slice(0,m.start).trim(),category:m.value,text:merchant.slice(m.start),side:'end'});
+ }
+ if(edges.size!==1)return null;const edge=[...edges.values()][0];return edge.to&&/[\p{L}]/u.test(edge.to)?edge:null;
+}
+function knownExactMerchantSuffix(merchant,categories,names){
+ const safe=value=>typeof value==='string'&&value.trim().length>=2&&value.trim().length<=80&&!/[\p{Cc}\p{Cf}\uFFFD]/u.test(value)&&/[\p{L}]/u.test(value);
+ if(!safe(merchant)||!Array.isArray(names)||names.length>35)return null;
+ const key=s=>norm(s.trim()).replace(/\s+/g,' '),fullKey=key(merchant),edge=merchantCategoryBoundary(merchant,categories);
+ if(!edge||!safe(edge.to))return null;
+ const suffix=edge.to,candidates=[...new Set(names.filter(safe).map(n=>n.trim()))],suffixNorm=key(suffix);
+ const repeatedDifference=(left,right)=>{let a=Array.from(left),b=Array.from(right);if(a.length>b.length)[a,b]=[b,a];if(b.length!==a.length+1)return false;return b.some((ch,i)=>/\p{L}/u.test(ch)&&(b[i-1]===ch||b[i+1]===ch)&&a.join('')===[...b.slice(0,i),...b.slice(i+1)].join(''));};
+ if(candidates.some(n=>key(n)===fullKey||repeatedDifference(key(n),fullKey)))return null;
+ if(candidates.some(n=>key(n)!==suffixNorm&&repeatedDifference(key(n),suffixNorm)))return null;
+ const exact=candidates.filter(n=>key(n)===suffixNorm);
+ return exact.length===1?{to:exact[0],category:edge.category,prefix:edge.text}:null;
+}
 function parseQuickExpense(input,options={}) {
-  const {categories=[],accounts=[],spaceLabels=[],people=[],suggestCategories=false,currentSpace=null,allowAccountSelection=false}=options&&typeof options==='object'?options:{};
+  const {categories=[],accounts=[],spaceLabels=[],people=[],merchantNames=[],suggestCategories=false,currentSpace=null,allowAccountSelection=false}=options&&typeof options==='object'?options:{};
   const keys=options&&Object.hasOwn(options,'people')&&Array.isArray(people)?[...KEYS,'personId']:KEYS;
   const fields=Object.fromEntries(keys.map(k=>[k,null])), provenance={},issues=[], used=[];
   const result=()=>({fields,unresolved:keys.filter(k=>fields[k]===null),issues,provenance});
@@ -754,7 +782,11 @@ function parseQuickExpense(input,options={}) {
   const conflict=issues.some(i=>['ambiguous','incompatible_choice','invalid_value','unknown_choice'].includes(i.code)&&!(i.field==='accountId'&&provenance.accountId?.confidence==='selection-required'));
   if(merchant&&merchant.length<=120&&!/^\d+$/.test(merchant)&&/[\p{L}]/u.test(merchant)&&!conflict) {
     fields.merchant=merchant;provenance.merchant={confidence:'candidate',text:merchant,start:null,end:null};
-    if(suggestCategories&&!fields.categoryId&&!issues.some(i=>i.field==='categoryId'&&i.code!=='unconfirmed_merchant_overlap')){
+    const known=suggestCategories&&!/\b(?:estabelecimento|local|loja)\s*:/u.test(t)&&!issues.some(i=>i.field==='categoryId'&&i.code!=='unconfirmed_merchant_overlap')?knownExactMerchantSuffix(merchant,categories,merchantNames):null;
+    if(known&&(!fields.categoryId||fields.categoryId===known.category)){
+      if(!fields.categoryId){fields.categoryId=known.category;provenance.categoryId={confidence:'suggested',text:known.prefix,start:null,end:null};}
+      fields.merchant=known.to;provenance.merchant={confidence:'known-name',text:merchant,start:null,end:null};
+    } else if(suggestCategories&&!fields.categoryId&&!issues.some(i=>i.field==='categoryId'&&i.code!=='unconfirmed_merchant_overlap')){
       const merchantNorm=norm(merchant);
       const shopWords=new Set(['mercado','supermercado','farmacia','padaria','restaurante','delivery','combustivel']);
       const matches=choiceMatches(merchantNorm,categories);
@@ -763,6 +795,9 @@ function parseQuickExpense(input,options={}) {
       // category, keep the entire merchant, and require the normal editable review.
       if(leading.length&&onlyUnique(matches).length===1&&!/^mercado\s+pago\b/u.test(merchantNorm)){
         fields.categoryId=leading[0].value;provenance.categoryId={confidence:'suggested',text:merchant.slice(0,leading[0].end),start:null,end:null};
+      }else if(!leading.length&&!/\b(?:estabelecimento|local|loja)\s*:/u.test(t)&&!knownFullMerchant(merchant,merchantNames)){
+        const trailing=merchantCategoryBoundary(merchant,categories);
+        if(trailing?.side==='end'&&shopWords.has(norm(trailing.text))){fields.categoryId=trailing.category;provenance.categoryId={confidence:'suggested',text:trailing.text,start:null,end:null};}
       }
     }
   }
@@ -962,12 +997,24 @@ function parseQuickExpense(input,options={}) {
    const matches=new Map();for(const entry of names)if(variants.some(from=>repeatedDifference(from,norm(entry.to)))&&!matches.has(entry.to))matches.set(entry.to,entry);
    return matches.size===1?[...matches.values()][0]:null;
   }
+  function merchantClassTrim(from,token){
+   const edges=new Map();for(const x of scans(norm(from),token)){
+    if(x.start===0&&/^\s/u.test(from.slice(x.end)))edges.set('start:'+x.end,{to:from.slice(x.end).trim(),side:'start'});
+    if(x.end===from.length&&/\s$/u.test(from.slice(0,x.start)))edges.set('end:'+x.start,{to:from.slice(0,x.start).trim(),side:'end'});
+   }
+   if(edges.size!==1)return null;const edge=[...edges.values()][0];return edge.to&&edge.to.length<=80&&/[\p{L}]/u.test(edge.to)?edge:null;
+  }
   function merchantTrimChoice(){
    if(!summaryActive()||summaryAdjusting||mode!=='preview'||locked()||nativeSaving()||apply.disabled||!scope()||!draftScope||summaryProblems().length||mustReview()||phrase.value!==lastAppliedPhrase||!suggestedCategory||cat.value!==suggestedCategory||typeof suggestedMerchantPrefix!=='string'||!suggestedMerchantPrefix.trim()||!isUntouched(merchant)||merchant.disabled)return null;
-   const from=merchant.value.trim(),m=scans(norm(from),suggestedMerchantPrefix).find(x=>x.start===0&&/^\s/u.test(from.slice(x.end)));
-   if(!m)return null;
-   const to=from.slice(m.end).trim();
-   return to&&to.length<=80&&/[\p{L}]/u.test(to)?{from,to,category:suggestedCategory,epoch:scopeEpoch}:null;
+   const from=merchant.value.trim(),edge=merchantClassTrim(from,suggestedMerchantPrefix);
+   return edge?{from,to:edge.to,side:edge.side,category:suggestedCategory,epoch:scopeEpoch}:null;
+  }
+  function currentKnownMerchantNames(current){
+   if(!current?.uid||!sameScope(current,scope())||typeof Auth==='undefined'||typeof Auth.getUserId!=='function'||Auth.getUserId()!==current.uid||typeof Store==='undefined'||typeof Store._isRemote!=='function'||!Store._isRemote()||Store._readFailed!==false)return [];
+   const favorites=typeof financePreferences!=='undefined'&&typeof preferenceContext!=='undefined'&&preferenceContext?.user_id===current.uid&&preferenceContext.workspace_id===current.workspace&&Array.isArray(financePreferences?.favoritos)?financePreferences.favoritos.length<=30?financePreferences.favoritos.map(item=>item?.local):null:[];
+   const recent=typeof financeRecentMerchantNames==='function'?financeRecentMerchantNames(current):[];
+   if(!Array.isArray(favorites)||favorites.length>30||!Array.isArray(recent)||recent.length>5)return [];
+   return [...favorites,...recent].filter(n=>typeof n==='string');
   }
   function merchantNameChoice(){
    const trim=merchantTrimChoice();
@@ -979,7 +1026,7 @@ function parseQuickExpense(input,options={}) {
    const from=merchant.value.trim(),found=knownMerchantSpelling(from,trim?.to,favorites,recent);
    if(!found)return trim;
    let to=found.to;
-   if(trim){const m=scans(norm(to),suggestedMerchantPrefix).find(x=>x.start===0&&/^\s/u.test(to.slice(x.end)));if(m)to=to.slice(m.end).trim();else if(Math.abs(Array.from(norm(to)).length-Array.from(norm(trim.to)).length)!==1)return trim;if(norm(to)===norm(trim.to))return trim;}
+   if(trim){const edge=merchantClassTrim(to,suggestedMerchantPrefix);if(edge){if(edge.side!==trim.side)return trim;to=edge.to;}else if(Math.abs(Array.from(norm(to)).length-Array.from(norm(trim.to)).length)!==1)return trim;if(norm(to)===norm(trim.to))return trim;}
    if(!to||to.length>80||!/[\p{L}]/u.test(to))return trim;
    return {from,to,category:cat.value,epoch:scopeEpoch,source:found.source};
   }
@@ -1415,7 +1462,7 @@ function parseQuickExpense(input,options={}) {
     const spaceLabels=initial.type==='pessoal'&&personOptions.length===1
      ?[{id:'pessoal',label:'Pessoal '+personOptions[0]}]:[];
     const people=personOptions.map(label=>({id:label,label}));
-    const result=parseQuickExpense(raw,{categories,accounts,spaceLabels,people,suggestCategories:true,currentSpace:initial.type,allowAccountSelection:true});const f=result.fields;
+    const result=parseQuickExpense(raw,{categories,accounts,spaceLabels,people,merchantNames:currentKnownMerchantNames(initial),suggestCategories:true,currentSpace:initial.type,allowAccountSelection:true});const f=result.fields;
     if(result.issues.some(i=>i.code==='unsupported_expense_intent')){
      rejectCorrection('O lançamento rápido é para uma despesa avulsa. Para entradas, estornos, várias compras ou divisões, confira no Finance completo. Nenhum campo foi preenchido.',raw);return;
     }
@@ -1467,7 +1514,7 @@ function parseQuickExpense(input,options={}) {
     };
     if(Number.isSafeInteger(f.amountCents)&&f.amountCents>0)set(amount,Math.floor(f.amountCents/100)+','+String(f.amountCents%100).padStart(2,'0'),'valor');
     if(typeof f.merchant==='string'&&f.merchant.trim().length<=80)set(merchant,f.merchant.trim(),'local');
-    if(choices(cat).includes(f.categoryId)){set(cat,f.categoryId,'categoria',true);if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId){suggestedCategory=f.categoryId;suggestedMerchantPrefix=result.provenance.categoryId.text;}}
+    if(choices(cat).includes(f.categoryId)){set(cat,f.categoryId,'categoria',true);if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId){suggestedCategory=f.categoryId;suggestedMerchantPrefix=result.provenance.merchant?.confidence==='known-name'?null:result.provenance.categoryId.text;}}
     if(choices(person).includes(f.personId))set(person,f.personId,'quem gastou',true);
     if(choices(method).includes(METHOD_LABEL[f.method])){
      // Call the same native option synchronization, without triggering a redundant policy read.
@@ -1493,6 +1540,7 @@ function parseQuickExpense(input,options={}) {
     if(result.provenance.accountId?.confidence==='current-space'&&a&&card.value===a.label)segments.push('Cartão sugerido no espaço atual; confira.');
     if(accountSelection)segments.push('Não escolhi o cartão/conta. Selecione uma opção autorizada do espaço atual.');
     if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId)segments.push('Categoria sugerida: '+cat.options[cat.selectedIndex].textContent+'. Confira.');
+    if(result.provenance.merchant?.confidence==='known-name'&&merchant.value===f.merchant&&isUntouched(merchant))segments.push('Revise o estabelecimento sugerido a partir de um nome já usado; em Ajustar, pode manter o texto completo.');
     if(removed)segments.push('Atualizei as sugestões da frase anterior.');
     if(existing.length)segments.push('Mantive os campos já preenchidos; revise '+[...new Set(existing)].join(', ')+'.');
     if(missing.length)segments.push('Falta conferir: '+missing.join(', ')+'.');
