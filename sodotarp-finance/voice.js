@@ -539,6 +539,11 @@ function parseQuickExpense(input,options={}) {
   const method=$('f-pagamento'),card=$('f-cartao'),cat=$('f-categoria'),amount=$('f-valor'),merchant=$('f-local'),person=$('f-pessoa'),date=$('f-data');
   const submit=form.querySelector('button[type=submit]');
   if(!method||!card||!cat||!amount||!merchant||!person||!date||!submit)return true;
+  // Presentation only, activated after the existing login/terms guard.
+  // No storage or propagation of this flag; reopening the ordinary page restores its menu.
+  const shortcut=params.getAll('atalho').join(',')==='1';
+  const full=$('quick-native-open-full');
+  if(shortcut&&full){document.body.dataset.quickShortcut='1';full.hidden=false;}
   let mode='compose',nativeSubmission=false,lastAppliedPhrase=null,filling=false,suggestedCategory=null;
   const autoValues=new Map(),notes=new Map();
   const normalOnly=['launch-choices','launch-shortcuts-link','launch-shortcuts','launch-recent','launch-legacy-help','favorite-save'].map($).filter(Boolean);
@@ -590,7 +595,9 @@ function parseQuickExpense(input,options={}) {
   showMode('compose');
   const goHash=()=>{if(nativeSaving())return;if(location.hash==='#lancamento-rapido')showMode('compose');else if(location.hash==='#launch-shortcuts'){manualMode(false);$('launch-shortcuts')?.scrollIntoView({block:'start'});}};
   const nativeSaving=()=>nativeSubmission&&submit.disabled;
-  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram')])if(node)node.disabled=busy;};
+  const fullLink=full?.querySelector('a');
+  fullLink?.addEventListener('click',event=>{if(nativeSaving())event.preventDefault();});
+  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram')])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));};
   new MutationObserver(updateModeControls).observe(submit,{attributes:true,attributeFilter:['disabled']});
   const lockedBase=()=>form._readOnlyManualExpense||form._manualExpenseEdit||form.dataset.repeatSource||submit.disabled;
   const locked=()=>lockedBase()||$('f-interna')?.checked;

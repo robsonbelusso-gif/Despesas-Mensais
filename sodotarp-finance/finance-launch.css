@@ -65,3 +65,43 @@ body[data-quick-mode="preview"] #gasto-form button[type=submit]{min-height:48px;
 }
 
 #quick-native-title{scroll-margin-top:140px}
+
+/* Home-screen shortcut: remove app navigation only, keep native scope and form. */
+#quick-native-open-full[hidden]{display:none!important}
+body[data-page="lancar"][data-quick-shortcut="1"]{display:block!important;min-height:100vh;min-height:100dvh;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))!important}
+body[data-quick-shortcut="1"]>.bottomnav,
+body[data-quick-shortcut="1"]>footer,
+body[data-quick-shortcut="1"]>nav.topnav .page-nav,
+body[data-quick-shortcut="1"]>nav.topnav .mobile-menu,
+body[data-quick-shortcut="1"]>nav.topnav .mobile-menu-panel,
+body[data-quick-shortcut="1"]>header .finance-header-actions>button:not(.finance-header-signout),
+body[data-quick-shortcut="1"] .finance-global-tools,
+body[data-quick-shortcut="1"] #quick-native-other,
+body[data-quick-shortcut="1"] #launch-choices,
+body[data-quick-shortcut="1"] #launch-shortcuts-link,
+body[data-quick-shortcut="1"] #launch-shortcuts,
+body[data-quick-shortcut="1"] #launch-recent,
+body[data-quick-shortcut="1"] #launch-legacy-help,
+body[data-quick-shortcut="1"] #favorite-save{display:none!important}
+body[data-quick-shortcut="1"]>nav.topnav{
+ display:flex!important;position:sticky!important;top:env(safe-area-inset-top,0px)!important;max-height:none!important;
+ flex-direction:row!important;justify-content:center;align-items:center;overflow:visible;
+ border:0;border-bottom:1px solid var(--line);padding:8px max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));
+ padding-top:8px;
+}
+body[data-quick-shortcut="1"]>header{position:relative!important;display:flex!important;align-items:center;justify-content:space-between;min-height:44px;padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px}
+body[data-quick-shortcut="1"]>header h1{font-size:1rem!important;margin:0;line-height:1.2}
+body[data-quick-shortcut="1"]>header .finance-header-signout{min-height:40px;min-width:40px}
+body[data-quick-shortcut="1"]>nav.topnav .space-switch{
+ display:flex;flex:1;flex-direction:row!important;max-width:620px;width:100%;justify-content:center;
+}
+body[data-quick-shortcut="1"]>nav.topnav .space-switch button{flex:1;text-align:center}
+body[data-quick-shortcut="1"]>main{max-width:650px!important;width:100%;min-width:0;margin:0 auto;padding:12px}
+body[data-quick-shortcut="1"] #quick-native-title{scroll-margin-top:calc(85px + env(safe-area-inset-top,0px))}
+body[data-quick-shortcut="1"] #quick-native-open-full{text-align:center;margin:8px 0 0}
+body[data-quick-shortcut="1"] #quick-native-open-full a{display:inline-flex;align-items:center;min-height:44px;font-size:.85rem}
+body[data-quick-shortcut="1"] #undo-notice,
+body[data-quick-shortcut="1"] .undo-notice{bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
+
+body[data-quick-shortcut="1"][data-quick-mode="preview"] #quick-native-manual{display:none!important}
+body[data-quick-shortcut="1"] #quick-native-open-full a[aria-disabled=true]{opacity:.6;cursor:wait}
