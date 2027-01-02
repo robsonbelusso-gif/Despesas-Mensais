@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20270102-atalho1">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20270102-manual1">
 </head>
 <body data-page="lancar">
 <header>
@@ -78,17 +78,23 @@
       </details>
     </div>
     <a class="launch-shortcuts-link" id="launch-shortcuts-link" href="#launch-shortcuts">Usar favorito ou Telegram ↓</a>
+    <div id="quick-step-head" hidden>
+      <p id="quick-step-progress" class="muted" aria-live="polite"></p>
+      <h3 id="quick-step-question"></h3>
+      <p id="quick-step-message" class="muted" role="status"></p>
+      <div id="quick-step-options" role="group" aria-labelledby="quick-step-question"></div>
+    </div>
     <form id="gasto-form">
-      <div class="row">
+      <div class="row quick-step-value-local">
         <div class="gasto-valor"><label for="f-valor">Valor (R$) — ex.: 45,90</label>
           <input id="f-valor" inputmode="decimal" placeholder="45,90" required></div>
         <div class="gasto-local"><label for="f-local">Local / descrição</label>
           <input id="f-local" placeholder="Ex.: Mercado, Padaria, Uber" required></div>
       </div>
-      <div class="row">
-        <div><label for="f-categoria">Categoria</label>
+      <div class="row quick-step-category-method">
+        <div class="quick-step-category"><label for="f-categoria">Categoria</label>
           <select id="f-categoria" required></select></div>
-        <div><label for="f-pagamento">Forma de pagamento</label>
+        <div class="quick-step-method"><label for="f-pagamento">Forma de pagamento</label>
           <select id="f-pagamento" required><option value="">Escolha a forma</option><option>Pix</option><option>Débito</option><option>Crédito</option><option>Dinheiro</option></select></div>
       </div>
       <div id="gasto-cartao-field" hidden><label for="f-cartao">Cartão / conta</label>
@@ -100,7 +106,7 @@
         <input id="f-fatura-confirmada" type="month" aria-describedby="gasto-fatura-confirmada-ajuda" disabled>
         <p class="muted" id="gasto-fatura-confirmada-ajuda">Preencha só se conferiu a fatura. Não muda a data da compra nem marca como paga. Deixe em branco para o Finance calcular pelo ciclo.</p>
       </div>
-      <div class="row">
+      <div class="row quick-step-date-person">
         <div><label for="f-data">Data do gasto</label>
           <input id="f-data" type="date" required></div>
         <div class="gasto-pessoa"><label for="f-pessoa">Quem gastou</label>
@@ -120,6 +126,10 @@
       <button class="login-secondary-link" id="favorite-save" type="button">Salvar como favorito</button>
       <p id="form-msg" role="status"></p>
     </form>
+    <div id="quick-step-navigation" hidden>
+      <button id="quick-step-back" type="button" class="btn-ghost">Voltar</button>
+      <button id="quick-step-next" type="button" class="btn">Avançar</button>
+    </div>
     <p id="quick-native-open-full" hidden><a href="lancar.html">Abrir Finance completo</a></p>
     <div id="launch-shortcuts" tabindex="-1">
       <h3>Atalhos de lançamento</h3>
@@ -150,7 +160,7 @@
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261227-conferencia-lista1"></script>
 <script src="finance-tools.js?v=20261226-busca-reabrir1"></script>
-<script src="voice.js?v=20270102-atalho1"></script>
+<script src="voice.js?v=20270102-manual1"></script>
 <script src="experience.js?v=20261222-categoria1-form1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>

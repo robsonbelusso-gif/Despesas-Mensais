@@ -542,8 +542,11 @@ function parseQuickExpense(input,options={}) {
   // Presentation only, activated after the existing login/terms guard.
   // No storage or propagation of this flag; reopening the ordinary page restores its menu.
   const shortcut=params.getAll('atalho').join(',')==='1';
+  const stepHead=$('quick-step-head'),stepProgress=$('quick-step-progress'),stepQuestion=$('quick-step-question'),stepMessage=$('quick-step-message'),stepOptions=$('quick-step-options'),stepNavigation=$('quick-step-navigation'),stepBack=$('quick-step-back'),stepNext=$('quick-step-next');
+  const manualWizard=shortcut&&stepHead&&stepProgress&&stepQuestion&&stepMessage&&stepOptions&&stepNavigation&&stepBack&&stepNext;
+  let wizardStep=null;
   const full=$('quick-native-open-full');
-  if(shortcut&&full){document.body.dataset.quickShortcut='1';full.hidden=false;}
+  if(shortcut&&full){document.body.dataset.quickShortcut='1';full.hidden=false;if(manualWizard)manual.textContent='Preencher passo a passo';}
   let mode='compose',nativeSubmission=false,lastAppliedPhrase=null,filling=false,suggestedCategory=null;
   const autoValues=new Map(),notes=new Map();
   const normalOnly=['launch-choices','launch-shortcuts-link','launch-shortcuts','launch-recent','launch-legacy-help','favorite-save'].map($).filter(Boolean);
@@ -579,7 +582,7 @@ function parseQuickExpense(input,options={}) {
    }
   }
   function showMode(next,scroll=false){
-   mode=next;document.body.dataset.quickMode=next;
+   mode=next;document.body.dataset.quickMode=next;if(next!=='manual')wizardStep=null;
    panel.hidden=next!=='compose';form.hidden=next==='compose';
    previewTools.hidden=next==='compose';secondary.hidden=next==='manual';
    manual.hidden=next==='manual';other.hidden=next!=='compose';
@@ -588,7 +591,7 @@ function parseQuickExpense(input,options={}) {
    title.textContent=next==='compose'?'Registrar gasto':next==='preview'?'Conferir gasto':'Lançar gasto';
    submit.textContent=next==='preview'?'Confirmar gasto':'Lançar gasto';
    if(next==='compose')other.open=false;
-   renderNotes();
+   renderNotes();renderWizard();
    if(scroll)requestAnimationFrame(()=>{title.scrollIntoView({block:'start',behavior:'auto'});});
   }
   // Canonical route opens this dedicated state after the native authentication guard.
@@ -597,7 +600,7 @@ function parseQuickExpense(input,options={}) {
   const nativeSaving=()=>nativeSubmission&&submit.disabled;
   const fullLink=full?.querySelector('a');
   fullLink?.addEventListener('click',event=>{if(nativeSaving())event.preventDefault();});
-  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram')])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));};
+  const updateModeControls=()=>{const busy=nativeSaving();for(const node of [toggle,manual,$('quick-native-favorites'),$('quick-native-telegram'),stepBack,stepNext])if(node)node.disabled=busy;if(fullLink)fullLink.setAttribute('aria-disabled',String(busy));if(wizardStep)renderWizard();};
   new MutationObserver(updateModeControls).observe(submit,{attributes:true,attributeFilter:['disabled']});
   const lockedBase=()=>form._readOnlyManualExpense||form._manualExpenseEdit||form.dataset.repeatSource||submit.disabled;
   const locked=()=>lockedBase()||$('f-interna')?.checked;
@@ -611,14 +614,109 @@ function parseQuickExpense(input,options={}) {
   };
   const refreshReview=(updateStatus=true)=>{
    const current=scope(),pending=mustReview();
-   review.hidden=!pending;review.disabled=!current||Boolean(lockedBase())||apply.disabled;
+   review.hidden=!pending||Boolean(wizardStep&&wizardStep!=='review');review.disabled=!current||Boolean(lockedBase())||apply.disabled||Boolean(wizardStep&&wizardStep!=='review');
    if(!pending)return;
    review.textContent=current?'Confirmar destino '+SPACE_LABEL[current.type]:'Aguardar espaço';
-   if(updateStatus)showText(guardText());
+   if(updateStatus)showText(wizardStep&&wizardStep!=='review'?'O espaço mudou. Confira as opções do espaço atual e confirme o destino na última etapa.':guardText());
   };
   const tell=message=>{if(mustReview()){refreshReview(false);showText(message+' '+guardText());}else showText(message);};
   const clearGuardMessage=()=>{const output=$('form-msg');if(output&&guardMessage&&output.textContent===guardMessage)output.textContent='';guardMessage='';};
   const acceptCurrentScope=current=>{draftScope=current;reviewRequired=false;clearGuardMessage();review.hidden=true;review.disabled=false;};
+  const wizardQuestions={amount:'Qual o valor do gasto?',merchant:'Onde foi o gasto?',method:'Qual foi a forma de pagamento?',card:'Qual cartão ou conta foi utilizado?',category:'Qual a categoria?',review:'Confira antes de lançar'};
+  function steps(){
+   const list=['amount','merchant','method'];
+   if(['Crédito','Débito'].includes(method.value))list.push('card');
+   list.push('category','review');return list;
+  }
+  function stepError(text){if(stepMessage)stepMessage.textContent=text||'';}
+  function wizardCardAllowed(value,policy=null){
+   if(!value)return method.value==='Débito';
+   if(!choices(card).includes(value)||card.disabled)return false;
+   policy=policy||entryCardPolicySnapshot();
+   if(!['legacy','restricted'].includes(policy.mode))return false;
+   const chosen=entryCardByLabel(value);
+   return Boolean(chosen&&entryCardForPolicy(policy,chosen));
+  }
+  function validateStep(step){
+   if(!scope())return 'Aguarde o espaço atual carregar.';
+   if(step==='amount'&&(!Number.isFinite(manualEntryAmount(amount.value))||manualEntryAmount(amount.value)<=0))return 'Informe um valor maior que zero.';
+   if(step==='merchant'&&!merchant.value.trim())return 'Informe o estabelecimento.';
+   if(step==='method'&&!choices(method).includes(method.value))return 'Escolha a forma de pagamento.';
+   if(step==='card'&&!wizardCardAllowed(card.value))return 'Escolha uma opção autorizada neste espaço ou aguarde os cartões carregarem.';
+   if(step==='category'&&!choices(cat).includes(cat.value))return 'Escolha a categoria.';
+   return '';
+  }
+  function showWizardStep(step,focus=false){
+   wizardStep=step;stepError('');renderWizard();refreshReview(false);
+   if(focus){const input=step==='amount'?amount:step==='merchant'?merchant:null;
+    if(input){try{input.focus({preventScroll:true});}catch{input.focus();}}
+    else if(step==='review')submit.focus({preventScroll:true});
+    else stepOptions.querySelector('button')?.focus({preventScroll:true});
+   }
+  }
+  function advanceWizard(){
+   if(!wizardStep||wizardStep==='review'||nativeSaving())return;
+   const error=validateStep(wizardStep);if(error){stepError(error);renderWizard();return;}
+   const list=steps(),index=list.indexOf(wizardStep);
+   if(index<0){showWizardStep('method',true);return;}
+   showWizardStep(list[index+1]||'review',true);
+  }
+  function renderWizard(){
+   if(!manualWizard)return;
+   const active=mode==='manual'&&wizardStep!==null;
+   stepHead.hidden=!active;stepNavigation.hidden=!active;
+   if(!active){delete document.body.dataset.quickStep;return;}
+   const list=steps(),index=list.indexOf(wizardStep);
+   if(index<0){wizardStep='method';}
+   document.body.dataset.quickStep=wizardStep;
+   const current=scope(),busy=nativeSaving();
+   title.textContent=wizardStep==='review'?'Conferir gasto':'Registrar gasto';
+   if(!busy)submit.textContent='Confirmar gasto';
+   stepProgress.textContent='Etapa '+(list.indexOf(wizardStep)+1)+' de '+list.length+(current?' · '+SPACE_LABEL[current.type]:'');
+   stepQuestion.textContent=wizardQuestions[wizardStep];
+   stepBack.textContent=wizardStep==='amount'?'Voltar ao texto':'Voltar';
+   stepBack.disabled=busy;stepNext.hidden=wizardStep==='review';stepNext.disabled=busy||!current;
+   stepNext.textContent=wizardStep==='category'?'Conferir gasto':'Avançar';
+   const selected=wizardStep==='method'?method:wizardStep==='card'?card:wizardStep==='category'?cat:null;
+   // Derive tap targets only from the existing enabled native options.
+   const policy=selected===card&&current&&!selected.disabled?entryCardPolicySnapshot():null;
+   const eligible=selected&&current&&!selected.disabled?Array.from(selected.options).filter(o=>!o.disabled&&(o.value||selected===card)&&(selected!==card||wizardCardAllowed(o.value,policy))):[];
+   const sig=selected?[wizardStep,current?.workspace,current?.uid,scopeEpoch,selected.value,busy,selected.disabled,policy?.mode,...eligible.map(o=>[o.value,o.textContent].join('|'))].join('\n'):'';
+   if(stepOptions.dataset.signature!==sig){
+    stepOptions.dataset.signature=sig;stepOptions.replaceChildren();
+    if(selected&&current&&!busy&&!selected.disabled){
+     const visibleOptions=eligible;
+     if(selected===method){const order=['Crédito','Débito','Pix','Dinheiro'];visibleOptions.sort((a,b)=>order.indexOf(a.value)-order.indexOf(b.value));}
+     for(const opt of visibleOptions){
+      const button=document.createElement('button');button.type='button';button.className='btn-ghost quick-step-choice';button.textContent=opt.textContent;
+      button.setAttribute('aria-pressed',String(selected.value===opt.value));
+      const target=opt.value,expected=wizardStep,expectedScope=current,expectedEpoch=scopeEpoch;
+      button.addEventListener('click',()=>{
+       if(wizardStep!==expected||expectedEpoch!==scopeEpoch||!sameScope(expectedScope,scope())||nativeSaving()||selected.disabled)return;
+       if(!Array.from(selected.options).some(o=>!o.disabled&&o.value===target)||selected===card&&!wizardCardAllowed(target)){stepError('A opção mudou. Escolha novamente.');renderWizard();return;}
+       selected.value=target;selected.dispatchEvent(new Event('change',{bubbles:true}));advanceWizard();
+      });
+      stepOptions.append(button);
+     }
+    }
+   }
+  }
+  if(manualWizard){
+   stepNext.addEventListener('click',advanceWizard);
+   stepBack.addEventListener('click',()=>{
+    if(!wizardStep||nativeSaving())return;
+    const list=steps(),i=list.indexOf(wizardStep);
+    if(i<=0){showMode('compose',true);return;}showWizardStep(list[i-1],true);
+   });
+   for(const node of [method,card,cat,person,date])node.addEventListener('change',()=>queueMicrotask(renderWizard));
+   new MutationObserver(renderWizard).observe(card,{childList:true,attributes:true,attributeFilter:['disabled','required']});
+   new MutationObserver(renderWizard).observe(cat,{childList:true});
+   const cycle=$('gasto-ciclo-aviso');if(cycle)new MutationObserver(renderWizard).observe(cycle,{childList:true,characterData:true,subtree:true});
+   form.addEventListener('keydown',event=>{
+    if(!wizardStep||event.key!=='Enter'||event.target===submit||event.target instanceof HTMLButtonElement)return;
+    event.preventDefault();if(['amount','merchant'].includes(wizardStep))advanceWizard();
+   });
+  }
   const Speech=root.SpeechRecognition||root.webkitSpeechRecognition;
   let recognition=null,speechActive=false,speechGeneration=0;
   const micLabel=mic.querySelector('span');
@@ -644,7 +742,9 @@ function parseQuickExpense(input,options={}) {
     const preserved=[];try{filling=true;clearPriorAutos(new Set(),preserved);}catch{}finally{filling=false;}
     tell('Texto alterado ainda não enviado. Revise os campos manuais.'+(preserved.length?' Mantive '+[...new Set(preserved)].join(', ')+' devido à seleção manual; confira.':''));
    }
+   if(manualWizard){const current=scope();if(!current){tell('Aguarde o Finance carregar.');return;}if(!draftScope)draftScope=current;wizardStep='amount';}
    showMode('manual',scroll);refreshReview(false);
+   if(manualWizard)showWizardStep('amount',true);
   }
   manual.addEventListener('click',()=>manualMode());
   for(const [id,selector] of [['quick-native-favorites','.favorite-panel'],['quick-native-telegram','.launch-telegram']]){
@@ -691,10 +791,11 @@ function parseQuickExpense(input,options={}) {
   if(main)new MutationObserver(()=>{
    const current=scope();
    if(draftScope&&current&&!sameScope(draftScope,current))reviewRequired=true;
-   if(draftScope)refreshReview();
+   if(draftScope)refreshReview();if(wizardStep)renderWizard();
   }).observe(main,{attributes:true,attributeFilter:['aria-busy']});
   // Guard the existing native submit before its writer callback. Manual-only drafts are unaffected.
   form.addEventListener('submit',event=>{
+   if(wizardStep&&wizardStep!=='review'){event.preventDefault();event.stopImmediatePropagation();stepError('Avance até a conferência antes de lançar.');return;}
    if(mode==='compose'){
     event.preventDefault();event.stopImmediatePropagation();tell('Envie o texto para conferir ou abra Preencher manualmente. Nenhum gasto foi lançado.');return;
    }
@@ -707,7 +808,7 @@ function parseQuickExpense(input,options={}) {
   },true);
   review.addEventListener('click',()=>{
    const current=scope();
-   if(!mustReview()||!current||lockedBase()||apply.disabled){refreshReview();return;}
+   if(!mustReview()||!current||lockedBase()||apply.disabled||wizardStep&&wizardStep!=='review'){refreshReview();return;}
    acceptCurrentScope(current);
    showText('Destino revisado: '+SPACE_LABEL[current.type]+'. Confira os campos e use o botão de confirmar. Ainda não foi salvo.');renderNotes();
   });
