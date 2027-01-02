@@ -142,7 +142,7 @@ body[data-quick-step="review"] #gasto-form>button[type=submit]{min-height:48px;f
    Stack date/person in all new expense views without changing the controls. */
 #quick-account-confirm[hidden]{display:none!important}
 #quick-account-confirm{display:block;width:100%;min-height:44px;margin:8px 0}
-body[data-quick-shortcut="1"][data-quick-mode="compose"] #quick-native-manual{display:block;width:100%;min-height:48px;margin:0 0 14px;background:var(--green);color:#fff;border-color:var(--green);font-weight:700}
+body[data-quick-shortcut="1"][data-quick-mode="compose"] #quick-native-manual{display:block;width:100%;min-height:64px;margin:0 0 14px;background:var(--green);color:#fff;border-color:var(--green);font-size:1.12rem;font-weight:700}
 @media(max-width:650px){
  body[data-page="lancar"] #gasto-form>.quick-step-date-person,
  body[data-page="lancar"][data-quick-step="review"] #gasto-form>.quick-step-date-person{grid-template-columns:minmax(0,1fr)!important}
@@ -190,6 +190,6 @@ body[data-quick-summary="receipt"] #quick-native-preview-tools:not(:has(#quick-n
 
 /* Compact shortcut starts with two choices; reveal text/voice only by a gesture. */
 #quick-voice-open[hidden],#quick-voice-content[hidden],#quick-native-status[hidden]{display:none!important}
-body[data-quick-shortcut="1"] #quick-voice-open{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:72px;font-size:1.06rem;font-weight:700;border:1px solid #b94708;border-radius:12px;color:#9a3d09;background:#fff7f0}
-body[data-quick-shortcut="1"] #quick-voice-open svg{flex:none}
+body[data-quick-shortcut="1"] #quick-voice-open{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;font-size:.94rem;font-weight:600;border:1px solid var(--line);border-radius:12px;color:#9a3d09;background:var(--card)}
+body[data-quick-shortcut="1"] #quick-voice-open svg{flex:none;width:22px;height:22px}
 body[data-quick-shortcut="1"] #quick-voice-open:focus-visible{outline:2px solid #98420c;outline-offset:3px}
