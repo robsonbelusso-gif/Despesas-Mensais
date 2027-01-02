@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="reliability.css?v=150">
 <link rel="stylesheet" href="insights.css?v=151">
-<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20270102-lancamento-rapido2">
+<style>[data-sodotarp-return][hidden]{display:none!important}</style><script src="./origem-site.js?v=1" defer></script><link rel="stylesheet" href="finance-launch.css?v=20270102-lancamento-rapido3">
 </head>
 <body data-page="lancar">
 <header>
@@ -51,15 +51,21 @@
   <p class="error-banner" id="error-banner" role="alert" hidden></p>
   <section class="card finance-page-head">
     <h2>Lançar</h2><nav class="finance-launch-choices" aria-label="Tipo de lançamento"><a href="lancar.html" aria-current="page"><strong>Gasto avulso</strong><small>Mercado, combustível e outras compras do dia.</small></a><a href="despesas-fixas.html#cadastro-conta"><strong>Despesa programada</strong><small>Contas mensais, valores variáveis e parcelas.</small></a></nav>
-    <a class="launch-shortcuts-link" id="launch-shortcuts-link" href="#launch-shortcuts">Usar favorito, voz ou Telegram ↓</a>
-    <details id="lancamento-rapido" class="quick-native-entry" hidden>
-      <summary>Lançamento rápido por texto ou ditado</summary>
-      <label for="quick-native-phrase">Escreva ou use o microfone do teclado</label>
-      <textarea id="quick-native-phrase" maxlength="500" rows="2" placeholder="Ex.: 79,81 Casa do Poke, categoria Restaurante, crédito C6, espaço pessoal" autocomplete="off"></textarea>
-      <button id="quick-native-apply" type="button" class="btn-ghost">Preencher lançamento</button>
+    <button id="quick-native-toggle" class="btn quick-native-toggle" type="button" aria-expanded="false" aria-controls="lancamento-rapido" hidden>Lançamento rápido <span aria-hidden="true">▾</span></button>
+    <section id="lancamento-rapido" class="quick-native-entry" aria-label="Lançamento rápido" hidden>
+      <label for="quick-native-phrase">Digite ou fale o gasto</label>
+      <div class="quick-native-composer">
+        <textarea id="quick-native-phrase" maxlength="500" rows="2" placeholder="Ex.: um real mercado Bono, crédito C6, espaço pessoal" autocomplete="off"></textarea>
+        <button id="quick-native-mic" type="button" class="btn-ghost quick-native-mic" aria-label="Ditar gasto no microfone" title="Ditar gasto no microfone">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"></path></svg><span>Falar</span>
+        </button>
+      </div>
+      <p id="quick-native-mic-help" class="muted">Ditado pode usar internet e ser processado pelo provedor do navegador/aparelho. O Finance não salva áudio.</p>
+      <button id="quick-native-apply" type="button" class="btn-ghost">Preencher para conferir</button>
       <button id="quick-native-review" type="button" class="btn-ghost" hidden>Confirmar destino atual</button>
-      <p id="quick-native-status" class="muted" role="status" aria-live="polite">A frase só preenche o formulário; tu confere antes de lançar.</p>
-    </details>
+      <p id="quick-native-status" class="muted" role="status" aria-live="polite">Confira os dados antes de lançar. Nada é salvo automaticamente.</p>
+    </section>
+    <a class="launch-shortcuts-link" id="launch-shortcuts-link" href="#launch-shortcuts">Usar favorito ou Telegram ↓</a>
     <form id="gasto-form">
       <div class="row">
         <div class="gasto-valor"><label for="f-valor">Valor (R$) — ex.: 45,90</label>
@@ -105,7 +111,6 @@
     <div id="launch-shortcuts" tabindex="-1">
       <h3>Atalhos de lançamento</h3>
       <details class="favorite-panel"><summary>Favoritos</summary><div id="favorites-list"></div></details>
-      <div id="launch-voice-slot"></div>
       <details class="launch-telegram"><summary>Lançar pelo Telegram</summary>
         <p class="muted">Digite ou dite o gasto em texto no bot. Confira o espaço e os dados antes de confirmar.</p>
         <a class="btn btn-small" id="btn-tg-lancar" href="https://t.me/sodotarpfinance_bot" target="_blank" rel="noopener">Abrir o bot no Telegram</a>
@@ -132,7 +137,7 @@
 <script src="registration-review.js?v=150"></script>
 <script src="reliability.js?v=20261227-conferencia-lista1"></script>
 <script src="finance-tools.js?v=20261226-busca-reabrir1"></script>
-<script src="voice.js?v=20270102-lancamento-rapido2"></script>
+<script src="voice.js?v=20270102-lancamento-rapido4"></script>
 <script src="experience.js?v=20261222-categoria1-form1"></script>
 <nav class="bottomnav" aria-label="Navegação rápida">
   <a href="index.html" data-nav="dashboard"><span>Dashboard</span></a>

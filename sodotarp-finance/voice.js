@@ -37,7 +37,7 @@
   if(!rest||rest.length>200)return null;return {amount:Math.round(amount*100)/100,description:rest,payment};
  }
  function init(){
-  root.FinanceQuickEntry?.init();
+  if(root.FinanceQuickEntry?.init())return;
   const form=document.getElementById('gasto-form');if(!form||document.getElementById('finance-voice'))return;
   const panel=document.createElement('details');panel.id='finance-voice';panel.className='voice-panel';panel.innerHTML='<summary>Lançar por voz</summary><p class="muted">Diga, por exemplo: “gastei 45 reais no mercado”. O reconhecimento é fornecido pelo navegador, pode exigir internet e depender do provedor do aparelho. O Finance não salva o áudio. Confira o texto antes de preencher.</p><div class="actions"><button type="button" class="btn-ghost" data-dictate>Ditar gasto</button><button type="button" class="btn-ghost" data-stop hidden>Parar</button></div><label for="finance-voice-text">Texto entendido — você pode corrigir</label><textarea id="finance-voice-text" maxlength="600" rows="3" placeholder="45,90 mercado"></textarea><button type="button" class="btn-ghost" data-apply>Preencher lançamento</button><p role="status" class="muted"></p>';
   const slot=document.getElementById('launch-voice-slot');if(slot)slot.replaceWith(panel);else form.before(panel);const text=panel.querySelector('textarea'),status=panel.querySelector('[role=status]'),start=panel.querySelector('[data-dictate]'),stop=panel.querySelector('[data-stop]');
@@ -100,13 +100,160 @@ function numeric(value) {
   const cents=Number(w)*100+Number(f.padEnd(2,'0'));
   return Number.isSafeInteger(cents)&&cents>0&&cents<=MAX_CENTS?cents:null;
 }
-function amountMatches(t) {
+const SMALL_WORDS={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,catorze:14,quatorze:14,quinze:15,dezesseis:16,dezasseis:16,dezessete:17,dezassete:17,dezoito:18,dezenove:19,dezanove:19};
+const TENS_WORDS={vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90};
+const HUNDRED_WORDS={cem:100,cento:100,duzentos:200,duzentas:200,trezentos:300,trezentas:300,quatrocentos:400,quatrocentas:400,quinhentos:500,quinhentas:500,seiscentos:600,seiscentas:600,setecentos:700,setecentas:700,oitocentos:800,oitocentas:800,novecentos:900,novecentas:900};
+const NUMBER_WORD_RE='(?:'+[...Object.keys(SMALL_WORDS),...Object.keys(TENS_WORDS),...Object.keys(HUNDRED_WORDS),'mil','milhao','milhoes','bilhao','bilhoes','e'].sort((a,b)=>b.length-a.length).join('|')+')';
+function verbalGroup(parts){
+  if(!parts.length)return null;
+  const first=parts[0];
+  if(Object.hasOwn(HUNDRED_WORDS,first)){
+    if(parts.length===1)return first==='cento'?null:HUNDRED_WORDS[first];
+    if(first==='cem'||parts[1]!=='e')return null;
+    const rest=verbalGroup(parts.slice(2));
+    return rest!==null&&rest>0&&rest<100?HUNDRED_WORDS[first]+rest:null;
+  }
+  if(Object.hasOwn(TENS_WORDS,first)){
+    if(parts.length===1)return TENS_WORDS[first];
+    const unit=SMALL_WORDS[parts[2]];
+    return parts.length===3&&parts[1]==='e'&&Object.hasOwn(SMALL_WORDS,parts[2])&&unit>0&&unit<10?TENS_WORDS[first]+unit:null;
+  }
+  return parts.length===1&&Object.hasOwn(SMALL_WORDS,first)?SMALL_WORDS[first]:null;
+}
+function verbalInteger(text){
+  if(/^\d{1,9}$/.test(text))return Number(text);
+  let tokens=text.trim().split(/\s+/),sum=0,lastScale=Infinity,start=0;
+  if(!tokens.length||tokens.length>32||tokens[0]==='e')return null;
+  for(let i=0;i<tokens.length;i++){
+    const scale=tokens[i]==='mil'?1000:['milhao','milhoes'].includes(tokens[i])?1000000:0;
+    if(!scale)continue;
+    if(scale>=lastScale)return null;
+    const group=tokens.slice(start,i);
+    if(start&&group[0]==='e')group.shift();
+    const n=group.length?verbalGroup(group):i===0&&scale===1000?1:null;
+    if(n===null||n<=0||n>=1000)return null;
+    sum+=n*scale;lastScale=scale;start=i+1;
+  }
+  if(start<tokens.length){
+    const group=tokens.slice(start);
+    if(start&&group[0]==='e')group.shift();
+    const rest=verbalGroup(group);
+    if(rest===null||(start&&rest===0))return null;sum+=rest;
+  }else if(!sum)return null;
+  return Number.isSafeInteger(sum)?sum:null;
+}
+function verbalCents(reais,centavos=0){
+  if(!Number.isSafeInteger(reais)||!Number.isSafeInteger(centavos)||reais<0||centavos<0||centavos>99)return null;
+  const result=reais*100+centavos;
+  return result>0&&result<=MAX_CENTS?result:null;
+}
+// A spoken decimal after "vírgula" has one or two decimal digits, not
+// an independent amount. Reject longer/unclear forms instead of a suffix.
+function spokenDecimalFraction(text){
+  if(/^\d{1,2}$/.test(text))return text.length===1?Number(text)*10:Number(text);
+  const parts=text.trim().split(/\s+/);
+  if(parts.length===2&&parts.every(x=>Object.hasOwn(SMALL_WORDS,x)&&SMALL_WORDS[x]<10))
+    return SMALL_WORDS[parts[0]]*10+SMALL_WORDS[parts[1]];
+  const n=verbalInteger(text);
+  return n!==null&&n>=0&&n<=99?(n<10?n*10:n):null;
+}
+// Money units delimit spelled amounts; bare number words in merchant names stay untouched.
+// Explicit cents clauses are consumed with their amount (or rejected as malformed).
+function verbalMoneyMatches(t){
   const out=[];
+  const run=NUMBER_WORD_RE+'(?:\\s+'+NUMBER_WORD_RE+')*';
+  const token='(?:\\d+|'+run+')';
+  const add=(start,end,value)=>{
+    if(word(t[start-1])||word(t[end]))return;
+    const signed=/(?:[+-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)(?:r\$\s*)?$/u.test(t.slice(0,start));
+    out.push({start,end,value:signed?null:value});
+  };
+  // "vírgula" expresses decimal digits; "ponto" can denote a different
+  // convention and stays unresolved. Consume the *whole* expression either way.
+  const decimalRe=new RegExp('(?:r\\$\\s*)?('+token+')\\s+(virgula|ponto)\\s+('+token+')\\s+rea(?:l|is)\\b','gu');
+  for(const m of t.matchAll(decimalRe)){
+    let start=m.index,base=m[1];
+    if(base.startsWith('e ')){start+=m[0].indexOf(base)+2;base=base.slice(2);}
+    const val=m[2]==='virgula'?verbalCents(verbalInteger(base),spokenDecimalFraction(m[3])):null;
+    add(start,m.index+m[0].length,val);
+  }
+  const baseRe=new RegExp('(?:r\\$\\s*)?('+token+')\\s+rea(?:l|is)\\b','gu');
+  for(const m of t.matchAll(baseRe)){
+    let start=m.index,end=start+m[0].length,base=m[1];
+    if(word(t[start-1]))continue;
+    // Conjunction before an otherwise complete amount (e.g. "loja e um real").
+    if(base.startsWith('e ')){start+=m[0].indexOf(base)+2;base=base.slice(2);}
+    const reais=verbalInteger(base),tail=t.slice(end);
+    const extra=tail.match(new RegExp('^[\\s,.;:]*e\\s+('+token+')\\s+centavos?\\b','u'));
+    if(extra){add(start,end+extra[0].length,verbalCents(reais,verbalInteger(extra[1])));continue;}
+    const half=tail.match(/^[\s,.;:]*e\s+(?:meio|meia|metade)(?:\s+(?:de\s+)?(?:centavos?|rea(?:l|is)))?\b/u);
+    if(half){add(start,end+half[0].length,null);continue;}
+    // A cents-looking clause with missing/malformed unit is never a merchant suffix.
+    const suspect=tail.match(new RegExp('^[\\s,.;:]*e\\s+('+token+')(?:\\s+centavos?)?','u'));
+    if(suspect){if(/^\d+$/.test(base)&&/^\d{1,2}$/.test(suspect[1]))continue;add(start,end+suspect[0].length,null);continue;}
+    // Numeric-only integer reais already covered by the original parser.
+    if(!/^\d+$/.test(base))add(start,end,verbalCents(reais));
+  }
+  const centsRe=new RegExp('(?:r\\$\\s*)?('+token+')\\s+centavos?\\b','gu');
+  for(const m of t.matchAll(centsRe)){
+    let start=m.index,end=start+m[0].length,base=m[1];
+    if(base.startsWith('e ')){start+=m[0].indexOf(base)+2;base=base.slice(2);}
+    add(start,end,verbalCents(0,verbalInteger(base)));
+  }
+  // "setenta e nove com oitenta e um" and mixed digits/words. Existing digit-only pattern remains authoritative.
+  const comRe=new RegExp('(?:r\\$\\s*)?('+token+')\\s+com\\s+('+token+')(?:\\s+centavos?)?','gu');
+  for(const m of t.matchAll(comRe)){
+    if(/^\d+$/.test(m[1])&&/^\d+$/.test(m[2]))continue;
+    let start=m.index,base=m[1];
+    if(base.startsWith('e ')){start+=m[0].indexOf(base)+2;base=base.slice(2);}
+    add(start,m.index+m[0].length,verbalCents(verbalInteger(base),verbalInteger(m[2])));
+  }
+  return out;
+}
+
+// Guard any remaining valid-looking suffix preceded by a joined number.
+// A valid complete monetary expression already containing the suffix is
+// authoritative; otherwise do not turn "25 e mais três reais" into R$3.
+function joinedAmountGuards(t,matches){
+  const bad=[];
+  const token='(?:\\d+(?:[.,]\\d+)?|'+NUMBER_WORD_RE+')';
+  const joined=new RegExp('(^|[^\\p{L}\\p{N}_])('+token+')\\s+(?:(?:e\\s+)?(?:mais|menos|ou|virgula|ponto|com)|e)\\s*$','u');
+  const bareDecimal=/\b(?:virgula|ponto)\s*$/u;
+  const adjacentNumber=new RegExp('(^|[^\\p{L}\\p{N}_])('+token+')\\s*$','u');
+  for(const m of matches){
+    if(matches.some(other=>other!==m&&other.start<=m.start&&other.end>=m.end&&(other.end-other.start>m.end-m.start)))continue;
+    const prefix=t.slice(0,m.start);
+    const j=prefix.match(joined),d=prefix.match(bareDecimal),adjacent=prefix.match(adjacentNumber);
+    if(j){
+      const start=j.index+j[1].length,tokenEnd=start+j[2].length;
+      // Two already complete explicit prices remain the original ambiguous-
+      // amounts case, not malformed spoken syntax.
+      const otherComplete=matches.some(x=>x!==m&&x.value!==null&&x.start<=start&&x.end>=tokenEnd&&x.end<=m.start);
+      if(!otherComplete)bad.push({start,end:m.end,value:null});
+    }
+    else if(d)bad.push({start:d.index,end:m.end,value:null});
+    else if(adjacent&&adjacent[2]!=='e'){
+      const start=adjacent.index+adjacent[1].length,tokenEnd=start+adjacent[2].length;
+      const otherComplete=matches.some(x=>x!==m&&x.value!==null&&x.start<=start&&x.end>=tokenEnd&&x.end<=m.start);
+      if(!otherComplete)bad.push({start,end:m.end,value:null});
+    }
+    const tail=t.slice(m.end);
+    // An explicit but malformed additional cents clause must not leave
+    // a valid whole-real prefix behind, even if the unknown word isn't numeric.
+    if(/rea(?:l|is)\s*$/u.test(t.slice(m.start,m.end))){
+      const extra=tail.match(/^[\s,.;:]*e\s+[^,;.!?]{1,64}\bcentavos?\b/u);
+      if(extra)bad.push({start:m.start,end:m.end+extra[0].length,value:null});
+    }
+  }
+  return bad;
+}
+function amountMatches(t) {
+  const out=verbalMoneyMatches(t);
   const add=(re,convert) => {
     for(const m of t.matchAll(re)) {
       const start=m.index,end=start+m[0].length;
       if(word(t[start-1])||word(t[end])||t[start-1]==='.'||/\d/.test(t[end]??'')||t[end]==='.'&&/\d/.test(t[end+1]??'')||t[end]===','&&/\d/.test(t[end+1]??'')) continue;
-      const signed=/[+-]\s*(?:r\$\s*)?$/u.test(t.slice(0,start));
+      const signed=/(?:[+-]\s*|\b(?:menos|negativ[oa]|nao(?:\s+foi)?|sem)\s+)(?:r\$\s*)?$/u.test(t.slice(0,start));
       out.push({start,end,value:signed?null:convert(m)});
     }
   };
@@ -125,7 +272,7 @@ function amountMatches(t) {
     }
   }
   if(/^\s*\d+\s*$/.test(t)) { const m=t.match(/\d+/); out.push({start:m.index,end:m.index+m[0].length,value:numeric(m[0])}); }
-  return chooseNonNested(out);
+  return chooseNonNested([...out,...joinedAmountGuards(t,out)]);
 }
 function choiceMatches(t, choices) {
   const out=[];
@@ -157,9 +304,10 @@ function isExplicitField(t,m,cue) {
   return extendCue(t,m,cue).start!==m.start || isolatedSegment(t,m);
 }
 function parseQuickExpense(input,options={}) {
-  const {categories=[],accounts=[],spaceLabels=[]}=options&&typeof options==='object'?options:{};
-  const fields=Object.fromEntries(KEYS.map(k=>[k,null])), provenance={},issues=[], used=[];
-  const result=()=>({fields,unresolved:KEYS.filter(k=>fields[k]===null),issues,provenance});
+  const {categories=[],accounts=[],spaceLabels=[],people=[],suggestCategories=false}=options&&typeof options==='object'?options:{};
+  const keys=options&&Object.hasOwn(options,'people')&&Array.isArray(people)?[...KEYS,'personId']:KEYS;
+  const fields=Object.fromEntries(keys.map(k=>[k,null])), provenance={},issues=[], used=[];
+  const result=()=>({fields,unresolved:keys.filter(k=>fields[k]===null),issues,provenance});
   if(typeof input!=='string'||input.length>500) {issues.push({field:'input',code:'invalid_input'});return result();}
   const raw=input.normalize('NFC'),t=norm(raw);
   const issue=(field,code)=>{if(!issues.some(x=>x.field===field&&x.code===code))issues.push({field,code});};
@@ -184,7 +332,14 @@ function parseQuickExpense(input,options={}) {
     for(const m of choices.slice(1)) used.push(m);
   }
   // Amounts with explicit monetary punctuation or words only; bare numbers embedded in phrases are intentionally unresolved.
-  resolve('amountCents',amountMatches(t));
+  const monetary=amountMatches(t);
+  resolve('amountCents',monetary);
+  // A bare joined spoken number at the amount position is ambiguous without
+  // a currency unit. Do not treat it as the establishment or guess its cents.
+  if(!monetary.length){
+    const bareJoined=new RegExp('(?:^|[,;]\\s*)'+NUMBER_WORD_RE+'(?:\\s+'+NUMBER_WORD_RE+')*\\s+(?:e|virgula|ponto)\\s+(?:\\d+|'+NUMBER_WORD_RE+')(?![\\p{L}\\p{N}_])','u');
+    if(bareJoined.test(t))issue('amountCents','invalid_value');
+  }
   // Account strings may themselves contain a payment/space word; shield recognized multiword names against accidental inference.
   const matchedAccounts=available(choiceMatches(t,accounts));
   const accountShield=matchedAccounts.filter(m=>t.slice(m.start,m.end).includes(' '));
@@ -251,6 +406,15 @@ function parseQuickExpense(input,options={}) {
     issue('categoryId','unconfirmed_merchant_overlap');
     const m=catMatches[0];provenance.categoryId={confidence:'candidate',text:raw.slice(m.start,m.end),start:m.start,end:m.end,candidateIds:onlyUnique(catMatches).slice(0,10)};
   }
+  // A person is removed from merchant text only with an explicit cue and an exact
+  // authorized choice. A bare name can be part of a merchant, so is left intact.
+  if(keys.includes('personId')){
+    const personCue='quem gastou|pessoa|responsavel';
+    const personal=available(choiceMatches(t,people)).filter(m=>extendCue(t,m,personCue).start!==m.start);
+    const denied=personal.filter(m=>negative(extendCue(t,m,personCue)));
+    if(denied.length){issue('personId','negated_mention');denied.forEach(m=>used.push(extendCue(t,m,personCue)));}
+    else resolve('personId',personal.map(m=>extendCue(t,m,personCue)));
+  }
   // Check unresolved explicit metadata even if a known choice was already selected.
   // An unknown second mention invalidates the affected field rather than becoming merchant text.
   const chars=raw.split('');
@@ -268,10 +432,29 @@ function parseQuickExpense(input,options={}) {
   unknown('accountId',/\b(?:cartao|conta|banco)\b/i);
   unknown('space',/\b(?:espaco|destino)\b/i);
   unknown('method',/\b(?:pagamento|forma de pagamento)\b/i);
+  if(keys.includes('personId')){
+    const bareNames=choiceMatches(leftover,people);
+    const cues=[...leftover.matchAll(/\b(?:quem gastou|pessoa|responsavel)\b(?:\s*:\s*|\s+)(?=[\p{L}\p{N}])/gu)];
+    // The token "Pessoa" can be a surname or the first word of a real
+    // authorized name; do not turn an exact bare name into a person cue.
+    const orphanCue=cues.some(m=>!bareNames.some(n=>n.start<=m.index&&n.end>m.index+m[0].length));
+    if(orphanCue||/\bquem gastou\s*:?\s*$/u.test(leftover)){fields.personId=null;delete provenance.personId;issue('personId','unknown_choice');}
+  }
   if(fields.accountId&&(!fields.space||!fields.method)){fields.accountId=null;delete provenance.accountId;issue('accountId','needs_space_and_method');}
   const conflict=issues.some(i=>['ambiguous','incompatible_choice','invalid_value','unknown_choice'].includes(i.code));
   if(merchant&&merchant.length<=120&&!/^\d+$/.test(merchant)&&/[\p{L}]/u.test(merchant)&&!conflict) {
     fields.merchant=merchant;provenance.merchant={confidence:'candidate',text:merchant,start:null,end:null};
+    if(suggestCategories&&!fields.categoryId&&!issues.some(i=>i.field==='categoryId'&&i.code!=='unconfirmed_merchant_overlap')){
+      const merchantNorm=norm(merchant);
+      const shopWords=new Set(['mercado','supermercado','farmacia','padaria','restaurante','delivery','combustivel']);
+      const matches=choiceMatches(merchantNorm,categories);
+      const leading=matches.filter(m=>m.start===0&&shopWords.has(merchantNorm.slice(m.start,m.end)));
+      // A leading class can be part of a brand; suggest only from a unique actual
+      // category, keep the entire merchant, and require the normal editable review.
+      if(leading.length&&onlyUnique(matches).length===1&&!/^mercado\s+pago\b/u.test(merchantNorm)){
+        fields.categoryId=leading[0].value;provenance.categoryId={confidence:'suggested',text:merchant.slice(0,leading[0].end),start:null,end:null};
+      }
+    }
   }
   if(!fields.amountCents&&!issues.some(i=>i.field==='amountCents'))issue('amountCents','needs_explicit_amount');
   return result();
@@ -279,7 +462,7 @@ function parseQuickExpense(input,options={}) {
 
  const METHOD_LABEL={credito:'Crédito',debito:'Débito',pix:'Pix',dinheiro:'Dinheiro'};
  const SPACE_LABEL={pessoal:'Pessoal',casal:'Casal'};
- const FIELD_LABEL={amountCents:'valor',merchant:'local',categoryId:'categoria',space:'espaço',method:'forma de pagamento',accountId:'cartão/conta'};
+ const FIELD_LABEL={amountCents:'valor',merchant:'local',categoryId:'categoria',space:'espaço',method:'forma de pagamento',accountId:'cartão/conta',personId:'quem gastou'};
  const BLOCK=new Set(['ambiguous','invalid_value','incompatible_choice','unknown_choice','negated_mention']);
  const $=id=>document.getElementById(id);
  const choices=select=>Array.from(select?.options||[]).filter(o=>o.value&&!o.disabled).map(o=>o.value);
@@ -292,17 +475,19 @@ function parseQuickExpense(input,options={}) {
  }
  const sameScope=(a,b)=>Boolean(a&&b&&a.type===b.type&&a.workspace===b.workspace&&a.uid===b.uid);
  function init(){
-  const form=$('gasto-form'),panel=$('lancamento-rapido'),phrase=$('quick-native-phrase'),apply=$('quick-native-apply'),review=$('quick-native-review'),status=$('quick-native-status');
-  if(!form||!panel||!phrase||!apply||!review||!status||panel.dataset.wired)return;
+  const form=$('gasto-form'),panel=$('lancamento-rapido'),toggle=$('quick-native-toggle'),phrase=$('quick-native-phrase'),apply=$('quick-native-apply'),mic=$('quick-native-mic'),micHelp=$('quick-native-mic-help'),review=$('quick-native-review'),status=$('quick-native-status');
+  if(!form||!panel||!toggle||!phrase||!apply||!mic||!micHelp||!review||!status)return false;
+  if(panel.dataset.wired)return true;
   panel.dataset.wired='1';
   const params=new URLSearchParams(location.search);
   // Do not alter the original edit or repeat draft; existing features remain unchanged.
-  if(params.has('edit')||params.has('repetir'))return;
-  panel.hidden=false;
-  const goHash=()=>{if(location.hash==='#lancamento-rapido')panel.open=true;};goHash();root.addEventListener('hashchange',goHash);
-  const method=$('f-pagamento'),card=$('f-cartao'),cat=$('f-categoria'),amount=$('f-valor'),merchant=$('f-local');
+  if(params.has('edit')||params.has('repetir'))return true;
+  const showPanel=open=>{panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
+  toggle.hidden=false;showPanel(true);
+  const goHash=()=>{if(location.hash==='#lancamento-rapido')showPanel(true);};root.addEventListener('hashchange',goHash);
+  const method=$('f-pagamento'),card=$('f-cartao'),cat=$('f-categoria'),amount=$('f-valor'),merchant=$('f-local'),person=$('f-pessoa');
   const submit=form.querySelector('button[type=submit]');
-  if(!method||!card||!cat||!amount||!merchant||!submit){panel.hidden=true;return;}
+  if(!method||!card||!cat||!amount||!merchant||!person||!submit){showPanel(false);toggle.hidden=true;return true;}
   const lockedBase=()=>form._readOnlyManualExpense||form._manualExpenseEdit||form.dataset.repeatSource||submit.disabled;
   const locked=()=>lockedBase()||$('f-interna')?.checked;
   let draftScope=null,reviewRequired=false,scopeEpoch=0,guardMessage='';
@@ -318,19 +503,62 @@ function parseQuickExpense(input,options={}) {
    review.hidden=!pending;review.disabled=!current||Boolean(lockedBase())||apply.disabled;
    if(!pending)return;
    review.textContent=current?'Confirmar destino '+SPACE_LABEL[current.type]:'Aguardar espaço';
-   if(updateStatus)status.textContent=guardText();panel.open=true;
+   if(updateStatus)status.textContent=guardText();showPanel(true);
   };
   const tell=message=>{if(mustReview()){refreshReview(false);status.textContent=message+' '+guardText();}else status.textContent=message;};
   const clearGuardMessage=()=>{const output=$('form-msg');if(output&&guardMessage&&output.textContent===guardMessage)output.textContent='';guardMessage='';};
   const acceptCurrentScope=current=>{draftScope=current;reviewRequired=false;clearGuardMessage();review.hidden=true;review.disabled=false;};
-  form.addEventListener('reset',()=>{draftScope=null;reviewRequired=false;scopeEpoch++;clearGuardMessage();review.hidden=true;review.disabled=false;phrase.value='';status.textContent='';panel.open=false;});
+  const Speech=root.SpeechRecognition||root.webkitSpeechRecognition;
+  let recognition=null,speechActive=false,speechGeneration=0;
+  const micLabel=mic.querySelector('span');
+  const micState=active=>{mic.setAttribute('aria-pressed',String(active));mic.setAttribute('aria-label',active?'Parar ditado':'Ditar gasto no microfone');if(micLabel)micLabel.textContent=active?'Parar':'Falar';};
+  micState(false);mic.disabled=!Speech;
+  if(!Speech)micHelp.textContent='Microfone do navegador indisponível. Digite ou use o microfone do teclado do celular.';
+  function finishSpeech(generation){
+   if(generation!==speechGeneration)return;
+   speechActive=false;recognition=null;micState(false);apply.disabled=false;
+   if(mustReview())refreshReview(false);
+  }
+  function stopSpeech(abort=false){
+   if(!speechActive)return;
+   const activeRecognition=recognition;
+   if(abort){speechGeneration++;speechActive=false;recognition=null;micState(false);apply.disabled=false;if(mustReview())refreshReview(false);}
+   try{if(abort)activeRecognition?.abort();else activeRecognition?.stop();}catch{if(!abort)finishSpeech(speechGeneration);}
+  }
+  toggle.addEventListener('click',()=>{
+   if(!panel.hidden){stopSpeech(true);showPanel(false);}
+   else{showPanel(true);phrase.focus();}
+  });
+  mic.addEventListener('click',()=>{
+   if(speechActive){stopSpeech(false);return;}
+   const initial=scope(),epoch=scopeEpoch,initialText=phrase.value;
+   if(!Speech||!initial||lockedBase()||apply.disabled){tell('Aguarde o Finance ou use o microfone do teclado.');return;}
+   const generation=++speechGeneration;
+   try{
+    recognition=new Speech();recognition.lang='pt-BR';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=1;
+    recognition.onresult=e=>{
+     if(generation!==speechGeneration||!speechActive||epoch!==scopeEpoch||!sameScope(initial,scope())||phrase.value!==initialText)return;
+     const transcript=typeof e?.results?.[0]?.[0]?.transcript==='string'?e.results[0][0].transcript.trim():'';
+     const next=[initialText.trim(),transcript].filter(Boolean).join(' ');
+     if(!transcript||next.length>500){tell('Ditado vazio ou muito longo. Digite ou ajuste o texto.');return;}
+     phrase.value=next;tell('Confira o texto e toque em Preencher para conferir.');
+    };
+    recognition.onerror=e=>{if(generation!==speechGeneration)return;tell(e.error==='not-allowed'?'Microfone não autorizado. Digite ou use o microfone do teclado.':'Ditado indisponível. Digite ou use o microfone do teclado.');finishSpeech(generation);};
+    recognition.onend=()=>finishSpeech(generation);
+    speechActive=true;apply.disabled=true;micState(true);tell('Ouvindo… toque em Parar para terminar.');
+    recognition.start();
+   }catch{finishSpeech(generation);tell('Não foi possível iniciar o microfone. Digite ou use o microfone do teclado.');}
+  });
+  root.addEventListener('pagehide',()=>stopSpeech(true));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSpeech(true);});
+  form.addEventListener('reset',()=>{draftScope=null;reviewRequired=false;scopeEpoch++;clearGuardMessage();review.hidden=true;review.disabled=false;stopSpeech(true);phrase.value='';status.textContent='';showPanel(true);});
   // Native header and native expense-space selector both use this existing button.
   // Detect every accepted switch attempt, even a switch out and back while an async parse is waiting.
   document.addEventListener('click',event=>{
    const target=event.target instanceof Element?event.target.closest('button[data-espaco]'):null;
    const current=scope();
    if(!target||target.disabled||target.hidden||!current||!SPACE_LABEL[target.dataset.espaco]||target.dataset.espaco===current.type)return;
-   scopeEpoch++;
+   scopeEpoch++;stopSpeech(true);
    if(draftScope){reviewRequired=true;refreshReview();review.disabled=true;}
   },true);
   const main=document.querySelector('main');
@@ -378,11 +606,12 @@ function parseQuickExpense(input,options={}) {
     if(!['legacy','restricted'].includes(policy.mode)){tell('Ainda não consegui conferir os cartões deste espaço. Tente novamente pela forma de pagamento do formulário normal. Nenhum campo foi preenchido.');return;}
     const nativeCards=entryCardsInCurrentSpace().filter(c=>entryCardByLabel(c.nome)===c&&entryCardForPolicy(policy,c));
     const accounts=nativeCards.flatMap(c=>['credito','debito'].map(m=>({id:m+'|'+String(c.id||c.nome),label:c.nome,space:initial.type,method:m,aliases:typeof c.banco==='string'&&c.banco.trim()?[c.banco,...(/\s+bank$/i.test(c.banco)?[c.banco.replace(/\s+bank$/i,'')]:[])]:[]})));
-    const categories=choices(cat).map(label=>({id:label,label,aliases:label.includes('/')?label.split('/').map(x=>x.trim()).filter(Boolean):[]}));
+    const categories=choices(cat).map(label=>({id:label,label,aliases:[...(label.includes('/')?label.split('/').map(x=>x.trim()).filter(Boolean):[]),...(norm(label)==='mercado'?['supermercado']:[])]}));
     const personOptions=choices($('f-pessoa'));
     const spaceLabels=initial.type==='pessoal'&&personOptions.length===1
      ?[{id:'pessoal',label:'Pessoal '+personOptions[0]}]:[];
-    const result=parseQuickExpense(raw,{categories,accounts,spaceLabels});const f=result.fields;
+    const people=personOptions.map(label=>({id:label,label}));
+    const result=parseQuickExpense(raw,{categories,accounts,spaceLabels,people,suggestCategories:true});const f=result.fields;
     if(result.issues.some(i=>i.field==='input')||f.method==='boleto'){
      tell('Datas, parcelas, despesas programadas e boleto precisam do formulário próprio. Nenhum campo foi preenchido.');return;
     }
@@ -390,7 +619,11 @@ function parseQuickExpense(input,options={}) {
     // This avoids looking up other-space accounts or carrying suggestions across a scope switch.
     if(f.space&&f.space!==initial.type){tell('A frase indica '+SPACE_LABEL[f.space]+'. Troque para esse espaço no seletor do Finance, se disponível, e pressione Preencher novamente. Nenhum campo foi preenchido.');return;}
     const conflicts=result.issues.filter(i=>BLOCK.has(i.code));
-    if(conflicts.length){tell('Revise na frase: '+[...new Set(conflicts.map(i=>FIELD_LABEL[i.field]||'informações'))].join(', ')+'. Nenhum campo foi preenchido.');return;}
+    if(conflicts.length){
+     const advice=conflicts.some(i=>i.field==='amountCents')?' Informe o valor com números (ex.: 1,50) ou reais e centavos.':'';
+     const personAdvice=conflicts.some(i=>i.field==='personId')?' Informe quem gastou entre as opções deste espaço.':'';
+     tell('Revise na frase: '+[...new Set(conflicts.map(i=>FIELD_LABEL[i.field]||'informações'))].join(', ')+'.'+advice+personAdvice+' Nenhum campo foi preenchido.');return;
+    }
     if(mustReview()&&f.space!==initial.type){tell('Indique explicitamente o espaço atual na frase ou confirme o destino pelo botão. Nenhum campo foi preenchido.');return;}
     const saved=[],existing=[];
     // Bind before the first possible mutation, not at successful completion.
@@ -412,6 +645,7 @@ function parseQuickExpense(input,options={}) {
     if(Number.isSafeInteger(f.amountCents)&&f.amountCents>0)set(amount,Math.floor(f.amountCents/100)+','+String(f.amountCents%100).padStart(2,'0'),'valor');
     if(typeof f.merchant==='string'&&f.merchant.trim().length<=80)set(merchant,f.merchant.trim(),'local');
     if(choices(cat).includes(f.categoryId))set(cat,f.categoryId,'categoria',true);
+    if(choices(person).includes(f.personId))set(person,f.personId,'quem gastou',true);
     if(choices(method).includes(METHOD_LABEL[f.method])){
      // Call the same native option synchronization, without triggering a redundant policy read.
      if(!method.value||method.value===METHOD_LABEL[f.method]){
@@ -428,13 +662,15 @@ function parseQuickExpense(input,options={}) {
     if(result.issues.some(i=>i.field==='accountId')&&!card.value&&!missing.includes('cartão'))missing.push('cartão/conta (se aplicável)');
     if(saved.length||draftScope)acceptCurrentScope(initial);
     const segments=[];if(saved.length)segments.push('Preenchi '+saved.join(', ')+'.');else segments.push('Nenhum novo campo preenchido.');
+    if(result.provenance.categoryId?.confidence==='suggested'&&cat.value===f.categoryId)segments.push('Categoria sugerida: '+cat.options[cat.selectedIndex].textContent+'. Confira.');
     if(existing.length)segments.push('Mantive os campos já preenchidos; revise '+[...new Set(existing)].join(', ')+'.');
     if(missing.length)segments.push('Falta conferir: '+missing.join(', ')+'.');
-    segments.push('Destino atual: '+SPACE_LABEL[initial.type]+'. Confira todos os dados (incluindo data, pessoa e fatura) e use Lançar gasto para confirmar. Ainda não foi salvo.');
+    segments.push('Destino atual: '+SPACE_LABEL[initial.type]+'. Revise abaixo e toque em Lançar gasto. Ainda não foi salvo.');
     tell(segments.join(' '));
    }catch{tell('Não consegui preparar a frase. Confira os dados do formulário; o lançamento rápido não salva nenhuma despesa.');}
    finally{apply.disabled=false;if(mustReview())refreshReview(false);}
   });
+  return true;
  }
  root.FinanceQuickEntry={init};
 })(window);
